@@ -28,10 +28,20 @@ import {
   validateProviderForm,
   type ProviderFormErrors,
 } from "./providerFormValidation";
+import {
+  contextWindowLabel,
+  contextWindowOptions,
+  contextWindowSelectValue,
+  parseContextWindowOption,
+  providerContextPayload,
+  shouldShowCompactionHint,
+  shouldShowSmallContextWindowHint,
+} from "./providerContextWindow";
 import { listFocusable, resolveEscapeLayer, trapFocusKeyDown } from "./settingsModalStack";
-import { groupProviders, providerActionPermissions } from "./providerSettingsView";
+import { groupProviders, providerActionPermissions, providerApiLabel, shouldConfirmProviderRemoval } from "./providerSettingsView";
 import { isConfirmedEmpty, resourceItems, type SettingsResource } from "./settingsResources";
 import { useSettingsResources } from "./useSettingsResources";
+import { SettingsSectionState } from "./SettingsSectionState";
 
 export type SettingsTab = "account" | "providers" | "mcp" | "plugins" | "knowledgeBase" | "preferences";
 
@@ -164,6 +174,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const [feedback, setFeedback] = useState<SettingsFeedback | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+  /** Non-null while the last-provider removal confirmation is open. */
+  const [removeConfirmProvider, setRemoveConfirmProvider] = useState<ProviderProfile | null>(null);
 
   const {
     providers: providerResource,
@@ -200,6 +212,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const settingsPanelRef = useRef<HTMLElement | null>(null);
   const providerDialogRef = useRef<HTMLDivElement | null>(null);
   const mcpDialogRef = useRef<HTMLDivElement | null>(null);
+  const removeConfirmRef = useRef<HTMLDivElement | null>(null);
+  const removeConfirmTriggerRef = useRef<HTMLElement | null>(null);
+  const providersHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const providerNameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -231,6 +246,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       // this deployment hides falls back to the first visible section.
       setActiveTab((current) => resolveInitialTab(initialTab ?? current, tabs));
       setFeedback(null);
+      // A confirmation is dialog-local state; never resurrect it on reopen.
+      setRemoveConfirmProvider(null);
       void api.getVersion().then((v) => setVersion(v.version)).catch(() => setVersion(null));
     }
   }, [isOpen]);
@@ -284,20 +301,25 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
         isSettingsOpen: isOpen,
         isProviderFormOpen,
         isMcpFormOpen,
+        isRemoveConfirmOpen: removeConfirmProvider !== null,
       });
       const topEl =
-        layer === "mcp"
-          ? mcpDialogRef.current
-          : layer === "provider"
-            ? providerDialogRef.current
-            : settingsPanelRef.current;
+        layer === "remove-confirm"
+          ? removeConfirmRef.current
+          : layer === "mcp"
+            ? mcpDialogRef.current
+            : layer === "provider"
+              ? providerDialogRef.current
+              : settingsPanelRef.current;
       if (topEl && trapFocusKeyDown(topEl, event)) {
         return;
       }
       if (event.key === "Escape" || event.key === "Esc") {
         event.preventDefault();
         event.stopPropagation();
-        if (layer === "mcp") {
+        if (layer === "remove-confirm") {
+          closeRemoveConfirm();
+        } else if (layer === "mcp") {
           closeMcpForm();
         } else if (layer === "provider") {
           closeProviderForm();
@@ -308,7 +330,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, isProviderFormOpen, isMcpFormOpen, onClose]);
+  }, [isOpen, isProviderFormOpen, isMcpFormOpen, onClose, removeConfirmProvider]);
 
   // Focus first field when nested provider form opens.
   useEffect(() => {
@@ -318,6 +340,18 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     });
     return () => window.cancelAnimationFrame(id);
   }, [isProviderFormOpen]);
+
+  // Focus the least destructive action when the removal confirmation opens.
+  useEffect(() => {
+    if (!removeConfirmProvider) return;
+    const id = window.requestAnimationFrame(() => {
+      const dialog = removeConfirmRef.current;
+      if (!dialog) return;
+      const focusable = listFocusable(dialog);
+      focusable[0]?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [removeConfirmProvider]);
 
   // Focus first field when nested MCP form opens.
   useEffect(() => {
@@ -384,8 +418,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             api: providerForm.api,
             ...(providerForm.apiKey ? { apiKey: providerForm.apiKey } : {}),
             models,
-            contextWindow: providerForm.contextWindow ?? null,
-            maxTokens: providerForm.maxTokens.trim() ? Number(providerForm.maxTokens) : null,
+            ...providerContextPayload(providerForm, { isEdit: true }),
             iconColor: providerForm.iconColor,
             notes: providerForm.notes,
           })
@@ -395,8 +428,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             api: providerForm.api,
             apiKey: providerForm.apiKey,
             models,
-            contextWindow: providerForm.contextWindow,
-            maxTokens: providerForm.maxTokens.trim() ? Number(providerForm.maxTokens) : undefined,
+            ...providerContextPayload(providerForm, { isEdit: false }),
             iconColor: providerForm.iconColor,
             notes: providerForm.notes,
           });
@@ -453,6 +485,43 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     } catch (err) {
       setSectionError("providers", errorMessage(err, t("settings.providers.removeFailed")));
     }
+  };
+
+  /**
+   * The only remaining provider is removable, but it is also the app's whole
+   * model configuration. Ask once, in a real dialog (Escape + focus return),
+   * instead of disabling the button and leaving the user stuck.
+   */
+  const requestRemoveProvider = (provider: ProviderProfile, trigger: HTMLButtonElement) => {
+    if (!shouldConfirmProviderRemoval(providers, provider)) {
+      void removeProvider(provider.id);
+      return;
+    }
+    removeConfirmTriggerRef.current = trigger;
+    setRemoveConfirmProvider(provider);
+  };
+
+  const closeRemoveConfirm = () => {
+    setRemoveConfirmProvider(null);
+    const trigger = removeConfirmTriggerRef.current;
+    removeConfirmTriggerRef.current = null;
+    restoreFocusAfterModalClose(trigger);
+  };
+
+  const confirmRemoveProvider = async () => {
+    const provider = removeConfirmProvider;
+    if (!provider) return;
+    // The trigger row disappears with the provider, so the confirmation action
+    // focuses the section heading instead of a detached Remove button.
+    removeConfirmTriggerRef.current = null;
+    setRemoveConfirmProvider(null);
+    await removeProvider(provider.id);
+    window.requestAnimationFrame(() => {
+      const heading = providersHeadingRef.current;
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    });
   };
 
   const updateProviderModel = (index: number, value: string) => {
@@ -556,17 +625,18 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     const pending = resource.status === "loading" || resource.status === "idle";
     if (!pending && resource.status !== "error") return null;
     return (
-      <p className={`settings-note ${resource.status === "error" ? "settings-note--error" : ""}`} role={resource.status === "error" ? "alert" : "status"}>
-        <span title={resource.error ?? undefined}>{t(pending ? "settings.loading" : failedCopyKey)}</span>{" "}
-        <button className="settings-button settings-button--ghost" aria-disabled={pending} aria-busy={pending} type="button" onClick={(event) => {
-          if (pending) return;
-          const trigger = event.currentTarget;
+      <SettingsSectionState
+        status={pending ? "loading" : "error"}
+        message={t(pending ? "settings.loading" : failedCopyKey)}
+        detail={resource.error}
+        retryLabel={t("settings.section.retry")}
+        onRetryClick={(trigger) => {
           const heading = trigger.closest("section")?.querySelector<HTMLElement>("h3") ?? null;
           if (heading) heading.tabIndex = -1;
           rememberFocus(trigger, heading);
-          void retry();
-        }}>{t("settings.section.retry")}</button>
-      </p>
+        }}
+        onRetry={() => void retry()}
+      />
     );
   };
 
@@ -652,13 +722,17 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
               <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3>{t("settings.providers.title")}</h3>
+                    <h3 ref={providersHeadingRef}>{t("settings.providers.title")}</h3>
                     <p>{t("settings.providers.desc")}</p>
                   </div>
                   <div className="provider-header-actions">
-                    <button className="settings-button" onClick={openProviderForm} type="button">
-                      {t("settings.providers.add")}
-                    </button>
+                    {/* The empty state owns its own add button; showing both at
+                        once gives the same action two equally prominent homes. */}
+                    {isConfirmedEmpty(providerResource) ? null : (
+                      <button className="settings-button" onClick={openProviderForm} type="button">
+                        {t("settings.providers.add")}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -673,26 +747,58 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
                   const renderProviderCard = (provider: ProviderProfile) => {
                     const permissions = providerActionPermissions(provider);
+                    const healthStatusLabel = t(`settings.providers.health.${provider.healthStatus}`);
                     return (
                     <article className="settings-list-item" key={provider.id}>
                       <div>
                         <strong>
-                          <span className="provider-color-dot" style={{ backgroundColor: provider.iconColor }} />
+                          <span className="provider-color-dot" style={{ backgroundColor: provider.iconColor }} aria-hidden="true" />
                           {provider.name}
-                          <span
-                            className={`provider-health-dot provider-health-dot--${provider.healthStatus}`}
-                            title={t(`settings.providers.health.${provider.healthStatus}`)}
-                          />
                         </strong>
+                        {/* The summary is deliberately four facts: name is the
+                            heading, then status, model count and the default pill.
+                            Connection/credential details live in Details. */}
                         <div className="provider-summary">
                           {provider.isActive ? <span className="provider-active-pill"><Check size={12} aria-hidden="true" />{t("settings.providers.default")}</span> : null}
-                          <span>{t(`settings.providers.health.${provider.healthStatus}`)}</span>
+                          {/* R2: the health dot is a color cue for the status text
+                              that follows it. It used to trail the provider name,
+                              where a gray dot had no visible meaning. The text
+                              alone names the state; the dot is decorative. */}
+                          <span className="provider-health">
+                            <span
+                              className={`provider-health-dot provider-health-dot--${provider.healthStatus}`}
+                              title={healthStatusLabel}
+                              aria-hidden="true"
+                            />
+                            {t(`settings.providers.health.${provider.healthStatus}`)}
+                          </span>
                           <span>{t("settings.providers.modelCount", { count: provider.models.length })}</span>
-                          {!permissions.canEdit ? <span>{t("settings.providers.readOnly")}</span> : null}
                         </div>
                         <DetailsSection summary={t("settings.providers.details")} className="provider-details">
-                          <p className="provider-connection">{provider.baseUrl}</p>
-                          <small>{provider.apiKeyMasked} · {provider.contextWindow === 1_000_000 ? "1M" : provider.contextWindow === 262_144 ? "256K" : t("settings.providerForm.contextAuto")}</small>
+                          <dl className="provider-details__facts">
+                            <div>
+                              <dt>{t("settings.providers.baseUrl")}</dt>
+                              <dd>{provider.baseUrl}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.protocol")}</dt>
+                              <dd>{providerApiLabel(provider.api)}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.apiKey")}</dt>
+                              <dd>{provider.apiKeyMasked || "-"}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.contextWindow")}</dt>
+                              <dd>{contextWindowLabel(provider.contextWindow) ?? t("settings.providerForm.contextAuto")}</dd>
+                            </div>
+                            {!permissions.canEdit ? (
+                              <div>
+                                <dt>{t("settings.providers.access")}</dt>
+                                <dd>{t("settings.providers.readOnly")}</dd>
+                              </div>
+                            ) : null}
+                          </dl>
                           <div className="provider-model-health-row">
                             {provider.models.map((model) => {
                               const health = provider.modelHealth.find((item) => item.model === model);
@@ -721,11 +827,17 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                         >
                           {testingProviderId === provider.id ? <Loader2 size={14} className="spin" /> : t("settings.providers.test")}
                         </button>
-                        <button disabled={provider.isActive} onClick={() => void activateProvider(provider.id)} type="button">
-                          {provider.isActive ? <><Check size={14} aria-hidden="true" />{t("settings.providers.default")}</> : t("settings.providers.use")}
-                        </button>
+                        {provider.isActive ? null : (
+                          <button onClick={() => void activateProvider(provider.id)} type="button">
+                            {t("settings.providers.use")}
+                          </button>
+                        )}
                         {permissions.canRemove ? (
-                          <button disabled={provider.isActive} onClick={() => void removeProvider(provider.id)} type="button">
+                          <button
+                            disabled={provider.isActive && !shouldConfirmProviderRemoval(providers, provider)}
+                            onClick={(event) => requestRemoveProvider(provider, event.currentTarget)}
+                            type="button"
+                          >
                             {t("settings.providers.remove")}
                           </button>
                         ) : null}
@@ -957,6 +1069,33 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
         ) : null}
       </section>
 
+      {removeConfirmProvider ? (
+        <div
+          className="provider-form-modal settings-confirm-modal"
+          ref={removeConfirmRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="provider-remove-confirm-title"
+          aria-describedby="provider-remove-confirm-message"
+        >
+          <div className="provider-form-modal__backdrop" onClick={closeRemoveConfirm} />
+          <div className="provider-form provider-form--modal settings-confirm">
+            <header className="provider-form-modal__header">
+              <h3 id="provider-remove-confirm-title">{t("settings.providers.removeLastTitle")}</h3>
+            </header>
+            <p id="provider-remove-confirm-message">{t("settings.providers.removeLastMessage")}</p>
+            <div className="settings-actions">
+              <button className="settings-button settings-button--ghost" onClick={closeRemoveConfirm} type="button">
+                {t("settings.providers.removeLastCancel")}
+              </button>
+              <button className="settings-button" onClick={() => void confirmRemoveProvider()} type="button">
+                {t("settings.providers.removeLastConfirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {isProviderFormOpen ? (
         <div
           className="provider-form-modal"
@@ -1077,16 +1216,14 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   ariaLabel={t("settings.providerForm.contextWindowAria")}
                   onChange={(value) => setProviderForm({
                     ...providerForm,
-                    contextWindow: value ? Number(value) as ProviderContextWindow : undefined,
+                    contextWindow: parseContextWindowOption(value),
                   })}
-                  options={[
-                    { label: t("settings.providerForm.contextAuto"), value: "" },
-                    { label: "256K", value: "262144" },
-                    { label: "1M", value: "1000000" },
-                  ]}
-                  value={providerForm.contextWindow?.toString() ?? ""}
+                  options={contextWindowOptions(t("settings.providerForm.contextAuto"))}
+                  value={contextWindowSelectValue(providerForm.contextWindow)}
                 />
-                <small>{t("settings.providerForm.contextWindowHint")}</small>
+                {shouldShowCompactionHint(providerForm.contextWindow) ? (
+                  <small>{t("settings.providerForm.contextWindowHint")}</small>
+                ) : null}
               </div>
               <label className="provider-form__field">
                 <span>{t("settings.providerForm.maxTokens")}</span>
@@ -1101,6 +1238,11 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   value={providerForm.maxTokens}
                 />
                 <small>{t("settings.providerForm.maxTokensHint")}</small>
+                {shouldShowSmallContextWindowHint(providerForm.contextWindow, providerForm.maxTokens) ? (
+                  <small className="provider-form__context-hint">
+                    {t("settings.providerForm.smallContextWindowHint")}
+                  </small>
+                ) : null}
                 {providerFieldErrors.maxTokens && <small role="alert">{t("settings.providerForm.error.maxTokens")}</small>}
               </label>
               <label className="provider-form__key">
