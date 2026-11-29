@@ -1,9 +1,41 @@
-# Pi SDK source and security backport
+# Pi SDK source
 
-This workspace republishes the compiled [@earendil-works/pi-coding-agent 0.84.2](https://www.npmjs.com/package/@earendil-works/pi-coding-agent/v/0.84.2) SDK under `@brainpilot/pi-sdk`. BrainPilot depends on its accepted 0.84.2 session and compaction behavior. The upstream release's published npm shrinkwrap pins vulnerable `undici` 8.9.0 and `brace-expansion` 5.0.9. The latest inspected upstream release, 1.0.0, still pinned vulnerable `brace-expansion` on 2026-10-02.
+This workspace republishes the compiled [@earendil-works/pi-coding-agent 1.7.0](https://www.npmjs.com/package/@earendil-works/pi-coding-agent/v/1.7.0) SDK under `@brainpilot/pi-sdk`. **Pi 1.7.0 is the current pin.** BrainPilot depends on its session and compaction behavior.
 
-[`scripts/build-pi-sdk.mjs`](../../scripts/build-pi-sdk.mjs) verifies the checked-in official npm [tarball](vendor/upstream-0.84.2.tgz) against its published SHA-512 integrity and regenerates compiled files during the root `npm ci` postinstall. The source release reports Git commit `914cf1472e715297caa30db4b9535d534a9eb718`. The included MIT [`LICENSE`](LICENSE) is from that commit. Run `node scripts/build-pi-sdk.mjs --check` to verify generated files against the pinned source and patch. The generated `dist`, docs, examples, README and changelog are ignored by Git but included when npm packs this workspace.
+## Build and source verification
 
-The generated package keeps Pi's compiled code, types, documentation, assets, exports and Pi configuration. Its package identity changes to `@brainpilot/pi-sdk` and BrainPilot's workspace version. The security backport changes the direct `undici` dependency and shrinkwrap entry from 8.9.0 to 8.10.2, and the shrinkwrap entry for `brace-expansion` from 5.0.9 to 5.0.12. Those entries use npm's published resolved URLs and SHA-512 integrities. The six Pi sibling packages are pinned to 0.84.2 in the fork manifest as well as the shrinkwrap, so the monorepo and published consumers use the same Pi code. Upstream source build and publication scripts are removed because the npm tarball contains compiled output, and the repository and publish metadata point to this workspace. No Pi runtime code was edited.
+[`scripts/build-pi-sdk.mjs`](../../scripts/build-pi-sdk.mjs) verifies the checked-in official npm [tarball](vendor/upstream-1.7.0.tgz) against its published SHA-512 integrity and regenerates compiled files during the root `npm ci` postinstall. Run `node scripts/build-pi-sdk.mjs --check` to verify generated files against the pinned source. The generated `dist`, docs, examples, `schemas`, README and changelog are ignored by Git but included when npm packs this workspace.
 
-This is a temporary maintained package and an additional release artifact. Publish it before `@brainpilot/runtime` when a release is approved. Reconcile its dependencies and behavior with an upstream clean release before removing it. The generated package is about 15 MB on disk and adds roughly 5 MB to the Pi package tarball; consumer installs still use npm's platform selection for optional dependencies.
+The generator excludes every `package-lock.json` and `npm-shrinkwrap.json` from the generated tree, including the three example project locks that Pi 1.7.0 ships under `examples/extensions/`. The release script re-asserts that no lockfile reaches the tarball.
+
+The generated package keeps Pi's compiled code, types, documentation, assets, exports and Pi configuration. Its package identity changes to `@brainpilot/pi-sdk` and BrainPilot's workspace version. The five Pi sibling packages that 1.7.0 actually depends on — `pi-agent-core`, `pi-ai`, `pi-codemode`, `pi-mcp`, `pi-tui` — are pinned to `1.7.0` in the fork manifest so the monorepo and published consumers use the same Pi code. Upstream source build and publication scripts are removed because the npm tarball contains compiled output, and the repository and publish metadata point to this workspace. No Pi runtime code was edited.
+
+## Dependency freezing with `bundleDependencies`
+
+Pi 1.7.0 does not publish `npm-shrinkwrap.json`, and npm 12 no longer reads or writes shrinkwrap files. This package therefore does not rely on an upstream shrinkwrap and does not synthesize one in the workspace. Release packaging instead resolves and freezes the production tree outside the npm workspace:
+
+1. `scripts/release-pi-sdk.sh` copies `packages/pi-sdk` to an isolated `/tmp` staging directory, so npm does not hoist dependencies into the monorepo root `node_modules`.
+2. `npm install --package-lock-only` resolves a staging `package-lock.json`; the script audits it and gates the expected key versions.
+3. `npm ci --omit=dev` materializes exactly that locked production tree.
+4. `bundleDependencies: true` is set in the staging manifest only, then `npm pack` bundles the materialized tree into the tarball.
+5. The script verifies every locked production node is present at the same path in the tarball, asserts that no lockfile is inside it, and reports compressed, unpacked and on-disk sizes.
+
+The staging lock is a release input: it is generated for each candidate, audited, and not checked in or published. The published tarball carries the resolved production tree under `node_modules`, so consumers install those packed bytes instead of re-resolving transitive ranges with their own npm version.
+
+The direct versions below come from Pi 1.7.0's published manifest, where they are exact direct dependencies:
+
+| Package | Version | Source |
+|---|---|---|
+| `undici` | 8.12.4 | Pi 1.7.0 `dependencies` (exact pin) |
+| `brace-expansion` | 5.0.12 | Pi 1.7.0 `dependencies` (exact pin) |
+| `minimatch` | 11.0.3 | Pi 1.7.0 `dependencies` (exact pin) |
+
+They are not consumer-floated and are not recovered from a shrinkwrap. Transitive ranges are resolved once during staging, and the resolved versions are frozen into the tarball. The workspace `overrides.protobufjs` is effective only in the staging root; it currently resolves `protobufjs` 7.6.6, which is then bundled as a fixed byte set.
+
+## License and third-party notices
+
+Pi 1.7.0's npm tarball has no `LICENSE` file. The MIT [`LICENSE`](LICENSE) text is carried over unchanged from the previously pinned upstream source commit, and the generator verifies its SHA-256 so it cannot drift silently. [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) inventories the 122 bundled production package instances by declared license and records the 13 packages that ship no license file; those are governed by their own repository declarations. It is generated from the same staging lock that produces the tarball.
+
+## Release order
+
+This is a temporary maintained package and an additional release artifact. Publish it before `@brainpilot/runtime` when a release is approved. Reconcile its dependencies and behavior with an upstream clean release before removing it.
