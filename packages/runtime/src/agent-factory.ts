@@ -66,6 +66,20 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const settingsManager = SettingsManager.create(params.cwd, agentDir, {
     projectTrusted: true,
   });
+  // #365: Pi performs retries inside the same LLM turn, before any subsequent
+  // tool call can run. Pi increases the fixed 2s base exponentially, yielding
+  // bounded waits of 2s, 4s, 8s, 16s, and 32s.
+  const compaction = resolveCompactionSettings(params.providerConfig?.contextWindow);
+  const settingsOverrides = {
+    retry: {
+      enabled: true,
+      maxRetries: PROVIDER_MAX_RETRIES,
+      baseDelayMs: PROVIDER_RETRY_BASE_DELAY_MS,
+    },
+    ...(compaction ? { compaction } : {}),
+  };
+  settingsManager.applyOverrides(settingsOverrides);
+
   // Override Pi's built-in bash with the public factory so each invocation
   // gets a tool-local signal. Aborting this signal ends only that command;
   // Pi receives the error result and continues the current model turn.
@@ -87,30 +101,6 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
     ? await resolveSessionModel(sdk as unknown as PiProviderSdk, agentDir, params.providerConfig)
     : await resolveGatewayModel(sdk as unknown as PiProviderSdk, agentDir);
   const { model, modelRuntime } = resolved;
-
-  // #365: Pi performs retries inside the same LLM turn, before any subsequent
-  // tool call can run. Pi increases the fixed 2s base exponentially, yielding
-  // bounded waits of 2s, 4s, 8s, 16s, and 32s.
-  //
-  // A3: compaction must follow the model the request actually uses. Both the
-  // env-only path (pi-provider.ts resolveGatewayModel models.json) and the
-  // providerConfig path (resolveSessionModel) encode the final window in
-  // `model.contextWindow`; reading the raw providerConfig missed the env-only
-  // 1M case and left Pi on its 16K reserve. The raw value is kept only as a
-  // fallback for a descriptor without contextWindow.
-  const compaction = resolveCompactionSettings(
-    model as { contextWindow?: number } | undefined,
-    params.providerConfig?.contextWindow,
-  );
-  const settingsOverrides = {
-    retry: {
-      enabled: true,
-      maxRetries: PROVIDER_MAX_RETRIES,
-      baseDelayMs: PROVIDER_RETRY_BASE_DELAY_MS,
-    },
-    ...(compaction ? { compaction } : {}),
-  };
-  settingsManager.applyOverrides(settingsOverrides);
 
   // `createAgentSession` has NO `systemPrompt`/`instructions` option — the
   // per-role persona is injected through a DefaultResourceLoader. We use
@@ -382,11 +372,11 @@ export class RealAgentSession implements IAgentSession {
     } else if (this.s.sessionManager.getLeafId() !== checkpoint) {
       this.s.sessionManager.branch(checkpoint);
     }
-    // Pi 1.7.0 rebuilds every provider request from
-    // SessionManager.buildSessionProjection() in AgentSession.prepareRequest,
-    // so moving the canonical leaf above is sufficient. There is no separate
-    // Agent transcript to resynchronise: overwriting it is ignored by the next
-    // request and would only duplicate the projection's source of truth.
+    // AgentSession.prompt() appends to the in-memory Agent state directly; it
+    // does not rebuild that state from SessionManager on every prompt. Keep
+    // both representations on the same clean branch or stale tool calls can
+    // still execute even though the persisted leaf moved.
+    this.s.state.messages = this.s.sessionManager.buildSessionContext().messages;
     this.promptCheckpoint = undefined;
     this.retainCheckpointForAbort = false;
   }
@@ -405,10 +395,12 @@ export class RealAgentSession implements IAgentSession {
 interface PiSession {
   readonly sessionId: string;
   readonly isStreaming: boolean;
+  readonly state: { messages: unknown[] };
   readonly sessionManager: {
     getLeafId(): string | null;
     branch(entryId: string): void;
     resetLeaf(): void;
+    buildSessionContext(): { messages: unknown[] };
   };
   subscribe(listener: (e: unknown) => void): () => void;
   prompt(text: string, opts?: { streamingBehavior?: "steer" | "followUp" }): Promise<void>;

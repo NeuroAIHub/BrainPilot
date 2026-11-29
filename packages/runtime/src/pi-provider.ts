@@ -98,21 +98,10 @@ export interface CompactionSettings {
  * A 1M context needs a proportionally larger safety margin than Pi's 16K
  * default. This triggers compaction at 900K and retains one full 64K tool
  * result plus nearby reasoning. Smaller/automatic contexts keep Pi defaults.
- *
- * Accepts either the final Pi model descriptor (`model.contextWindow`, the
- * value the request actually uses) or a bare number. The optional second
- * argument preserves the raw providerConfig value as a fallback for models
- * whose descriptor omits `contextWindow`. Both the env and providerConfig
- * paths end up in `model.contextWindow` (see the models.json entries below),
- * so reading the descriptor keeps them consistent.
  */
 export function resolveCompactionSettings(
-  windowSource?: number | { contextWindow?: number } | null,
-  fallbackContextWindow?: number,
+  contextWindow?: number,
 ): CompactionSettings | undefined {
-  const contextWindow = typeof windowSource === "number"
-    ? windowSource
-    : windowSource?.contextWindow ?? fallbackContextWindow;
   if (contextWindow !== 1_000_000) return undefined;
   return { enabled: true, reserveTokens: 100_000, keepRecentTokens: 64_000 };
 }

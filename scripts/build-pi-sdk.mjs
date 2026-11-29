@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Regenerate @brainpilot/pi-sdk from the verified Pi 1.7.0 npm tarball. */
+/** Regenerate @brainpilot/pi-sdk from the verified Pi 0.84.2 npm tarball. */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -12,15 +12,22 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = join(repoRoot, "packages/pi-sdk");
-const upstreamTarball = join(output, "vendor/upstream-1.7.0.tgz");
-const upstreamSha512 = "a2945e940d68a95fe8f9c07220231853cee8887b8809e0a48211ccaac66c0f00f3f45eaaa3c1c58681f827fc1992bead05e168afbaf2392c049a966cbac62b6c";
-// Pi 1.7.0's npm tarball ships no LICENSE file. The republished workspace keeps
-// the MIT text carried over from the previously pinned upstream source commit.
+const upstreamTarball = join(output, "vendor/upstream-0.84.2.tgz");
+const upstreamSha512 = "97813e07b8605ca59d751a3c6c2fde4ae7b669666312027dc48a5fe69d0e83e96af1ad9302b0b02741c2a023c281a04ffed378cdb607ff03b0bf1f6926978b08";
 const licenseSha256 = "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48";
 const version = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")).version;
-// Pi 1.7.0 depends on this exact sibling set; pi-client, pi-protocol and
-// pi-telemetry are no longer published.
-const siblings = ["pi-agent-core", "pi-ai", "pi-codemode", "pi-mcp", "pi-tui"];
+const fixes = {
+  undici: {
+    old: "8.9.0", version: "8.10.2",
+    resolved: "https://registry.npmjs.org/undici/-/undici-8.10.2.tgz",
+    integrity: "sha512-/y4/bH9YNU5hi9NIrpOuvGXFcxrj3CMrV+/AYpowAYTpHn8gX/XPFjNy766FPoYY0miQhdW977JFWKGNhBdwyQ==",
+  },
+  "brace-expansion": {
+    old: "5.0.9", version: "5.0.12",
+    resolved: "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
+    integrity: "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
+  },
+};
 const formatJson = (value) => Buffer.from(`${JSON.stringify(value, null, "\t")}\n`);
 const hash = (algorithm, bytes) => createHash(algorithm).update(bytes).digest("hex");
 
@@ -38,26 +45,39 @@ function sourceFiles(dir, root = dir, found = new Map()) {
 
 function build() {
   const archive = readFileSync(upstreamTarball);
-  if (hash("sha512", archive) !== upstreamSha512) throw new Error("Official Pi 1.7.0 npm integrity mismatch");
+  if (hash("sha512", archive) !== upstreamSha512) throw new Error("Official Pi 0.84.2 npm integrity mismatch");
   const temporary = mkdtempSync(join(tmpdir(), "brainpilot-pi-source-"));
   try {
     execFileSync("tar", ["-xzf", upstreamTarball, "-C", temporary], { stdio: "pipe" });
     const files = sourceFiles(join(temporary, "package"));
     const manifest = JSON.parse(files.get("package.json").bytes);
-    if (manifest.name !== "@earendil-works/pi-coding-agent" || manifest.version !== "1.7.0") {
+    const shrinkwrap = JSON.parse(files.get("npm-shrinkwrap.json").bytes);
+    if (manifest.name !== "@earendil-works/pi-coding-agent" || manifest.version !== "0.84.2" || shrinkwrap.version !== "0.84.2") {
       throw new Error("Unexpected upstream Pi package identity");
     }
-    // Pi 1.7.0 no longer publishes npm-shrinkwrap.json. Its transitive
-    // dependency locking is intentionally not reproduced here.
+    for (const [name, fixed] of Object.entries(fixes)) {
+      const node = shrinkwrap.packages[`node_modules/${name}`];
+      if (node.version !== fixed.old) throw new Error(`Unexpected upstream ${name} version: ${node.version}`);
+      node.version = fixed.version;
+      node.resolved = fixed.resolved;
+      node.integrity = fixed.integrity;
+      if (name === "undici") {
+        if (manifest.dependencies.undici !== fixed.old) throw new Error("Unexpected upstream undici dependency");
+        manifest.dependencies.undici = fixed.version;
+        shrinkwrap.packages[""].dependencies.undici = fixed.version;
+      }
+    }
     manifest.name = "@brainpilot/pi-sdk";
     manifest.version = version;
-    manifest.description = "BrainPilot's pinned Pi 1.7.0 SDK";
-    // npm workspaces can otherwise float the pinned Pi siblings.
-    for (const name of siblings) {
+    manifest.description = "BrainPilot's pinned Pi 0.84.2 SDK with audited dependency backports";
+    // npm workspaces can ignore a dependency's shrinkwrap and otherwise float
+    // Pi siblings to 0.84.4 while published consumers use shrinkwrapped 0.84.2.
+    for (const name of ["pi-agent-core", "pi-ai", "pi-client", "pi-protocol", "pi-tui"]) {
       const dependency = `@earendil-works/${name}`;
-      if (manifest.dependencies[dependency] !== "1.7.0") throw new Error(`Unexpected upstream range for ${dependency}`);
-      manifest.dependencies[dependency] = "1.7.0";
+      if (manifest.dependencies[dependency] !== "^0.84.2") throw new Error(`Unexpected upstream range for ${dependency}`);
+      manifest.dependencies[dependency] = "0.84.2";
     }
+    manifest.dependencies["@earendil-works/pi-telemetry"] = "0.84.2";
     manifest.scripts = {
       build: "node ../../scripts/build-pi-sdk.mjs --check",
       prepack: "node ../../scripts/build-pi-sdk.mjs --check",
@@ -67,12 +87,16 @@ function build() {
       type: "git", url: "git+https://github.com/NeuroAIHub/BrainPilot.git", directory: "packages/pi-sdk",
     };
     manifest.publishConfig = { access: "public" };
-    // Keep Pi 1.7.0's published bin, exports and files shape; only append the
-    // extra files this workspace adds.
     manifest.files = [...manifest.files, "LICENSE", "UPSTREAM.md"];
+    shrinkwrap.name = "@brainpilot/pi-sdk";
+    shrinkwrap.version = version;
+    shrinkwrap.packages[""].name = "@brainpilot/pi-sdk";
+    shrinkwrap.packages[""].version = version;
+    shrinkwrap.packages[""].dependencies = manifest.dependencies;
     const license = readFileSync(join(output, "LICENSE"));
-    if (hash("sha256", license) !== licenseSha256) throw new Error("BrainPilot Pi MIT license differs from pinned text");
+    if (hash("sha256", license) !== licenseSha256) throw new Error("Upstream Pi MIT license differs from pinned source commit");
     files.set("package.json", { bytes: formatJson(manifest), mode: 0o644 });
+    files.set("npm-shrinkwrap.json", { bytes: formatJson(shrinkwrap), mode: 0o644 });
     files.set("LICENSE", { bytes: license, mode: 0o644 });
     return files;
   } finally {
@@ -81,7 +105,7 @@ function build() {
 }
 
 const files = build();
-for (const managedRoot of ["dist", "docs", "examples", "schemas"]) {
+for (const managedRoot of ["dist", "docs", "examples"]) {
   const dir = join(output, managedRoot);
   if (!existsSync(dir)) continue;
   for (const name of sourceFiles(dir).keys()) {
@@ -89,7 +113,7 @@ for (const managedRoot of ["dist", "docs", "examples", "schemas"]) {
   }
 }
 const check = process.argv.includes("--check");
-const protectedFiles = new Set(["package.json", "LICENSE"]);
+const protectedFiles = new Set(["package.json", "npm-shrinkwrap.json", "LICENSE"]);
 let changed = 0;
 for (const [name, { bytes, mode }] of files) {
   const target = join(output, name);
