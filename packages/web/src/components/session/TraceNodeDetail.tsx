@@ -2,7 +2,6 @@ import { DetailsSection } from "../primitives/DetailsSection";
 import { AlertTriangle, ArrowRight, Box, Clock3, FileText, GitBranch, Timer, Wrench } from "lucide-react";
 import { TraceDependency, TraceGraph, TraceNode } from "../../contracts/backend";
 import { TranslateVars } from "../../i18n/translate";
-import { formatToolName } from "../../utils/toolDisplay";
 import {
   artifactLabels,
   formatDuration,
@@ -11,6 +10,8 @@ import {
   getStatusLabelKey,
   normalizeStatus,
   relationLabels,
+  formatTraceNodeTitle,
+  formatTraceToolName,
 } from "./traceLayout";
 import { TraceCheckpointDetail } from "./TraceCheckpointDetail";
 import { TraceChangeHistory } from "./TraceChangeHistory";
@@ -47,7 +48,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   const kind = getNodeKind(node);
   const isSessionStart = kind === "session_start";
   const kindLabel = formatKind?.(kind) ?? kind;
-  const nodeTitle = isSessionStart ? t("trace.sessionStart.title") : node.title;
+  const nodeTitle = isSessionStart ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const nodeSummary = isSessionStart
     ? t("trace.sessionStart.summary")
     : node.summary || node.description || node.content || t("trace.node.summaryFallback");
@@ -76,10 +77,16 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   const parentLabel = (id: string) => {
     const parent = nodeById.get(id);
     if (!parent) return t("trace.node.parentFallback");
-    return getNodeKind(parent) === "session_start" ? t("trace.sessionStart.title") : parent.title;
+    return getNodeKind(parent) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(parent.title, t);
   };
   const childNodes = node.childIds
-    .map((id) => ({ id, title: nodeById.get(id)?.title }))
+    .map((id) => ({
+      id,
+      title: nodeById.get(id)?.title,
+      displayTitle: nodeById.get(id)
+        ? formatTraceNodeTitle(nodeById.get(id)!.title, t)
+        : undefined,
+    }))
     .filter((item) => item.title);
   const v2Dependencies = graph?.dependencies?.filter((edge) => edge.dependentId === node.id) ?? [];
   const officialDependencies = v2Dependencies.length
@@ -113,7 +120,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     <>
       <div className="trace-detail__title">
         <GitBranch size={17} />
-        <h3>{nodeTitle}</h3>
+        <h3 title={isSessionStart ? undefined : node.title}>{nodeTitle}</h3>
         <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
           {statusKey ? t(statusKey) : node.status}
         </span>
@@ -130,6 +137,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           </span>
         ) : null}
       </div>
+      {node.confidence ? <p className="trace-detail__confidence-hint">{t("trace.node.confidenceHint")}</p> : null}
       <p>{nodeSummary}</p>
       {node.errorMessage ? (
         <section className="trace-detail__section trace-detail__section--error">
@@ -262,7 +270,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           <section className="trace-detail__section">
             <h4><Wrench size={13} /> {t("trace.node.toolCalls")}</h4>
             <div className="trace-chip-list">
-              {node.toolCalls.map((tool) => <span key={tool} title={tool}>{formatToolName(tool)}</span>)}
+              {node.toolCalls.map((tool) => <span key={tool} title={tool}>{formatTraceToolName(tool, t)}</span>)}
             </div>
           </section>
         ) : null}
@@ -288,7 +296,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
               <dd className="trace-detail__children">
                 {childNodes.map((child) => (
                   <button key={child.id} onClick={() => onSelectNode(child.id)} title={child.id} type="button">
-                    {child.title}
+                    {child.displayTitle}
                   </button>
                 ))}
               </dd>

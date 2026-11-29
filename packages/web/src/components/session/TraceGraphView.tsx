@@ -28,6 +28,8 @@ interface TraceGraphViewProps {
   emptyLabel?: string;
   formatKind?: (kind: string) => string;
   formatNodeTitle?: (node: TraceNode) => string;
+  /** Raw title for the hover tooltip (tool ids stay available to power users). */
+  rawNodeTitle?: (node: TraceNode) => string;
   formatAgent?: (agent: string) => string;
   formatRelation?: (relation: string) => string;
   revokedLabel?: string;
@@ -59,6 +61,7 @@ export function TraceGraphView({
   emptyLabel,
   formatKind,
   formatNodeTitle,
+  rawNodeTitle,
   formatAgent,
   formatRelation,
   revokedLabel,
@@ -305,6 +308,7 @@ export function TraceGraphView({
             const kind = getNodeKind(node);
             const kindLabel = formatKind?.(kind) ?? kind;
             const nodeTitle = formatNodeTitle?.(node) ?? node.title;
+            const rawNodeTitleText = rawNodeTitle?.(node) ?? nodeTitle;
             const agentLabel = node.agent ? (formatAgent?.(node.agent) ?? node.agent) : kindLabel;
             const episodeTitle = node.primaryEpisodeId
               ? episodeTitles?.get(node.primaryEpisodeId)
@@ -343,7 +347,7 @@ export function TraceGraphView({
                 }}
                 style={{ transform: `translate(${x}px, ${y}px)` }}
               >
-                <title>{episodeTitle ? `${nodeTitle} — ${episodeTitle}` : nodeTitle}</title>
+                <title>{episodeTitle ? `${rawNodeTitleText} — ${episodeTitle}` : rawNodeTitleText}</title>
                 <rect height={adjustedLayout.nodeHeight} rx="8" width={adjustedLayout.nodeWidth} />
                 <circle className={`trace-node__dot--${normalizeStatus(node.status)}`} cx="16" cy="24" r="4" />
                 <text className="trace-map-node__title" x="28" y="26">{truncateNodeTitle(nodeTitle)}</text>
