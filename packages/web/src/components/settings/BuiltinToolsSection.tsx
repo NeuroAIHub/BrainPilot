@@ -16,10 +16,11 @@
  * backend to force the change onto them. Spelled out via
  * `settings.builtinTools.restartHint`.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
+import { SettingsSectionState } from "./SettingsSectionState";
 import {
   TOGGLEABLE_TOOL_NAMES,
   type ToggleableToolName,
@@ -35,26 +36,35 @@ export function BuiltinToolsSection() {
   const [state, setState] = useState<ToggleState>(undefined);
   const [savingName, setSavingName] = useState<ToggleableToolName | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestRef = useRef(0);
 
-  // Initial fetch. Mount effect deliberately naive — no polling; this rarely
-  // changes and the fetch is cheap.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await api.toolToggles.get();
-        if (!cancelled) setState(data);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : t("settings.builtinTools.loadFailed"));
-          setState(null); // stop showing the spinner
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  // Initial fetch and Retry share the same path, so the loading and failure
+  // presentations are identical (one line + Retry) wherever it is triggered.
+  const load = useCallback(async () => {
+    const request = ++requestRef.current;
+    setLoadStatus("loading");
+    setLoadError(null);
+    try {
+      const data = await api.toolToggles.get();
+      if (request !== requestRef.current) return;
+      setState(data);
+      setLoadStatus("ready");
+    } catch (err) {
+      if (request !== requestRef.current) return;
+      setLoadError(err instanceof Error ? err.message : t("settings.builtinTools.loadFailed"));
+      setState(null); // stop showing the spinner
+      setLoadStatus("error");
+    }
   }, [t]);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [load]);
 
   const isEnabled = (name: ToggleableToolName): boolean => {
     if (!state) return true; // pre-load: assume default-on so the UI matches
@@ -94,34 +104,53 @@ export function BuiltinToolsSection() {
         </div>
       </div>
 
+      {loadStatus !== "ready" ? (
+        <SettingsSectionState
+          status={loadStatus}
+          message={t(loadStatus === "loading" ? "settings.builtinTools.loading" : "settings.builtinTools.loadFailed")}
+          detail={loadError}
+          retryLabel={t("settings.section.retry")}
+          onRetry={() => void load()}
+        />
+      ) : null}
+
       <div className="settings-group">
         {TOGGLEABLE_TOOL_NAMES.map((name) => {
           const enabled = isEnabled(name);
           const isSaving = savingName === name;
+          const inputId = `builtin-tool-${name}`;
           return (
-            <label
-              className="settings-toggle-row"
-              key={name}
-              aria-busy={isSaving || undefined}
-            >
-              <span className="settings-toggle-row__text">
-                <span>{t(`settings.builtinTools.tool.${name}.title`)}</span>
-                <small>{t(`settings.builtinTools.tool.${name}.desc`)}</small>
-                <small style={{ opacity: 0.6, fontFamily: "var(--font-mono, monospace)" }}>
-                  {name}
-                </small>
-              </span>
-              {isSaving ? (
-                <Loader2 size={16} className="spin" aria-hidden />
-              ) : (
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  disabled={state === undefined}
-                  onChange={(e) => void handleToggle(name, e.target.checked)}
-                />
-              )}
-            </label>
+            <div className="settings-toggle-row-wrap" key={name}>
+              <label
+                className="settings-toggle-row"
+                htmlFor={inputId}
+                aria-busy={isSaving || undefined}
+              >
+                <span className="settings-toggle-row__text">
+                  <span>{t(`settings.builtinTools.tool.${name}.title`)}</span>
+                  <small>{t(`settings.builtinTools.tool.${name}.desc`)}</small>
+                </span>
+                {isSaving ? (
+                  <Loader2 size={16} className="spin" aria-hidden />
+                ) : (
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    checked={enabled}
+                    disabled={loadStatus !== "ready"}
+                    onChange={(e) => void handleToggle(name, e.target.checked)}
+                  />
+                )}
+              </label>
+              {/* D17: implementation names (tool id, router, model, index file)
+                  are useful to administrators but not to the researcher deciding
+                  whether to flip the switch. Keep them one disclosure away. */}
+              <details className="settings-toggle-row__tech">
+                <summary>{t("settings.builtinTools.techDetails")}</summary>
+                <code>{name}</code>
+                <span> · {t(`settings.builtinTools.tool.${name}.tech`)}</span>
+              </details>
+            </div>
           );
         })}
       </div>
