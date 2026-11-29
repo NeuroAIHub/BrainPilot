@@ -514,7 +514,6 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
                   <div><dt>{t("marketplace.details.status")}</dt><dd>{mcpRuntime ? t(`marketplace.mcp.${mcpRuntime.state}`) : t(selectedCompatibility?.compatible === false ? "marketplace.incompatible" : selectedInstalled ? selectedInstalled.enabled ? "marketplace.enabled" : "marketplace.disabled" : "marketplace.details.notInstalled")}</dd></div>
                   <div><dt>{t("marketplace.details.compatibility")}</dt><dd>{t(selectedCompatibility?.compatible === false ? "marketplace.incompatible" : selectedCompatibility?.status === "warning" ? "marketplace.compatibilityWarning" : "marketplace.compatible")}</dd></div>
                   {selectedEntry.license ? <div><dt>{t("marketplace.details.license")}</dt><dd>{selectedEntry.license}</dd></div> : null}
-                  {repositoryUrl ? <div><dt>{t("marketplace.details.repository")}</dt><dd><a href={repositoryUrl} rel="noreferrer" target="_blank">{repositoryUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")} <ExternalLink size={12} /></a></dd></div> : null}
                 </dl>
                 {capabilities.length ? <section><h3>{t("marketplace.details.capabilities")}</h3><div className="plugin-detail__capabilities">{capabilities.map((capability) => <span key={capability}><CheckCircle2 size={14} />{t(capabilityLabelKey(capability))}</span>)}</div></section> : null}
                 {executesLocalCode ? <div className="plugin-detail__warning"><AlertTriangle size={16} /><span>{t("marketplace.details.localCodeWarning")}</span></div> : null}
@@ -534,6 +533,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
                     <div><dt>{t("marketplace.details.compatibility")}</dt><dd>{selectedCompatibility?.requiredRange ?? t("marketplace.compatibilityUndeclared")}</dd></div>
                     <div><dt>{t("marketplace.currentBrainPilot")}</dt><dd>{selectedCompatibility?.brainpilotVersion ?? "-"}</dd></div>
                     <div><dt>{t("marketplace.details.source")}</dt><dd>{selectedEntry.source ? `${selectedEntry.source.type}:${selectedEntry.source.id}` : "-"}</dd></div>
+                    {repositoryUrl ? <div><dt>{t("marketplace.details.repository")}</dt><dd><a href={repositoryUrl} rel="noreferrer" target="_blank">{repositoryUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")} <ExternalLink size={12} /></a></dd></div> : null}
                     {selectedEntry.upstreamRef ? <div><dt>{t("marketplace.details.upstreamRef")}</dt><dd>{selectedEntry.upstreamRef}</dd></div> : null}
                     {selectedEntry.upstreamCommit ? <div><dt>{t("marketplace.details.upstreamCommit")}</dt><dd><code>{selectedEntry.upstreamCommit}</code></dd></div> : null}
                   </dl>

@@ -5,6 +5,8 @@ import { useT } from "../../i18n/useT";
 import { IconButton } from "../primitives/IconButton";
 import { useRetryFocus } from "../primitives/useRetryFocus";
 import { listFocusable, trapFocusKeyDown } from "../settings/settingsModalStack";
+import { copyTextToClipboard } from "../../utils/copyToClipboard";
+import { displaySessionTitle } from "../shell/sessionDisplay";
 import {
   clampActiveIndex,
   filterSessionsByQuery,
@@ -34,6 +36,7 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   const filteredSessions = useMemo(
     () => filterSessionsByQuery(sessions, query),
@@ -140,6 +143,14 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
     }
   };
 
+  // D27: raw provider errors go to the clipboard instead of the screen, so an
+  // English stack trace cannot be mistaken for data loss.
+  const copyDiagnostics = async () => {
+    if (!sessionsListError) return;
+    const result = await copyTextToClipboard(sessionsListError);
+    setCopyState(result.ok ? "copied" : "failed");
+  };
+
   return (
     <div className="search-modal" role="presentation" onMouseDown={onClose}>
       <section
@@ -181,13 +192,26 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
             <div className="composer-notice search-dialog__error" role="alert" data-testid="search-list-error">
               <span className="composer-notice__text">
                 {t(sessions.length > 0 ? "search.refreshFailed" : "search.loadFailed")}
-                {sessionsListError ? (
-                  <details>
-                    <summary>{t("search.details")}</summary>
-                    <code>{sessionsListError}</code>
-                  </details>
-                ) : null}
+                <span className="search-dialog__reassurance">
+                  {t("search.error.reassurance")}
+                </span>
               </span>
+              {sessionsListError ? (
+                <button
+                  type="button"
+                  className="composer-notice__cta"
+                  data-testid="search-copy-diagnostics"
+                  onClick={() => void copyDiagnostics()}
+                >
+                  {t(
+                    copyState === "copied"
+                      ? "search.diagnosticsCopied"
+                      : copyState === "failed"
+                        ? "search.diagnosticsCopyFailed"
+                        : "search.copyDiagnostics",
+                  )}
+                </button>
+              ) : null}
               {/* Kept mounted while the retry runs so focus is not lost. */}
               <button
                 type="button"
@@ -222,7 +246,7 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
                     >
                       <MessageCircle size={18} aria-hidden />
                       <span className="search-result__text">
-                        <span className="search-result__title">{session.title}</span>
+                        <span className="search-result__title">{displaySessionTitle(session.title, t)}</span>
                         <span className="search-result__meta">
                           <time dateTime={session.updatedAt}>{formatWhen(session.updatedAt)}</time>
                           {meta.showShortId ? (

@@ -1275,7 +1275,9 @@ export function FileSidebar({
           children.length > 0 ? (
             children.map((child) => renderNode(child, 1))
           ) : node.loaded ? (
-            <p className="file-tier__empty">{t("files.tier.empty")}</p>
+            <p className="file-tier__empty">
+              {t(isWorkspace ? "files.tier.empty" : "files.tier.emptyData")}
+            </p>
           ) : null
         ) : null}
       </div>
@@ -1408,7 +1410,7 @@ export function FileSidebar({
         </header>
 
         <div className="file-sidebar__path">
-          <span title={realWorkspacePath ?? "/workspace"}>{realWorkspacePath ?? "/workspace"}</span>
+          <span title={realWorkspacePath ?? "/workspace"}>{t("files.workspaceFolder")}</span>
           <small>{currentSandbox?.status === "running" ? t("files.live") : t("files.offline")}</small>
         </div>
 

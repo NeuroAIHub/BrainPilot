@@ -5,7 +5,7 @@ export default defineMessages(
     "sidebar.newChat": "新对话",
     "sidebar.plugins": "资源",
     "sidebar.automations": "自动化",
-    "sidebar.demo": "Live Demo",
+    "sidebar.demo": "示例演示",
     "sidebar.conversations": "对话",
     "sidebar.search": "搜索对话",
     "sidebar.loading": "加载中",

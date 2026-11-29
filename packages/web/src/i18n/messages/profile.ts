@@ -3,11 +3,11 @@ import { defineMessages } from "../types";
 export default defineMessages(
   {
     "profile.principal.role": "协调者 · 决策者",
-    "profile.principal.desc": "统筹整个研究流程，分解用户目标，将子任务分派给专家 Agent，校验结果并回复用户。是唯一可以创建或销毁其他 Agent 的 Agent。",
+    "profile.principal.desc": "统筹整个研究流程，分解用户目标，将子任务分派给专家智能体，校验结果并回复用户。是唯一可以创建或销毁其他智能体的智能体。",
     "profile.librarian.role": "知识检索 · 文献综合",
-    "profile.librarian.desc": "检索论文、网络资源与知识库；将发现综合为背景笔记、概念解释，以及有证据支撑的假设，供其他 Agent 使用。",
+    "profile.librarian.desc": "检索论文、网络资源与知识库；将发现综合为背景笔记、概念解释，以及有证据支撑的假设，供其他智能体使用。",
     "profile.trace.role": "内部 · 轨迹图记录器",
-    "profile.trace.desc": "内部系统 Agent。将推理步骤记录为会话轨迹图中的节点与边；从不直接回复用户。",
+    "profile.trace.desc": "内部系统智能体。将推理步骤记录为会话轨迹图中的节点与边；从不直接回复用户。",
     "profile.experimentalist.role": "实验设计 · 验证",
     "profile.experimentalist.desc": "设计并执行实验以检验假设；控制变量、将测量操作化，并根据结果迭代。",
     "profile.engineer.role": "实现 · 可复现性",
@@ -18,8 +18,8 @@ export default defineMessages(
     "profile.auditor.desc": "在主研究员交付前，依据会话的真实执行记录（Bash 输出、文件写入、轨迹图、信箱）逐条核验报告中的数字、文件路径与外部引用，标记无证据支撑的杜撰主张。仅核对“主张是否有证据”，不评判科学正确性；为顾问角色，最终由主研究员决定是否采纳。",
     "profile.user.role": "人类用户",
     "profile.user.desc": "通过聊天提示驱动会话的人类研究者。",
-    "profile.default.role": "专家 · 领域 Agent",
-    "profile.default.desc": "由主研究员创建的自定义专家 Agent。默认工具集涵盖消息通信、轨迹记录与网络/文档查询。",
+    "profile.default.role": "专家 · 领域智能体",
+    "profile.default.desc": "由主研究员创建的自定义专家智能体。默认工具集涵盖消息通信、轨迹记录与网络/文档查询。",
   },
   {
     "profile.principal.role": "Coordinator · Decision-maker",

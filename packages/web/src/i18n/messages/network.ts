@@ -76,7 +76,7 @@ export default defineMessages(
     "network.detail.volumeValue": "{chars} 字符 · 约 {tokens} tokens",
     "network.detail.communicationPartners": "通信对象",
     "network.detail.availableTools": "可用工具",
-    "network.detail.noMcpTools": "无 MCP 工具",
+    "network.detail.noMcpTools": "没有接入外部工具",
     "network.detail.displayFilters": "显示筛选",
     "network.detail.filtersNote": "仅影响该智能体在聊天视图中的显示，网络图不受影响。",
     // Issue #278 — global (workspace-wide) message-filter section in agent detail.
@@ -112,11 +112,11 @@ export default defineMessages(
     "network.filter.addFilter": "添加筛选",
     "network.filter.popoverHeader": "隐藏以下类型的事件：",
     "network.filter.messages.label": "消息",
-    "network.filter.messages.description": "该 Agent 的文本回复",
+    "network.filter.messages.description": "该智能体的文本回复",
     "network.filter.tools.label": "工具调用",
     "network.filter.tools.description": "工具调用与结果",
-    "network.filter.hooks.label": "钩子",
-    "network.filter.hooks.description": "系统诊断事件",
+    "network.filter.hooks.label": "系统事件",
+    "network.filter.hooks.description": "系统自动记录的诊断事件",
   },
   {
     "overview.details": "Detailed statistics",
@@ -186,7 +186,7 @@ export default defineMessages(
     "network.detail.volumeValue": "{chars} chars · ~{tokens} tokens",
     "network.detail.communicationPartners": "Communication partners",
     "network.detail.availableTools": "Available tools",
-    "network.detail.noMcpTools": "no MCP tools",
+    "network.detail.noMcpTools": "No external tools connected",
     "network.detail.displayFilters": "Display filters",
     "network.detail.filtersNote": "Affects this agent in the Chat view only. Network graph is unchanged.",
     // Issue #278 — global (workspace-wide) message-filter section in agent detail.
@@ -222,7 +222,7 @@ export default defineMessages(
     "network.filter.messages.description": "Text replies from this agent",
     "network.filter.tools.label": "tool calls",
     "network.filter.tools.description": "Tool invocations and results",
-    "network.filter.hooks.label": "hooks",
-    "network.filter.hooks.description": "System diagnostic events",
+    "network.filter.hooks.label": "system events",
+    "network.filter.hooks.description": "Diagnostic events recorded automatically by the system",
   },
 );
