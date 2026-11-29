@@ -1,7 +1,7 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { Bot, CircleAlert, Paperclip, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ThinkingLevel } from "../../contracts/backend";
+import type { AskUserView, ChatMessage, ThinkingLevel } from "../../contracts/backend";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { DRAFT_SESSION_ID, useSessions } from "../../contexts/SessionContext";
 import { latestDurableUserTurn, useTurnTimer } from "../../contexts/useTurnTimer";
@@ -13,6 +13,7 @@ import { useT } from "../../i18n/useT";
 import { runtimeConfig } from "../../config";
 import { api, isUploadAbortError, type UploadProgress } from "../../utils/api";
 import { IconButton } from "../primitives/IconButton";
+import { isUntitledSessionTitle } from "../shell/sessionDisplay";
 import { UploadProgressBar } from "../primitives/UploadProgressBar";
 import { useRetryFocus, type RememberRetryFocus, type RetryFocusResource } from "../primitives/useRetryFocus";
 import { AskUserComposer } from "./AskUserComposer";
@@ -39,6 +40,14 @@ import { RunningScriptsPanel } from "./RunningScriptsPanel";
 import { selectActiveScripts } from "./runningScripts";
 import { resolveComposerProviderNotice, type ProviderListPhase } from "./noProviderBanner";
 import { resolveComposerStatus } from "./composerStatus";
+import { DEFAULT_SUGGESTION_ICONS, DEFAULT_SUGGESTION_KEYS } from "./defaultSuggestions";
+import { OnboardingCard } from "./OnboardingCard";
+import {
+  providerNoticeVisible,
+  readOnboardingDismissed,
+  resolveOnboardingView,
+  writeOnboardingDismissed,
+} from "./onboarding";
 import { useComposerProviders } from "./useComposerProviders";
 import {
   composerPlaceholderKey,
@@ -148,6 +157,27 @@ function revokeAttachmentPreview(attachment: ComposerAttachment): void {
   if (attachment.previewUrl && typeof URL !== "undefined" && "revokeObjectURL" in URL) {
     URL.revokeObjectURL(attachment.previewUrl);
   }
+}
+
+/** The newest ask_user that is still pending in the current user turn. */
+export function latestPendingAskUser(
+  messages: readonly Pick<ChatMessage, "role" | "kind" | "askUser">[],
+): AskUserView | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    // A question from before the latest user turn cannot still be live: that
+    // turn either answered it or interrupted the run that asked.
+    if (message.role === "user") break;
+    if (
+      message.kind === "ask_user"
+      && message.askUser
+      && (message.askUser.status
+        ?? (message.askUser.answer === undefined ? "pending" : "answered")) === "pending"
+    ) {
+      return message.askUser;
+    }
+  }
+  return null;
 }
 
 type PromptComposerProps = {
@@ -267,7 +297,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, messages, isSending, error, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, sessions, messages, isSending, error, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   const promptRegionRef = useRef<HTMLElement | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
@@ -304,6 +334,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     currentSession?.id ?? null,
     { status: isRefreshingMessages ? "loading" : historyLoadError ? "error" : "ready" },
   );
+  // P0-1: the first-run checklist is dismissed for good, but only if storage is
+  // usable. The initializer swallows a blocked localStorage and returns false,
+  // so the guide still appears on every visit instead of breaking the screen.
+  const [onboardingDismissed, setOnboardingDismissed] = useState(() => readOnboardingDismissed());
   const draftModelUnavailable = isDraft &&
     Boolean(activeProvider && selectedModel) &&
     selectedModelStatus(activeProvider, selectedModel) === "unavailable";
@@ -453,23 +487,47 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
 
   const hasMessages = visibleMessages.length > 0;
 
+  // P0-1: three-step first-run guide. Step 1 follows the provider-profile list,
+  // step 2 follows any session/message (not only the current one), step 3 is
+  // explanatory. The card owns the empty first screen only; once a transcript
+  // exists it would push the conversation down and is no longer useful.
+  const onboarding = resolveOnboardingView({
+    dismissed: onboardingDismissed,
+    hasProvider: providerProfiles.length > 0,
+    hasSessionOrMessages: sessions.length > 0 || messages.length > 0,
+    hasMessages,
+  });
+  // The guide's step 1 and the Add Provider banner are the same Settings entry;
+  // suppress the banner only while the guide is visible. Other notices are
+  // independent and keep their existing precedence.
+  const showAddProviderBanner = providerNoticeVisible(providerNotice.kind, onboarding.visible);
+
+  const dismissOnboarding = () => {
+    setOnboardingDismissed(true);
+    writeOnboardingDismissed();
+  };
+  const focusComposerFromOnboarding = () => {
+    const input = composerFormRef.current?.querySelector<HTMLTextAreaElement>("#prompt-input");
+    input?.focus();
+    input?.scrollIntoView({ block: "nearest" });
+  };
+
   // #272: the latest unanswered ask_user request, if any. While one is pending
   // the composer is replaced by AskUserComposer (a takeover picker) so a user
   // can't type an ordinary message and hang the session. There is no escape
   // hatch — the user must pick an option or type a free-text answer.
-  const askTakeover = useMemo(() => {
-    for (let i = visibleMessages.length - 1; i >= 0; i--) {
-      const m = visibleMessages[i];
-      if (
-        m.kind === "ask_user"
-        && m.askUser
-        && (m.askUser.status ?? (m.askUser.answer === undefined ? "pending" : "answered")) === "pending"
-      ) {
-        return m.askUser;
-      }
-    }
-    return null;
-  }, [visibleMessages]);
+  const pendingAsk = useMemo(() => latestPendingAskUser(visibleMessages), [visibleMessages]);
+  // The takeover is only valid while the run that asked is still active. An
+  // interrupted run may leave a stale pending card behind (e.g. a missed
+  // cancellation event, or history persisted by an older runtime); once the
+  // authoritative state says the run has ended, the ordinary composer must be
+  // available again. While `runActive` is still null (before the first
+  // session_state frame) there is no evidence of a live run, so the composer is
+  // not taken over; if the question is in fact live, ordinary text sent from
+  // here is routed to it as the answer by the runtime's existing fallback.
+  const askRunActive = runActive?.active === true;
+  const askTakeover = askRunActive ? pendingAsk : null;
+  const inactiveAsk = runActive?.active === false ? pendingAsk : null;
 
   const isAgentRunning = agents.some((a) => a.status === "running");
   const lastAssistantStreaming = visibleMessages[visibleMessages.length - 1]?.role === "assistant" && visibleMessages[visibleMessages.length - 1]?.streaming;
@@ -518,6 +576,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
       cancelled = true;
     };
   }, []);
+
+  // Fall back to built-in example tasks when the backend returns no suggestions.
+  // Built-in cards get one task-specific glyph each; host-provided suggestions
+  // keep the neutral assistant icon because their subject is unknown.
+  const displayedSuggestions = suggestedTasks.length > 0
+    ? suggestedTasks.map((task) => ({ task, Icon: Bot }))
+    : DEFAULT_SUGGESTION_KEYS.map((key, index) => ({
+        task: t(key),
+        Icon: DEFAULT_SUGGESTION_ICONS[index] ?? Bot,
+      }));
 
   // Load runtime-confirmed MCP servers for `@` mention candidates, including
   // servers contributed by enabled marketplace plugins.
@@ -1117,8 +1185,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
               {t(providerNotice.busy ? "chat.provider.retrying" : "chat.provider.retry")}
             </button>
           </div>
-        ) : providerNotice.kind === "add-provider" ? (
-          <div className="composer-notice" role="alert" data-testid="no-provider-banner">
+        ) : providerNotice.kind === "add-provider" && showAddProviderBanner ? (
+          <div className="composer-notice composer-notice--setup" role="alert" data-testid="no-provider-banner">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.noProvider.banner")}</span>
             <button
@@ -1130,7 +1198,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
             </button>
           </div>
         ) : providerNotice.kind === "choose-model" ? (
-          <div className="composer-notice" role="status" data-testid="choose-model-notice">
+          <div className="composer-notice composer-notice--setup" role="status" data-testid="choose-model-notice">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.provider.chooseModel")}</span>
             <button
@@ -1166,7 +1234,25 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           </div>
         ) : null}
 
-        {hasMessages ? null : <h1 id="prompt-heading">{currentSession?.title ?? t("chat.heading")}</h1>}
+        {hasMessages ? null : (
+          <h1 id="prompt-heading">
+            {currentSession
+              ? isUntitledSessionTitle(currentSession.title)
+                ? t("shell.untitledSession")
+                : currentSession.title
+              : t("chat.heading")}
+          </h1>
+        )}
+
+        {onboarding.visible ? (
+          <OnboardingCard
+            steps={onboarding.steps}
+            onAddProvider={(trigger) => onOpenProviderSettings?.(trigger)}
+            onFocusComposer={focusComposerFromOnboarding}
+            onDismiss={dismissOnboarding}
+            t={t}
+          />
+        ) : null}
 
         {hasMessages ? (
           <MessageStream
@@ -1236,6 +1322,13 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
                 <span>{prompt.content}</span>
               </div>
             ))}
+          </div>
+        ) : null}
+
+        {inactiveAsk ? (
+          <div className="composer-notice" role="status" data-testid="ask-user-inactive">
+            <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
+            <span className="composer-notice__text">{t("chat.ask.inactive")}</span>
           </div>
         ) : null}
 
@@ -1412,10 +1505,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           </div>
         ))}
 
-        {!hasMessages && suggestedTasks.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
-          {suggestedTasks.map((task) => (
+        {!hasMessages && displayedSuggestions.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
+          {displayedSuggestions.map(({ task, Icon }) => (
             <button className="suggestion-row" key={task} onClick={() => setDraftFor(task)} type="button">
-              <Bot size={15} />
+              <Icon aria-hidden="true" size={15} />
               <span>{task}</span>
             </button>
           ))}
