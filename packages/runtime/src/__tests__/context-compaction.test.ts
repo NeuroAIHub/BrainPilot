@@ -12,7 +12,9 @@ function fakeSession(compaction: "success" | "error" | "abort" = "success") {
   const session = {
     model: { contextWindow: 262_144, maxTokens: 32_768 },
     settingsManager: { getCompactionSettings: () => ({ enabled: true, reserveTokens: 16_384 }) },
-    sessionManager: { getBranch: () => [] },
+    sessionManager: {
+      getBranch: (): Array<{ type: string; timestamp?: string }> => [],
+    },
     agent: {
       state: { messages: [assistant, toolResult] as unknown[] },
       transformContext: vi.fn(async (messages: unknown[], _signal?: AbortSignal) => messages),
@@ -96,5 +98,233 @@ describe("model-request context compaction", () => {
     controller.abort();
     await expect(pending).rejects.toThrow(/Aborted/);
     expect(session.abortCompaction).toHaveBeenCalledOnce();
+  });
+
+  it("skips a second auto compaction when Pi compacted at this boundary", async () => {
+    const session = fakeSession();
+    session.sessionManager.getBranch = () => [
+      { type: "message", timestamp: "2026-01-01T00:00:00.000Z" },
+      { type: "compaction", timestamp: "2026-01-01T00:00:01.000Z" },
+    ];
+    // A compaction timestamp sends estimateRequestTokens down its fallback branch,
+    // so make the over-threshold estimate explicit on the state messages.
+    session.agent.state.messages = [{ role: "user", tokens: 250_000 }];
+    installContextCompactionGuard(session, estimate as never);
+    const requestMessages = [{ role: "user", tokens: 200_000 }];
+    const sent = await session.agent.transformContext(requestMessages as never);
+    expect(session._runAutoCompaction).not.toHaveBeenCalled();
+    expect(sent).toEqual(requestMessages);
+  });
+
+  it("still compacts when a message follows the last compaction", async () => {
+    const session = fakeSession();
+    session.sessionManager.getBranch = () => [
+      { type: "compaction", timestamp: "2026-01-01T00:00:00.000Z" },
+      { type: "message", timestamp: "2026-01-01T00:00:01.000Z" },
+    ];
+    session.agent.state.messages = [{ role: "user", tokens: 250_000 }];
+    installContextCompactionGuard(session, estimate as never);
+    await session.agent.transformContext(session.agent.state.messages as never);
+    expect(session._runAutoCompaction).toHaveBeenCalledOnce();
+  });
+});
+
+describe("small model context windows (A2)", () => {
+  const MAX_TOKENS = 32_768;
+
+  // fakeSession's 8k summary + 10k tool result would itself exceed the 32k
+  // window's half-window budget. Use a compact summary so this fixture isolates
+  // the reserve clamp rather than the post-compaction budget check.
+  function smallWindowSession(window: number) {
+    const session = fakeSession();
+    session.model = { contextWindow: window, maxTokens: MAX_TOKENS };
+    const listeners = new Set<(event: unknown) => void>();
+    session.subscribe = (listener: (event: unknown) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    session._runAutoCompaction = vi.fn(async () => {
+      session.agent.state.messages = [
+        { role: "compactionSummary", tokens: 4_096 },
+        { role: "assistant", tokens: 100 },
+        { role: "toolResult", tokens: 10_000 },
+      ];
+      listeners.forEach((listener) => listener({
+        type: "compaction_end", reason: "threshold", result: { summary: "short" },
+      }));
+      return false;
+    });
+    return session;
+  }
+
+  // Default maxTokens is 32,768 (pi-provider.ts:54), so a window <= 32,768 used
+  // to make max(reserveTokens, maxTokens) >= window and hard-fail every request
+  // (context-compaction.ts:105-108). The guard now caps the reserve at half the
+  // window, which keeps a full half-window of input budget. 64k/128k keep their
+  // existing 32,768 reserve; only smaller/misconfigured windows change.
+  it.each([
+    ["32k", 32_768, 16_384],
+    ["64k", 65_536, 32_768],
+    ["128k", 131_072, 32_768],
+  ])("keeps a %s window usable and bounds the reserve", async (_label, window, expectedReserve) => {
+    // A reserve larger than half the window would leave less than half the
+    // window for the request itself.
+    expect(expectedReserve).toBeLessThanOrEqual(Math.floor(window / 2));
+    const session = smallWindowSession(window);
+    installContextCompactionGuard(session, estimate as never);
+
+    const threshold = window - expectedReserve;
+    session.agent.state.messages = [{ role: "user", tokens: threshold }];
+    await expect(session.agent.transformContext(session.agent.state.messages))
+      .resolves.toEqual(session.agent.state.messages);
+    expect(session._runAutoCompaction).not.toHaveBeenCalled();
+
+    session.agent.state.messages = [{ role: "user", tokens: threshold + 1 }];
+    await expect(session.agent.transformContext(session.agent.state.messages)).resolves.toBeDefined();
+    expect(session._runAutoCompaction).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Pi 1.7.0 usage invalidation by entry order (A4)", () => {
+  type TestMessage = {
+    role: string;
+    tokens?: number;
+    timestamp?: number;
+    stopReason?: string;
+    usage?: { totalTokens?: number };
+  };
+  type TestEntry = { id: string; type: string; timestamp?: string };
+  type TestProjection = {
+    messages: TestMessage[];
+    entries: Array<{ sourceEntry: { id: string; type: string }; messages: TestMessage[] }>;
+  };
+
+  /**
+   * Run the guard with `contextWindow - reserveTokens === threshold`, so a
+   * single token of estimate difference changes the decision. maxTokens is 1
+   * and reserve <= half the window, so the A2 clamp is inert here.
+   */
+  async function runAtThreshold(
+    threshold: number,
+    messages: TestMessage[],
+    branch: TestEntry[] = [],
+    projection?: TestProjection,
+  ) {
+    const session = fakeSession() as any;
+    session.model = { contextWindow: threshold * 2, maxTokens: 1 };
+    session.settingsManager = {
+      getCompactionSettings: () => ({ enabled: true, reserveTokens: threshold }),
+    };
+    const listeners = new Set<(event: unknown) => void>();
+    session.subscribe = (listener: (event: unknown) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    session._runAutoCompaction = vi.fn(async () => {
+      session.agent.state.messages = [{ role: "user", tokens: 10 }];
+      listeners.forEach((listener) => listener({
+        type: "compaction_end", reason: "threshold", result: { summary: "short" },
+      }));
+      return false;
+    });
+    session.sessionManager = {
+      getBranch: () => branch,
+      ...(projection ? { buildSessionProjection: () => projection } : {}),
+    };
+    session.agent.state.messages = messages;
+    installContextCompactionGuard(session, estimate as never);
+    const request = [{ role: "user", tokens: 5 }];
+    await session.agent.transformContext(request as never);
+    return session._runAutoCompaction as ReturnType<typeof vi.fn>;
+  }
+
+  // (a) Pi 1.7.0 trusts the last valid assistant usage when its source entry
+  // comes after the latest compaction entry (compaction.js:98-169), even when
+  // the message timestamp does not. The r2d A4 observation was 200 (Pi) vs 799
+  // (guard full sum) for exactly this shape.
+  it("(a) trusts a post-compaction usage whose timestamp is not newer than the compaction", async () => {
+    const compactionSummary = { role: "compactionSummary", tokens: 800, timestamp: 1000 };
+    const user = { role: "user", tokens: 50, timestamp: 900 };
+    // Reported usage is 200; the timestamp is older than the compaction entry.
+    const assistant = {
+      role: "assistant", tokens: 0, timestamp: 800, stopReason: "stop",
+      usage: { totalTokens: 200 },
+    };
+    const messages = [compactionSummary, user, assistant];
+    const projection: TestProjection = {
+      messages,
+      entries: [
+        { sourceEntry: { id: "c1", type: "compaction" }, messages: [compactionSummary] },
+        { sourceEntry: { id: "m1", type: "message" }, messages: [user] },
+        { sourceEntry: { id: "m2", type: "message" }, messages: [assistant] },
+      ],
+    };
+    const branch: TestEntry[] = [
+      { id: "c1", type: "compaction", timestamp: "2026-01-01T00:00:10.000Z" },
+      { id: "m1", type: "message", timestamp: "2026-01-01T00:00:09.000Z" },
+      { id: "m2", type: "message", timestamp: "2026-01-01T00:00:08.000Z" },
+    ];
+    // Pi = 200 (usage) + 0 trailing. Naive sum = 850.
+    expect(await runAtThreshold(199, messages, branch, projection)).toHaveBeenCalledOnce();
+    expect(await runAtThreshold(200, messages, branch, projection)).not.toHaveBeenCalled();
+  });
+
+  // (b) The usage is current; trailing messages are estimated on top of it,
+  // matching estimateContextTokens() (compaction.js:110-135).
+  it("(b) counts messages appended after the last assistant usage on top of its usage", async () => {
+    const assistant = {
+      role: "assistant", tokens: 0, timestamp: 800, stopReason: "stop",
+      usage: { totalTokens: 200 },
+    };
+    // Pi = 200 usage + 120 trailing = 320; naive sum is only 170.
+    const messages = [
+      { role: "user", tokens: 50, timestamp: 700 },
+      assistant,
+      { role: "toolResult", tokens: 120, timestamp: 900 },
+    ];
+    expect(await runAtThreshold(319, messages)).toHaveBeenCalledOnce();
+    expect(await runAtThreshold(320, messages)).not.toHaveBeenCalled();
+  });
+
+  // (c) With no assistant usage at all both rules fall back to summing every
+  // message (compaction.js:112-123).
+  it("(c) sums every message for a new session without usage", async () => {
+    const messages = [
+      { role: "system", tokens: 30 },
+      { role: "user", tokens: 50 },
+      { role: "assistant", tokens: 100, stopReason: "stop" },
+    ];
+    expect(await runAtThreshold(179, messages)).toHaveBeenCalledOnce();
+    expect(await runAtThreshold(180, messages)).not.toHaveBeenCalled();
+  });
+
+  // Safety guard: a usage kept from before the compaction reports the old,
+  // larger context and must not be trusted. Pi maps it to an entry before the
+  // compaction and re-estimates from messages (compaction.js:150-168).
+  it("(d) re-estimates when the kept usage predates the compaction entry", async () => {
+    const compactionSummary = { role: "compactionSummary", tokens: 100, timestamp: 1000 };
+    // Stale usage says 1000, but this message is before the compaction entry.
+    const keptAssistant = {
+      role: "assistant", tokens: 0, timestamp: 700, stopReason: "stop",
+      usage: { totalTokens: 1000 },
+    };
+    const postCompaction = { role: "user", tokens: 10, timestamp: 1100 };
+    const messages = [compactionSummary, keptAssistant, postCompaction];
+    const projection: TestProjection = {
+      messages,
+      entries: [
+        { sourceEntry: { id: "c1", type: "compaction" }, messages: [compactionSummary] },
+        { sourceEntry: { id: "m1", type: "message" }, messages: [keptAssistant] },
+        { sourceEntry: { id: "m2", type: "message" }, messages: [postCompaction] },
+      ],
+    };
+    const branch: TestEntry[] = [
+      { id: "m1", type: "message", timestamp: "2026-01-01T00:00:00.700Z" },
+      { id: "c1", type: "compaction", timestamp: "2026-01-01T00:00:01.000Z" },
+      { id: "m2", type: "message", timestamp: "2026-01-01T00:00:01.100Z" },
+    ];
+    // Full estimate = 100 + 0 + 10 = 110; trusting the stale usage would be 1000.
+    expect(await runAtThreshold(109, messages, branch, projection)).toHaveBeenCalledOnce();
+    expect(await runAtThreshold(110, messages, branch, projection)).not.toHaveBeenCalled();
   });
 });
