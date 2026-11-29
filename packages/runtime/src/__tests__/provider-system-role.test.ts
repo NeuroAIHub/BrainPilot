@@ -1,26 +1,18 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
 import { ModelRuntime } from "@brainpilot/pi-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveSessionModel } from "../pi-provider.js";
 
-// pi-coding-agent may nest its pinned pi-ai dependency instead of hoisting it.
-function completionsPath(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  while (dirname(dir) !== dir) {
-    for (const prefix of ["@brainpilot/pi-sdk/node_modules", ""]) {
-      const path = join(dir, "node_modules", prefix,
-        "@earendil-works/pi-ai/dist/api/openai-completions.js");
-      if (existsSync(path)) return path;
-    }
-    dir = dirname(dir);
-  }
-  throw new Error("Could not locate the installed pi-ai Chat Completions transport");
-}
-
-const { stream } = await import(pathToFileURL(completionsPath()).href);
+// Route requests through the product ModelRuntime, which normalizes
+// { systemPrompt, messages } into the provider transcript before delegating to
+// the Chat Completions transport (model-runtime.js:497-503).
+type RuntimeStream = {
+  stream(model: unknown, context: unknown, options: Record<string, unknown>): {
+    result(): Promise<unknown>;
+  };
+};
 
 describe("custom provider system role (#549)", () => {
   let agentDir: string;
@@ -41,7 +33,7 @@ describe("custom provider system role (#549)", () => {
     ["https://api.openai.com/v1", "openai-completions", "developer"],
     ["https://api.openai.com.proxy.example/v1", "openai-completions", "system"],
   ])("sends the correct role for %s (api=%s), retaining reasoning", async (baseUrl, api, role) => {
-    const { model } = await resolveSessionModel({ ModelRuntime }, agentDir, {
+    const { model, modelRuntime } = await resolveSessionModel({ ModelRuntime }, agentDir, {
       providerId: "custom",
       modelId: "deepseek-v4-flash-0731",
       baseUrl,
@@ -52,7 +44,7 @@ describe("custom provider system role (#549)", () => {
     });
     expect(model).toMatchObject({ reasoning: true });
     const onPayload = vi.fn((_payload: unknown) => { throw new Error("STOP_BEFORE_NETWORK"); });
-    await stream(model, {
+    await (modelRuntime as RuntimeStream).stream(model, {
       systemPrompt: "You are a helpful research assistant.",
       messages: [{ role: "user", content: "Hello", timestamp: 0 }],
     }, { apiKey: "fake-test-key", reasoningEffort: "medium", onPayload }).result();
