@@ -135,10 +135,10 @@ describe("SessionList load state", () => {
     expect(html).toContain("Title a");
   });
 
-  it("still shows the real empty state once the list is genuinely empty", () => {
+  it("shows only the empty message once the list is genuinely empty", () => {
     const html = listMarkup({ listStatus: "ready" });
     expect(html).toContain("sidebar.empty");
-    expect(html).toContain(countLabel(0));
+    expect(html).not.toContain("sidebar.sessionCount");
     expect(html).not.toContain("session-list-error");
   });
 
@@ -235,7 +235,10 @@ describe("SearchDialog load state", () => {
     expect(html).toContain("search.loadFailed");
     expect(html).toContain("search-list-retry");
     expect(html).not.toContain("search.empty");
-    expect(html).toContain("Request failed (500)");
+    // D27: the raw provider error is copied, not printed in the notice.
+    expect(html).not.toContain("Request failed (500)");
+    expect(html).toContain("search.error.reassurance");
+    expect(html).toContain("search-copy-diagnostics");
   });
 
   it("reports an errored list that came without a detail string", () => {

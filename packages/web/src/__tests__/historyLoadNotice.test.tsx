@@ -26,10 +26,10 @@ function renderNotice(locale: Locale, localMode: boolean, updateRequired = true,
 }
 
 describe("history load recovery notice", () => {
-  it("tells hosted users to finish work, rebuild the sandbox, then retry", () => {
+  it("tells hosted users to finish work, rebuild the environment, then retry", () => {
     const { renderer, onRetry, output } = renderNotice("en-US", false);
     expect(output).toContain("Finish active work");
-    expect(output).toContain("Sandbox status");
+    expect(output).toContain("Environment status");
     expect(output).toContain("Rebuild");
     expect(output).toContain("Retry after update");
     expect(renderer.root.findByType("details").props.open).toBeUndefined();
