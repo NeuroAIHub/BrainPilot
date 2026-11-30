@@ -69,11 +69,11 @@ export function classifyAgentError(raw: string): AgentErrorKind {
 
 /** Product-level recovery message for a missing provider/key. */
 const NO_PROVIDER_MESSAGE =
-  "未配置任何 provider。请打开 设置 → Providers 添加一个 provider。";
+  "还没有模型服务。请打开 设置 → 模型服务 添加一个。";
 
 /** Heuristics for the "no key / no provider configured" class of error. */
 function isNoProviderError(raw: string): boolean {
-  return /no api key|no provider|api key found|api key for the selected model/i.test(
+  return /no api key|no provider|no model service|api key found|api key for the selected model|未配置.*(?:模型服务|provider)|还没有模型服务/i.test(
     raw,
   );
 }

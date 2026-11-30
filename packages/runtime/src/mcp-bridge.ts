@@ -25,16 +25,32 @@ import { loadCompatPluginProjections } from "./compat-hooks.js";
 /**
  * Per-tool-call request timeout for MCP servers, in milliseconds.
  *
- * The MCP SDK's default is 60_000 ms (`DEFAULT_REQUEST_TIMEOUT_MSEC` in
- * `@modelcontextprotocol/sdk/dist/esm/shared/protocol.js`). That's too short
- * for BrainPilot's real workloads — remote paper search, deep KB retrieval,
- * or provider-hosted MCP tools that batch multi-second LLM calls all blow
- * past 60 s intermittently, surfacing to the model as `RequestTimeout`.
- * Raise it to 5 minutes; combined with `resetTimeoutOnProgress` below, a
- * well-behaved server that streams progress notifications will not time out
- * mid-work, while a hung server still fails within a bounded wall-clock.
+ * Product rule: an external tool that has not answered within 10 s is marked
+ * "temporarily unavailable" so the rest of the turn can continue. Operators
+ * with genuinely long tools can raise it via `BP_MCP_TIMEOUT_MS`; progress
+ * notifications still reset the timer for well-behaved streaming servers.
  */
-export const MCP_TOOL_CALL_TIMEOUT_MS = 5 * 60_000;
+export const MCP_TOOL_CALL_TIMEOUT_MS = 10_000;
+
+/** Resolve the per-call timeout, honoring the operator override. */
+export function resolveMcpToolCallTimeoutMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const raw = Number(env.BP_MCP_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : MCP_TOOL_CALL_TIMEOUT_MS;
+}
+
+/** User/model-facing result when an external MCP tool hangs. */
+export const MCP_TOOL_TIMEOUT_MESSAGE =
+  "这个外部工具暂时不可用（响应超时）。先继续其余步骤，稍后再试。";
+
+/** Recognize SDK timeout errors across MCP versions (message or JSON-RPC code). */
+export function isMcpTimeoutError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as { code?: unknown } | null)?.code;
+  return /timed?\s*out|timeout|requesttimeout|request timed out/i.test(message)
+    || code === -32001;
+}
 
 /**
  * Reset the per-call timer whenever the MCP server sends a `progress`
@@ -325,19 +341,32 @@ export class McpBridge {
       description: t.description ?? `MCP tool '${t.name}' from server '${server}'`,
       parameters: t.inputSchema ?? { type: "object", properties: {} },
       execute: async (params: Record<string, unknown>): Promise<SystemToolResult> => {
-        // Explicit per-call `RequestOptions`: without this the SDK falls
-        // back to `DEFAULT_REQUEST_TIMEOUT_MSEC` (60 s), which is too short
-        // for the long-running tools BrainPilot users routinely wire up
-        // (paper search, deep KB queries, provider-hosted analyzers).
-        const res = await client.callTool(
-          { name: t.name, arguments: params },
-          undefined,
-          {
-            timeout: MCP_TOOL_CALL_TIMEOUT_MS,
-            resetTimeoutOnProgress: MCP_RESET_TIMEOUT_ON_PROGRESS,
-          },
-        );
-        return { content: normalizeContent(res.content), isError: res.isError === true };
+        try {
+          // Explicit per-call `RequestOptions`: without this the SDK falls
+          // back to `DEFAULT_REQUEST_TIMEOUT_MSEC` (60 s), which is too short
+          // for the long-running tools BrainPilot users routinely wire up
+          // (paper search, deep KB queries, provider-hosted analyzers).
+          const res = await client.callTool(
+            { name: t.name, arguments: params },
+            undefined,
+            {
+              timeout: resolveMcpToolCallTimeoutMs(),
+              resetTimeoutOnProgress: MCP_RESET_TIMEOUT_ON_PROGRESS,
+            },
+          );
+          return { content: normalizeContent(res.content), isError: res.isError === true };
+        } catch (err) {
+          // A hung external server must not fail the whole agent turn. Turn a
+          // timeout into a normal isError tool result: the model sees a
+          // structured "temporarily unavailable" step and can continue.
+          if (isMcpTimeoutError(err)) {
+            return {
+              content: [{ type: "text", text: MCP_TOOL_TIMEOUT_MESSAGE }],
+              isError: true,
+            };
+          }
+          throw err;
+        }
       },
     };
   }

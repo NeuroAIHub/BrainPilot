@@ -59,12 +59,17 @@ export function SystemMessageBubble({
     && view.recoverable
     && category !== "auth"
     && category !== "model"
+    && category !== "noProvider"
+    && category !== "balance"
     && failedPrompt
     && onRetry,
   );
   const canEdit = Boolean(category && category !== "context" && failedPrompt && onEdit);
   const canChangeModel = category === "model" && Boolean(onChangeModel);
-  const canOpenSettings = category === "auth" && Boolean(onOpenProviderSettings);
+  const canOpenSettings = Boolean(
+    onOpenProviderSettings
+    && (category === "auth" || category === "noProvider" || category === "balance"),
+  );
   const canStartNewChat = category === "context" && Boolean(onNewChat);
 
   return (

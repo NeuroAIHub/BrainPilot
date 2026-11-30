@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   McpBridge,
   MCP_TOOL_CALL_TIMEOUT_MS,
+  resolveMcpToolCallTimeoutMs,
   loadMcpServersConfig,
   openTransport,
   resolveStdioCommand,
@@ -88,12 +89,12 @@ describe("McpBridge", () => {
     expect(callTool).toHaveBeenCalledWith(
       { name: "search", arguments: { q: "hi" } },
       undefined,
-      { timeout: MCP_TOOL_CALL_TIMEOUT_MS, resetTimeoutOnProgress: true },
+      { timeout: resolveMcpToolCallTimeoutMs(), resetTimeoutOnProgress: true },
     );
-    // Guard-rail against an accidental silent shrink of the ceiling — 5 min
-    // matches the KB retrieve HTTP timeout so the whole slow-tool budget is
-    // consistent across bridges.
-    expect(MCP_TOOL_CALL_TIMEOUT_MS).toBe(5 * 60_000);
+    // Product rule: a hung external tool is marked unavailable after 10 s so
+    // it cannot block the whole turn. Operators can raise it explicitly.
+    expect(MCP_TOOL_CALL_TIMEOUT_MS).toBe(10_000);
+    expect(resolveMcpToolCallTimeoutMs({ BP_MCP_TIMEOUT_MS: "60000" })).toBe(60_000);
     expect(res.content[0]!.text).toBe("hit");
     expect(res.isError).toBe(false);
   });
