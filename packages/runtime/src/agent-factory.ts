@@ -57,6 +57,7 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const {
     createAgentSession,
     createBashToolDefinition,
+    createEditToolDefinition,
     createGrepToolDefinition,
     defineTool,
     SessionManager,
@@ -80,9 +81,15 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const cancellableBash = wrapCancellableBash(officialBash, bashControllers);
   const officialGrep = createGrepToolDefinition(params.cwd);
   const fallbackGrep = wrapGrepWithFallback(officialGrep, params.cwd);
+  // #24a: accept the argument shapes models actually emit without weakening
+  // validation. Both wrappers use Pi's own `prepareArguments` hook, which runs
+  // before schema validation, so a call that is already correct reaches the
+  // official tool definition byte-for-byte unchanged.
+  const compatibleEdit = wrapEditArgumentCompatibility(createEditToolDefinition(params.cwd));
   const customTools = [
     ...params.systemTools.map((t) => adaptTool(defineTool, t)),
     ...(params.allowedToolNames.includes("bash") ? [cancellableBash] : []),
+    ...(params.allowedToolNames.includes("edit") ? [compatibleEdit] : []),
     ...(params.allowedToolNames.includes("grep") ? [fallbackGrep] : []),
   ];
 
@@ -245,6 +252,61 @@ export const DEFAULT_FOREGROUND_BASH_TIMEOUT_SECONDS = 120;
 export const MAX_FOREGROUND_BASH_TIMEOUT_SECONDS = 300;
 const BASH_TIMEOUT_LIMIT_NOTE =
   "Timeout exceeded the maximum (300 seconds); the command was executed with a 300 second deadline.";
+
+/**
+ * Pi's `prepareArguments` hook runs once, before schema validation. Chaining it
+ * keeps every official compatibility shim (for example edit's legacy
+ * top-level oldText/newText form) while adding only the transformations that
+ * production data justifies. Returning the original reference when nothing
+ * changes keeps correctly-shaped calls byte-for-byte identical downstream.
+ */
+interface PreparableToolDefinition {
+  prepareArguments?: (args: unknown) => unknown;
+  [key: string]: unknown;
+}
+
+function withPreparedArguments<T extends PreparableToolDefinition>(
+  definition: T,
+  normalize: (args: unknown) => unknown,
+): T {
+  const prepare = definition.prepareArguments;
+  return {
+    ...definition,
+    prepareArguments: (args: unknown) => normalize(prepare ? prepare(args) : args),
+  } as T;
+}
+
+/**
+ * Some models put the shared target path inside every `edits[]` entry instead
+ * of at the top level. Lift it only when the intent is unambiguous: no
+ * top-level path, a non-empty edits array, and the same string path on every
+ * entry. Mixed or conflicting paths keep the original validation error.
+ */
+function liftEditPathArgument(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const args = input as Record<string, unknown>;
+  if (args.path !== undefined) return args;
+  const edits = args.edits;
+  if (!Array.isArray(edits) || edits.length === 0) return args;
+  const paths: string[] = [];
+  for (const edit of edits) {
+    if (!edit || typeof edit !== "object" || Array.isArray(edit)) return args;
+    const path = (edit as Record<string, unknown>).path;
+    if (typeof path !== "string") return args;
+    paths.push(path);
+  }
+  const path = paths[0];
+  if (path === undefined || paths.some((candidate) => candidate !== path)) return args;
+  const strippedEdits = edits.map((edit) => {
+    const { path: _path, ...rest } = edit as Record<string, unknown>;
+    return rest;
+  });
+  return { ...args, path, edits: strippedEdits };
+}
+
+export function wrapEditArgumentCompatibility<T extends PreparableToolDefinition>(definition: T): T {
+  return withPreparedArguments(definition, liftEditPathArgument);
+}
 
 function prependTimeoutLimitNote(result: unknown): unknown {
   if (typeof result === "string") return `${BASH_TIMEOUT_LIMIT_NOTE}\n${result}`;
@@ -605,6 +667,20 @@ async function fallbackGrepSearch(
   return { content: [{ type: "text", text: matches.join("\n") }] };
 }
 
+interface PiToolDefinition {
+  name: string;
+  parameters?: Record<string, unknown>;
+  prepareArguments?: (args: unknown) => unknown;
+  execute(
+    toolCallId: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    onUpdate?: (update: unknown) => void,
+    context?: unknown,
+  ): Promise<unknown>;
+  [key: string]: unknown;
+}
+
 interface PiSdk {
   estimateTokens(message: unknown): number;
   createBashToolDefinition(
@@ -621,6 +697,7 @@ interface PiSdk {
     ): Promise<unknown>;
     [key: string]: unknown;
   };
+  createEditToolDefinition(cwd: string): PiToolDefinition;
   createGrepToolDefinition(cwd: string): {
     name: string;
     execute(
