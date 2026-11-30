@@ -68,6 +68,19 @@ function statusLabelKey(status: "running" | "idle" | "error" | "stopped"): strin
   return `network.status.${status}`;
 }
 
+/** Feedback 07 — subagent run states are internal ids; never show them raw. */
+function subagentStatusLabel(status: string, t: (key: string) => string): string {
+  const key = `network.subagentStatus.${status}`;
+  const label = t(key);
+  return label === key ? t("network.subagentStatus.unknown") : label;
+}
+
+/** Feedback 07 — a blocked/failed subagent must show its reason in the row. */
+function subagentReason(child: { error?: string; resultSummary?: string; task?: string }, t: (key: string) => string): string {
+  const reason = (child.error ?? child.resultSummary ?? child.task ?? "").trim();
+  return reason || t("network.subagents.noReason");
+}
+
 function looksIdleTask(task?: string): boolean {
   const normalized = (task ?? "").trim().toLowerCase();
   return (
@@ -546,10 +559,10 @@ export function AgentNetwork({
             <summary>{t("network.subagents.summary", { count: subagents.length })}</summary>
             <ul>
               {subagents.map((child) => (
-                <li key={child.id} title={child.error ?? child.resultSummary ?? child.task}>
+                <li key={child.id}>
                   <strong>{child.label}</strong>
                   <span>{child.parentAgent} → {child.profile}</span>
-                  <span>{child.status}{child.durationMs !== undefined ? ` · ${(child.durationMs / 1000).toFixed(1)}s` : ""}</span>
+                  <span>{subagentStatusLabel(child.status, t)}{child.durationMs !== undefined ? ` · ${(child.durationMs / 1000).toFixed(1)}s` : ""}</span>
                   {child.artifacts?.length ? <span>{t("network.subagents.artifacts", { count: child.artifacts.length })}</span> : null}
                   {child.status === "queued" || child.status === "waiting_for_capacity" || child.status === "running" ? (
                     <button
@@ -562,6 +575,7 @@ export function AgentNetwork({
                       {stoppingSubagents.has(child.id) ? t("network.subagents.stopping") : t("network.subagents.stop")}
                     </button>
                   ) : null}
+                  <span className="agent-network__subagent-reason">{subagentReason(child, t)}</span>
                 </li>
               ))}
             </ul>

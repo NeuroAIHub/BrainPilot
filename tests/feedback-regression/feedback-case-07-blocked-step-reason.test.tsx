@@ -2,10 +2,8 @@
  * Feedback case 07 — every blocked/failed step must carry a reason; when the
  * event has none the card must say so instead of leaving only an icon.
  *
- * Current behavior: `SystemMessageBubble` renders `view.message` verbatim. An
- * empty message produces an empty paragraph (icon + level label only).
- *
- * Expected behavior: the card still explains "没有记录原因". `it.fails`.
+ * The `AgentNetwork` subagent row has the same complaint: a raw English status
+ * (`blocked`) with the reason hidden in a hover `title`.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +15,38 @@ vi.mock("../../packages/web/src/i18n/useT", async () => {
   };
 });
 
+vi.mock("../../packages/web/src/contexts/SessionContext", () => ({
+  useSessions: () => ({
+    currentSession: { id: "s1" },
+    subagents: [
+      {
+        id: "sub-1",
+        parentAgent: "principal",
+        rootRunId: null,
+        profile: "researcher",
+        label: "文献助手",
+        task: "整理相关论文",
+        status: "blocked",
+        error: "缺少必需的输入文件。",
+      },
+      {
+        id: "sub-2",
+        parentAgent: "principal",
+        rootRunId: null,
+        profile: "analyst",
+        label: "数据助手",
+        task: "",
+        status: "blocked",
+      },
+    ],
+    interruptSubagent: async () => {},
+    startDraftSession: () => {},
+    setCurrentView: () => {},
+  }),
+}));
+
 import { SystemMessageBubble } from "../../packages/web/src/components/chat/SystemMessageBubble";
+import { AgentNetwork } from "../../packages/web/src/components/session/AgentNetwork";
 import type { SystemMessageView } from "../../packages/web/src/contracts/backend";
 import { translate } from "../../packages/web/src/i18n/translate";
 
@@ -45,10 +74,41 @@ describe("feedback-case-07 blocked step reason", () => {
     expect(text(html)).toContain("工作区被占用，这一步先停下了。");
   });
 
-  it.fails("shows 没有记录原因 when the failure event carries no reason", () => {
-    const html = renderToStaticMarkup(<SystemMessageBubble view={view({ message: "" })} />);
-    // Current behavior: the reason paragraph is empty and the level label is
-    // the only text. Expected behavior: an explicit "没有记录原因" fallback.
+  it.each(["warning", "error", "fatal"] as const)(
+    "shows 没有记录原因 on a %s card when the failure event carries no reason",
+    (level) => {
+      const html = renderToStaticMarkup(<SystemMessageBubble view={view({ level, message: "" })} />);
+      expect(text(html)).toContain("没有记录原因");
+      expect(text(html)).toContain(t(`chat.system.${level}`));
+    },
+  );
+
+  it("shows 没有记录原因 when the reason is only whitespace", () => {
+    const html = renderToStaticMarkup(<SystemMessageBubble view={view({ message: "   \n " })} />);
     expect(text(html)).toContain("没有记录原因");
+  });
+
+  it("labels a blocked subagent in Chinese and shows its reason inline", () => {
+    const html = renderToStaticMarkup(
+      <AgentNetwork
+        agents={[
+          { name: "principal", status: "idle", task: "Ready", alive: true },
+          { name: "researcher", status: "idle", task: "Reading", alive: true },
+        ]}
+        messages={[]}
+        agentFilters={{}}
+        onSetAgentFilter={() => {}}
+        messageFilters={[]}
+        onSetMessageFilterEnabled={() => {}}
+        hiddenErrorsCount={0}
+      />,
+    );
+    const body = text(html);
+    expect(body).toContain("受阻");
+    expect(body).toContain("缺少必需的输入文件。");
+    expect(body).toContain("没有记录原因");
+    expect(body).not.toMatch(/\bblocked\b/);
+    // The reason is visible in the row, not only in a hover title.
+    expect(html).not.toContain('title="缺少必需的输入文件。"');
   });
 });

@@ -1,4 +1,5 @@
 import { AlertTriangle, Info, MessageSquarePlus, OctagonAlert, Pencil, RefreshCw, Settings2, SlidersHorizontal, XCircle } from "lucide-react";
+import { isDurableWriteDenialText } from "@brainpilot/protocol";
 import type { SystemMessageView } from "../../contracts/backend";
 import { classifyProviderFailure, providerFailureMessageKey } from "../../contexts/errorRecovery";
 import { useT } from "../../i18n/useT";
@@ -48,10 +49,31 @@ export function SystemMessageBubble({
     "chat.system.info";
   const category = view.terminal ? classifyProviderFailure(view) : null;
   const compaction = category ? null : compactionPresentation(view, t);
-  const message = category
+  const baseMessage = category
     ? t(providerFailureMessageKey(category))
     : restorePresentation?.message ?? compaction?.message ?? view.message;
-  const details = compaction?.details ?? view.details ?? (category ? view.message : undefined);
+  // Feedback 07 — a failed/blocked step must say why. Some events carry no
+  // reason at all; an icon plus "错误" alone is not an explanation.
+  const missingReason =
+    (level === "warning" || level === "error" || level === "fatal")
+    && !(baseMessage ?? "").trim();
+  // Feedback 06 — write-denied gets product language instead of the runtime's
+  // English denial, which embeds a container path the user cannot use. Events
+  // persisted before that code existed still say TOOL_FAILED, so history replay
+  // recognizes the same denial text through the shared protocol predicate.
+  // The card is fully explained by its main line; it has no expandable details.
+  const writeDenied = !category && (
+    view.code === "TOOL_WRITE_DENIED"
+    || (view.code === "TOOL_FAILED" && isDurableWriteDenialText(view.details))
+  );
+  const message = writeDenied
+    ? t("chat.system.writeDenied")
+    : missingReason
+      ? t("chat.system.noReason")
+      : baseMessage;
+  const details = writeDenied
+    ? undefined
+    : compaction?.details ?? view.details ?? (category ? view.message : undefined);
   const agentLabel = displayAgentName(view.agent, t);
   const canRetry = Boolean(
     category

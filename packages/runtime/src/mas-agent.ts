@@ -50,6 +50,7 @@ import {
   domainResourceUsageOnStart,
   domainResourceUsageOnSuccess,
 } from "./domain-resources.js";
+import { isDurableWriteDenial } from "./managed-path-rewrite.js";
 
 export type AgentStatus = "idle" | "running" | "error" | "stopped";
 export type ToolInterruptResult = {
@@ -486,15 +487,29 @@ export class MasAgent {
       // Never put the raw tool error in the bubble body: it may contain a
       // provider JSON blob, an absolute path, or a stack trace. Keep it in the
       // expandable details, and give the user an action-shaped headline.
+      //
+      // The durable-storage denial is the one exception: its raw text is an
+      // English instruction with a container path the user cannot reach. Keep
+      // that exact text on the tool result (the model must retry against it)
+      // but hand the bubble a code + product-safe details instead.
+      const writeDenied = isDurableWriteDenial(resultStr);
       const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
-      const headline = timedOut
-        ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
-        : "这一步失败了，正在换方式";
+      const headline = writeDenied
+        ? "这个位置不能写。"
+        : timedOut
+          ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
+          : "这一步失败了，正在换方式";
       this.bus.emit(
         ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
-          details: resultStr,
-          code: timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
+          ...(writeDenied
+            ? {
+                // Stable identity so history + SSE replay coalesce into one
+                // card instead of stacking duplicates after a refresh.
+                id: `tool-write-denied:${this.sessionId}:${toolCallId}`,
+              }
+            : { details: resultStr }),
+          code: writeDenied ? "TOOL_WRITE_DENIED" : timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
           recoverable: true,
         }),
       );
@@ -1219,6 +1234,31 @@ export class MasAgent {
           this.pendingProviderError = r.finalError ?? this.pendingProviderError ?? "retry exhausted";
         }
         this.emitStateUpdate();
+        return;
+      }
+
+      case "mock_system_message": {
+        // Test-only fixture emitted by MockAgentSession (BP_MOCK=1). A real Pi
+        // session never emits this; it lets the mock reproduce a failure card
+        // whose body is genuinely empty (feedback 07 fallback).
+        const m = e as { level?: unknown; message?: unknown; code?: unknown };
+        const level =
+          m.level === "warning" || m.level === "error" || m.level === "fatal"
+            ? m.level
+            : "error";
+        this.bus.emit(
+          ev.systemMessage(
+            this.sessionId,
+            level,
+            typeof m.message === "string" ? m.message : "",
+            {
+              agent: this.name,
+              id: `mock-system:${this.sessionId}:${this.currentRunId ?? "unknown"}:${typeof m.code === "string" ? m.code : "mock"}`,
+              ...(typeof m.code === "string" ? { code: m.code } : {}),
+              recoverable: true,
+            },
+          ),
+        );
         return;
       }
 
