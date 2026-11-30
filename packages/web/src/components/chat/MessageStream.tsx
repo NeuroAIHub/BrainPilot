@@ -2,6 +2,7 @@ import { AlertCircle, Check, ChevronDown, Copy, Users } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../contracts/backend";
 import { buildRenderItems } from "../../contexts/messageGroups";
+import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
 import { displayAgentName } from "./agentName";
 import { MarkdownMessage } from "./MarkdownMessage";
@@ -438,7 +439,9 @@ function MessageStreamImpl({
           <p className="message-card__content--plain message-row__error">{displayContent}</p>
         ) : (
           <MarkdownMessage
+            cloudSandbox={!runtimeConfig.localMode}
             content={displayContent}
+            sandboxLocalLabel={t("chat.link.sandboxLocal")}
             workspaceFileSessionId={workspaceFileSessionId}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
           />
@@ -523,7 +526,9 @@ function MessageStreamImpl({
       <div className="activity-step" key={step.id}>
         {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
         <MarkdownMessage
+          cloudSandbox={!runtimeConfig.localMode}
           content={step.content || (step.streaming ? t("chat.streamingPending") : "")}
+          sandboxLocalLabel={t("chat.link.sandboxLocal")}
           workspaceFileSessionId={workspaceFileSessionId}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
         />

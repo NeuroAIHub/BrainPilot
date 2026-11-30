@@ -1,26 +1,24 @@
 /**
  * Feedback case 05 — a localhost link in an agent reply is unreachable from the
- * user's computer when the agent runs in the cloud sandbox.
+ * user's computer when the agent runs in a cloud sandbox.
  *
- * Current behavior: Markdown links render exactly as written; there is no
- * sandbox-mode awareness in the message renderer, so the user is invited to
- * click an address that only exists inside the sandbox.
- *
- * Expected behavior: in cloud sandbox mode a `127.0.0.1` / `localhost` link is
- * annotated with "这是沙箱里的地址，你的电脑打不开". Recorded as `it.fails`.
+ * `cloudSandbox` is the mode signal the chat host passes from the product's
+ * local/hosted mode (`!runtimeConfig.localMode`). Local `brainpilot up` replies
+ * must stay unannotated.
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MarkdownMessage } from "../../packages/web/src/components/chat/MarkdownMessage";
+import { translate } from "../../packages/web/src/i18n/translate";
+
+const LABEL = translate("zh-CN", "chat.link.sandboxLocal");
 
 function visibleText(html: string): string {
   return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 }
 
 describe("feedback-case-05 sandbox-local address warning", () => {
-  it.fails("warns that a sandbox-localhost link cannot be opened from the user's computer", () => {
-    // `cloudSandbox` is the desired mode signal; the current component has no
-    // mode prop and ignores it.
+  it("warns that a sandbox-localhost link cannot be opened from the user's computer", () => {
     const html = renderToStaticMarkup(
       <MarkdownMessage
         content={"报告在 [本地预览](http://127.0.0.1:9000/report) 和 [服务](http://localhost:3000/)。"}
@@ -28,6 +26,20 @@ describe("feedback-case-05 sandbox-local address warning", () => {
       />,
     );
     const text = visibleText(html);
-    expect(text).toContain("这是沙箱里的地址，你的电脑打不开");
+    // The warning lives on the icon (hover + screen reader), not as body copy.
+    expect(text).not.toContain(LABEL);
+    expect(html).toContain(`aria-label="${LABEL}"`);
+    expect(html).toContain(`title="${LABEL}"`);
+    expect(html).toContain("markdown-link-local-warning");
+  });
+
+  it("does not warn when the agent runs on the user's own machine", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownMessage
+        content={"[本地预览](http://127.0.0.1:9000/report)"}
+        cloudSandbox={false}
+      />,
+    );
+    expect(visibleText(html)).not.toContain(LABEL);
   });
 });

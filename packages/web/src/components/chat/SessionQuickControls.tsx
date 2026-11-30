@@ -90,11 +90,17 @@ export function SessionResourcesControl({
   catalog,
   selection,
   onSelectionChange,
+  onOpenChange,
+  onOpenSettings,
   disabled = false,
 }: {
   catalog: SessionResourceCatalog;
   selection: SessionResourceSelection;
   onSelectionChange: (next: SessionResourceSelection) => void;
+  /** Lets the host start/stop the runtime probe with the popover. */
+  onOpenChange?: (open: boolean) => void;
+  /** Failed-row action: open Settings → Tools. */
+  onOpenSettings?: (trigger?: HTMLElement) => void;
   disabled?: boolean;
 }) {
   const t = useT();
@@ -107,6 +113,13 @@ export function SessionResourcesControl({
   const popupId = useId();
   const style = usePopoverPosition(open, rootRef, 520);
   useDismiss(open, setOpen, rootRef, popupRef);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+
+  useEffect(() => {
+    onOpenChangeRef.current?.(open);
+    return () => { onOpenChangeRef.current?.(false); };
+  }, [open]);
 
   const close = () => {
     setOpen(false);
@@ -138,6 +151,7 @@ export function SessionResourcesControl({
             catalog={catalog}
             onClear={() => onSelectionChange(clearResources(selection))}
             onClose={close}
+            onOpenSettings={onOpenSettings}
             onQueryChange={setQuery}
             onTabChange={(next) => {
               setTab(next);
