@@ -1373,7 +1373,6 @@ export function KnowledgeBasePanel() {
           <div className="kb-guide__card-copy">
             <strong>{t("settings.kb.guide.addTitle")}</strong>
             <span>{t("settings.kb.guide.addHint")}</span>
-            {pdfCount > 0 ? <small>{t("settings.kb.guide.fileCount", { count: pdfCount })}</small> : null}
           </div>
           <input
             ref={pdfInputRef}

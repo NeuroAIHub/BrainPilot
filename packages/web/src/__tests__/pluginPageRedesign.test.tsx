@@ -399,8 +399,9 @@ describe("hard requirement 6 — loading, failure and empty states reuse the set
       />,
     );
     expect(error).toContain('role="alert"');
-    expect(error).toContain('title="500 boom"');
-    expect(error).not.toContain(">500 boom<");
+    expect(error).toContain("settings-section-state__technical");
+    expect(error).toContain("<code>500 boom</code>");
+    expect(error).not.toContain("<span>500 boom</span>");
   });
 
   it("uses the same strip for the empty catalogue state", () => {

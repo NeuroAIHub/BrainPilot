@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { tg } from "../../i18n/translate";
 
 /**
  * Shared loading / failure / empty strip for Settings sections.
@@ -36,7 +37,7 @@ export function SettingsSectionState({
       role={status === "error" ? "alert" : "status"}
     >
       {icon ? <span aria-hidden="true" className="settings-section-state__icon">{icon}</span> : null}
-      <span title={detail ?? undefined}>{message}</span>
+      <span>{message}</span>
       <button
         className="settings-button settings-button--ghost"
         type="button"
@@ -50,6 +51,12 @@ export function SettingsSectionState({
       >
         {retryLabel}
       </button>
+      {detail ? (
+        <details className="settings-section-state__technical">
+          <summary>{tg("settings.section.technical")}</summary>
+          <code>{detail}</code>
+        </details>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TraceNode } from "../../contracts/backend";
 import {
   TraceLayoutDirection,
@@ -26,6 +26,8 @@ interface TraceGraphViewProps {
   fitToken?: number | string;
   /** Shown when there are no nodes to display. */
   emptyLabel?: string;
+  /** Optional primary action for the empty state (e.g. start a conversation). */
+  emptyAction?: ReactNode;
   formatKind?: (kind: string) => string;
   formatNodeTitle?: (node: TraceNode) => string;
   /** Raw title for the hover tooltip (tool ids stay available to power users). */
@@ -59,6 +61,7 @@ export function TraceGraphView({
   onZoomChange,
   fitToken,
   emptyLabel,
+  emptyAction,
   formatKind,
   formatNodeTitle,
   rawNodeTitle,
@@ -176,20 +179,43 @@ export function TraceGraphView({
   }, [zoom]);
 
   if (nodes.length === 0) {
-    return <p className="trace-empty">{emptyLabel ?? ""}</p>;
+    return (
+      <div className="trace-empty">
+        {emptyLabel ? <p>{emptyLabel}</p> : null}
+        {emptyAction}
+      </div>
+    );
   }
 
   return (
     <>
       <div className="trace-zoom-controls" aria-label={zoomLabels?.controls}>
-        <button disabled={zoom <= 0.05} onClick={zoomOut} type="button" aria-label={zoomLabels?.zoomOut}>
+        <button
+          aria-label={zoomLabels?.zoomOut}
+          disabled={zoom <= 0.05}
+          onClick={zoomOut}
+          title={zoomLabels?.zoomOut}
+          type="button"
+        >
           <Minus size={13} />
         </button>
         <span>{zoomPercent}%</span>
-        <button disabled={zoom >= 2} onClick={zoomIn} type="button" aria-label={zoomLabels?.zoomIn}>
+        <button
+          aria-label={zoomLabels?.zoomIn}
+          disabled={zoom >= 2}
+          onClick={zoomIn}
+          title={zoomLabels?.zoomIn}
+          type="button"
+        >
           <Plus size={13} />
         </button>
-        <button disabled={zoom === 1} onClick={resetZoom} type="button" aria-label={zoomLabels?.reset}>
+        <button
+          aria-label={zoomLabels?.reset}
+          disabled={zoom === 1}
+          onClick={resetZoom}
+          title={zoomLabels?.reset}
+          type="button"
+        >
           <RotateCcw size={11} />
         </button>
       </div>

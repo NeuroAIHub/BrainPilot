@@ -30,11 +30,12 @@ describe("UX3 — one settings section loading/failure structure", () => {
     expect(loading).toContain('aria-busy="true"');
   });
 
-  it("keeps the transport detail as a tooltip on failure, not the visible line", () => {
+  it("folds the transport detail on failure instead of making it the visible line", () => {
     const error = renderState("error");
-    expect(error).toContain('title="404 Not Found"');
+    expect(error).toContain("settings-section-state__technical");
+    expect(error).toContain("<code>404 Not Found</code>");
     expect(error).toContain("settings.providers.loadFailed");
-    expect(error).not.toContain(">404 Not Found<");
+    expect(error).not.toContain("<span>404 Not Found</span>");
   });
 });
 

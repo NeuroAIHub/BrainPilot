@@ -7,6 +7,7 @@
  * to the left side when there isn't room on the right.
  * ------------------------------------------------------------------------ */
 import { Inbox, Send } from "lucide-react";
+import { useT } from "../../i18n/useT";
 import {
   getAgentIcon,
   getAgentProfile,
@@ -16,8 +17,12 @@ import {
 
 export interface NodeTooltipData {
   name: string;
+  /** Already-localized product name shown to people. */
+  displayName?: string;
   isLive: boolean;
   status: string;
+  /** Localized status text for people. */
+  statusLabel?: string;
   task: string;
   updatedAt?: string;
   sent: number;
@@ -42,6 +47,7 @@ function truncate(text: string, max: number): string {
 }
 
 export function NodeTooltip({ data, now, anchor, container }: NodeTooltipProps) {
+  const t = useT();
   const Icon = getAgentIcon(data.name);
   const profile = getAgentProfile(data.name);
   const kind = data.isLive ? statusKind(data.status) : "dormant";
@@ -73,38 +79,38 @@ export function NodeTooltip({ data, now, anchor, container }: NodeTooltipProps) 
           <Icon size={14} />
         </span>
         <div className="agent-network__tooltip-id">
-          <strong>{data.name}</strong>
-          <span>{profile.role}</span>
+          <strong>{data.displayName ?? data.name}</strong>
+          <span>{t(profile.role)}</span>
         </div>
       </div>
 
       <div className="agent-network__tooltip-row">
         <span className={`agent-network__tooltip-status agent-network__tooltip-status--${kind}`}>
           <i className={`agent-network__tooltip-dot agent-network__tooltip-dot--${kind}`} />
-          {data.isLive ? data.status : "dormant"}
+          {data.statusLabel ?? data.status}
         </span>
       </div>
 
       {data.isLive ? (
         <p className="agent-network__tooltip-task">
-          {data.task ? truncate(data.task, 60) : "Idle — waiting for instructions"}
+          {data.task ? truncate(data.task, 60) : t("network.tooltip.idle")}
         </p>
       ) : (
         <p className="agent-network__tooltip-task agent-network__tooltip-task--dormant">
-          Not yet spawned by Principal
+          {t("network.tooltip.dormant")}
         </p>
       )}
 
       {data.isLive && data.updatedAt ? (
-        <p className="agent-network__tooltip-meta">Updated {relativeTime(data.updatedAt, now)}</p>
+        <p className="agent-network__tooltip-meta">{t("network.tooltip.updated", { time: relativeTime(data.updatedAt, now) })}</p>
       ) : null}
 
       <div className="agent-network__tooltip-counts">
         <span>
-          <Send size={11} /> Sent {data.sent}
+          <Send size={11} /> {t("network.tooltip.sent", { count: data.sent })}
         </span>
         <span>
-          <Inbox size={11} /> Received {data.received}
+          <Inbox size={11} /> {t("network.tooltip.received", { count: data.received })}
         </span>
       </div>
     </div>

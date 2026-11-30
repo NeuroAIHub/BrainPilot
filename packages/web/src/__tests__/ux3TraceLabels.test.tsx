@@ -37,13 +37,13 @@ describe("UX3 — readable trace node titles", () => {
     expect(formatTraceNodeTitle("Analyze place-cell stability", tEn)).toBe("Analyze place-cell stability");
   });
 
-  it("localizes known tool-call chips and preserves unknown/MCP names", () => {
+  it("localizes known tool-call chips and moves unknown ids to technical details", () => {
     expect(formatTraceToolName("bash", tEn)).toBe("Run command");
     expect(formatTraceToolName("mcp__papershelf__search", tEn)).toBe("papershelf · search");
-    expect(formatTraceToolName("custom_tool", tEn)).toBe("custom_tool");
+    expect(formatTraceToolName("custom_tool", tEn)).toBe("trace.tool.other");
   });
 
-  it("shows the friendly title but keeps the raw title in the hover tooltip", () => {
+  it("shows the friendly title and keeps raw tool ids in technical details", () => {
     const node: TraceNode = {
       id: "n", title: 'file_read: {"path":"/data/place_cells.csv"}', type: "action", status: "completed",
       parents: [], artifacts: [], parentIds: [], childIds: [], toolCalls: ["bash"],
@@ -52,6 +52,7 @@ describe("UX3 — readable trace node titles", () => {
     expect(html).toContain("trace.tool.read");
     expect(html).toContain('title="file_read: {&quot;path&quot;:&quot;/data/place_cells.csv&quot;}"');
     expect(html).toContain("trace.tool.bash");
-    expect(html).toContain('title="bash"');
+    expect(html).not.toContain('title="bash"');
+    expect(html.slice(html.indexOf("trace.details.technical"))).toContain("bash");
   });
 });

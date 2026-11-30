@@ -127,8 +127,9 @@ describe("SettingsDialog — section load states (#556 follow-up)", () => {
     expect(html).toContain("settings.providers.loadFailed");
     expect(html).toContain("settings.section.retry");
     expect(html).not.toContain("settings.providers.empty");
-    // The transport detail stays as a tooltip rather than the dialog's state.
-    expect(html).toContain('title="404 Not Found"');
+    // The transport detail lives inside the collapsed technical disclosure.
+    expect(html).toContain("settings-section-state__technical");
+    expect(html).toContain("<code>404 Not Found</code>");
   });
 
   it("shows the empty state only for a confirmed empty success", () => {
