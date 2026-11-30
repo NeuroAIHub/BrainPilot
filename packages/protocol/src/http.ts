@@ -30,6 +30,7 @@ import {
   SessionSchema,
   ThinkingLevelSchema,
   SessionStateSnapshotSchema,
+  SessionResourcesSchema,
   SessionStatsSchema,
   TraceDependencySchema,
 } from "./domain.js";
@@ -100,6 +101,8 @@ export const CreateSessionRequestSchema = z.object({
   modelId: z.string().optional(),
   /** Per-session domain resources; omitted means full for backward compatibility. */
   domainResources: z.enum(["full", "base"]).optional(),
+  /** Per-conversation skills / knowledge / datasets / external tools. */
+  resources: SessionResourcesSchema.optional(),
   /** One reasoning effort shared by every agent in this session. */
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
@@ -114,6 +117,8 @@ export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
 export const UpdateSessionRequestSchema = z.object({
   title: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
+  /** Replace this conversation's resource scope. */
+  resources: SessionResourcesSchema.optional(),
 });
 export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequestSchema>;
 
@@ -313,7 +318,7 @@ export const RUNTIME_ROUTES = {
   createSession: { method: "POST", path: "/sessions" },
   listSessions: { method: "GET", path: "/sessions" },
   getSession: { method: "GET", path: "/sessions/:id" },
-  /** Update session metadata (currently just `title`); persists to meta.json. */
+  /** Update session metadata (`title`, `thinkingLevel`, `resources`); persists to meta.json. */
   updateSession: { method: "PUT", path: "/sessions/:id" },
   deleteSession: { method: "DELETE", path: "/sessions/:id" },
   getSessionState: { method: "GET", path: "/sessions/:id/state" },

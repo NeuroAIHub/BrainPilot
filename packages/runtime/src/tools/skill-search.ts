@@ -40,6 +40,7 @@ import { constants as FS } from "node:fs";
 import { isAbsolute, join, resolve, sep, posix } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { SystemTool } from "../types.js";
+import { isRouterSkillAllowed } from "../session-resources.js";
 import type { ToolDeps } from "./system-tools.js";
 
 /* ------------------------------ types ----------------------------- */
@@ -302,7 +303,12 @@ function jsonText(value: unknown): string {
  * Pure search/browse implementation. Throws on any error path so the wrapping
  * Pi tool surfaces a real failure (matching the runtime's tool-error contract).
  */
-export async function searchSkills(base: string, args: SkillSearchArgs): Promise<string> {
+export async function searchSkills(
+  base: string,
+  args: SkillSearchArgs,
+  options: { allowedSkillIds?: ReadonlySet<string> } = {},
+): Promise<string> {
+  const allowed = options.allowedSkillIds;
   if (!(await exists(base))) {
     throw new Error(`skills router base does not exist: ${base}`);
   }
@@ -328,6 +334,7 @@ export async function searchSkills(base: string, args: SkillSearchArgs): Promise
       const cats = await listDirs(baseAbs);
       for (const skillName of names) {
         for (const cat of cats) {
+          if (!isRouterSkillAllowed(`${cat}/${skillName}`, allowed)) continue;
           const candidate = join(baseAbs, cat, skillName, "SKILL.md");
           if (await exists(candidate)) {
             return await readFile(candidate, "utf8");
@@ -346,7 +353,8 @@ export async function searchSkills(base: string, args: SkillSearchArgs): Promise
         "in query mode you must pass either 'keywords' (comma-separated string, e.g. \"eeg, fmri, signal preprocessing\") or 'skill_name' (exact name)",
       );
     }
-    const skills = await collectAllSkills(baseAbs);
+    const skills = (await collectAllSkills(baseAbs))
+      .filter((skill) => skill.relative_paths.some((path) => isRouterSkillAllowed(path, allowed)));
     const topk = typeof args.topk === "number" && args.topk > 0 ? Math.floor(args.topk) : 5;
     const scored = skills
       .map((skill) => ({ skill, ...scoreSkill(skill, kws) }))
@@ -413,21 +421,33 @@ export async function searchSkills(base: string, args: SkillSearchArgs): Promise
   const st = await stat(target);
   if (st.isDirectory()) {
     const dirents = await readdir(target, { withFileTypes: true });
+    const displayPath =
+      target === baseAbs
+        ? "."
+        : target.slice(baseAbs.length + 1).split(sep).join("/");
     const children = dirents
       .map((d) => ({
         name: d.name,
         type: d.isDirectory() ? "directory" : "file",
       }))
+      .filter((child) => {
+        if (!allowed) return true;
+        // At the root, a category is visible when any selected id lives under it.
+        if (displayPath === ".") {
+          return [...allowed].some((id) => id.startsWith(`${child.name}/`));
+        }
+        return isRouterSkillAllowed(`${displayPath}/${child.name}`, allowed);
+      })
       .sort((a, b) => a.name.localeCompare(b.name));
     // Cross-platform (#5): emit POSIX-style separators in the response so
     // the model and frontend never see OS-native backslashes.
-    const displayPath =
-      target === baseAbs
-        ? "."
-        : target.slice(baseAbs.length + 1).split(sep).join("/");
     return jsonText({ path: displayPath, type: "directory", children });
   }
   if (st.isFile()) {
+    const displayPath = target.slice(baseAbs.length + 1).split(sep).join("/");
+    if (!isRouterSkillAllowed(displayPath, allowed)) {
+      throw new Error("path is not available in this conversation");
+    }
     return await readFile(target, "utf8");
   }
   throw new Error(`path is neither a file nor a directory: '${args.relative_path}'`);
@@ -488,6 +508,7 @@ export function createSkillSearchTool(deps: ToolDeps): SystemTool {
       const text = await searchSkills(
         deps.routerSkillsDir,
         params as unknown as SkillSearchArgs,
+        deps.skillAllowlist ? { allowedSkillIds: deps.skillAllowlist } : {},
       );
       return { content: [{ type: "text", text }] };
     },

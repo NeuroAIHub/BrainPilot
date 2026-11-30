@@ -466,6 +466,7 @@ export function DesktopShell() {
         {currentView === "chat" ? (
           <PromptComposer
             onOpenProviderSettings={(trigger) => openSettings("providers", trigger)}
+            onOpenSettings={(tab, trigger) => openSettings(tab, trigger)}
             onOpenWorkspaceFile={openWorkspaceFile}
           />
         ) : null}

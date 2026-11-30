@@ -11,11 +11,13 @@ import {
   Sandbox,
   SandboxStats,
   Session,
+  SessionResources,
   SessionMessageEntry,
   SettingsData,
   TraceGraph,
   WebSocketEvent,
 } from "../contracts/backend";
+import type { SkillCatalogEntry } from "../utils/api";
 
 const now = () => new Date().toISOString();
 const wait = (ms = 180) => new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -41,16 +43,55 @@ let mockSessions: Session[] = [
   {
     id: "11111111-1111-4111-8111-111111111111",
     title: "EEG preprocessing reproducibility plan",
-    
     createdAt: "2026-05-10T02:12:00.000Z",
     updatedAt: "2026-05-10T02:48:00.000Z",
+    resources: {
+      skillIds: ["01_Meta-Skills/paper-to-skill"],
+      knowledgeBaseIds: ["local"],
+      datasetIds: [],
+      toolIds: ["filesystem"],
+      builtinToolIds: ["skill_search", "get_domain_knowledge_local"],
+    },
   },
   {
     id: "22222222-2222-4222-8222-222222222222",
     title: "Bayesian power analysis comparison",
-    
     createdAt: "2026-05-10T01:30:00.000Z",
     updatedAt: "2026-05-10T01:46:00.000Z",
+    resources: {
+      skillIds: ["01_Meta-Skills/verify-skill"],
+      knowledgeBaseIds: [],
+      datasetIds: [],
+      toolIds: [],
+      builtinToolIds: ["skill_search"],
+    },
+  },
+];
+
+const mockSkills: SkillCatalogEntry[] = [
+  {
+    id: "01_Meta-Skills/paper-to-skill",
+    name: "paper-to-skill",
+    description: "把论文整理成可复用的技能。",
+    source: "builtin",
+    category: "01_Meta-Skills",
+    library: "skills",
+  },
+  {
+    id: "01_Meta-Skills/verify-skill",
+    name: "verify-skill",
+    description: "检查技能内容是否能照着跑。",
+    source: "builtin",
+    category: "01_Meta-Skills",
+    library: "skills",
+  },
+  {
+    id: "99_Marketplace_org.example.eeg/eeg-pipeline",
+    name: "eeg-pipeline",
+    description: "EEG 预处理和质控步骤。",
+    source: "installed",
+    category: "99_Marketplace_org.example.eeg",
+    library: "router",
   },
 ];
 
@@ -412,7 +453,7 @@ export const mockBackend = {
     return session;
   },
 
-  async createSession(title: string): Promise<Session> {
+  async createSession(title: string, resources?: SessionResources): Promise<Session> {
     await wait();
     const session = {
       id: crypto.randomUUID(),
@@ -420,9 +461,23 @@ export const mockBackend = {
       createdAt: now(),
       updatedAt: now(),
       thinkingLevel: "medium" as const,
+      ...(resources ? { resources } : {}),
     };
     mockSessions = [session, ...mockSessions];
     return session;
+  },
+
+  async updateSessionResources(sessionId: string, resources: SessionResources): Promise<Session> {
+    await wait();
+    mockSessions = mockSessions.map((session) =>
+      session.id === sessionId ? { ...session, resources, updatedAt: now() } : session,
+    );
+    return mockSessions.find((session) => session.id === sessionId) as Session;
+  },
+
+  async listSkills(): Promise<SkillCatalogEntry[]> {
+    await wait();
+    return [...mockSkills];
   },
 
   async updateSession(sessionId: string, title: string, thinkingLevel?: Session["thinkingLevel"]): Promise<Session> {

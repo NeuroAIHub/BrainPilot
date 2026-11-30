@@ -28,6 +28,34 @@ export const EXAMPLE_MODEL = "claude-sonnet-4-6";
 export const DomainResourcesSchema = z.enum(["full", "base"]);
 export type DomainResources = z.infer<typeof DomainResourcesSchema>;
 
+/** The three built-in tools a user may switch per conversation. */
+export const SessionBuiltinToolIdSchema = z.enum([
+  "skill_search",
+  "get_domain_knowledge_local",
+  "search_papers_local",
+]);
+export type SessionBuiltinToolId = z.infer<typeof SessionBuiltinToolIdSchema>;
+
+/** An id is a relative path segment or `category/name`; never an absolute path. */
+const ResourceIdSchema = z.string().trim().min(1).max(200);
+
+/**
+ * Per-conversation resource scope. Omitted fields inherit the runtime default
+ * (everything available); a present empty array means "none of this kind".
+ *
+ * `toolIds` addresses external MCP servers by their configured server name.
+ * `builtinToolIds` narrows the built-in tool switches further (global settings
+ * still win when a tool is off there).
+ */
+export const SessionResourcesSchema = z.object({
+  skillIds: z.array(ResourceIdSchema).max(500).optional(),
+  knowledgeBaseIds: z.array(ResourceIdSchema).max(50).optional(),
+  datasetIds: z.array(ResourceIdSchema).max(500).optional(),
+  toolIds: z.array(ResourceIdSchema).max(200).optional(),
+  builtinToolIds: z.array(SessionBuiltinToolIdSchema).max(3).optional(),
+});
+export type SessionResources = z.infer<typeof SessionResourcesSchema>;
+
 /** Shared reasoning effort for every agent in a session. */
 export const ThinkingLevelSchema = z.enum(["off", "low", "medium", "high"]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
@@ -46,6 +74,8 @@ export const SessionSchema = z.object({
   /** Provider/model frozen when the session was created (never includes credentials). */
   providerId: z.string().optional(),
   modelId: z.string().optional(),
+  /** Chosen resources for this conversation; omitted means the runtime default. */
+  resources: SessionResourcesSchema.optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 
