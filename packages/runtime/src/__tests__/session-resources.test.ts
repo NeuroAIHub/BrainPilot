@@ -141,6 +141,57 @@ describe("session resource scoping", () => {
     expect(names).not.toContain("mcp__beta__two");
   });
 
+  it("treats an omitted kind as inherit and an empty array as none", async () => {
+    // Omitted toolIds: every MCP server is inherited.
+    expect(filterMcpToolsForSession([
+      { name: "mcp__a__x" },
+      { name: "mcp__b__y" },
+    ], { skillIds: ["cat/a"] })).toEqual([{ name: "mcp__a__x" }, { name: "mcp__b__y" }]);
+    // Present but empty: none of that kind.
+    expect(filterMcpToolsForSession([
+      { name: "mcp__a__x" },
+      { name: "mcp__b__y" },
+    ], { toolIds: [] })).toEqual([]);
+    // Knowledge: omitted inherits the local KB, empty disables it.
+    expect(toolTogglesForSession({ get_domain_knowledge_local: true }, {}))
+      .toMatchObject({ get_domain_knowledge_local: true });
+    expect(toolTogglesForSession({ get_domain_knowledge_local: true }, { knowledgeBaseIds: [] }))
+      .toMatchObject({ get_domain_knowledge_local: false });
+  });
+
+  it("clears one stored kind and returns a cleared scope to omitted", async () => {
+    const dataRoot = await root();
+    const manager = new SessionManager({ dataRoot, persist: true, agentFactory: mockAgentFactory });
+    const session = await manager.createSession({
+      resources: { skillIds: ["cat/a"], knowledgeBaseIds: ["local"], toolIds: ["browser"] },
+    });
+
+    // A replacement without skillIds clears that kind while keeping the others.
+    const afterOne = await manager.updateSession(session.id, {
+      resources: { knowledgeBaseIds: ["local"], toolIds: ["browser"] },
+    });
+    expect(afterOne?.resources?.skillIds).toBeUndefined();
+    expect(afterOne?.resources?.knowledgeBaseIds).toEqual(["local"]);
+    expect(afterOne?.resources?.toolIds).toEqual(["browser"]);
+    const metaAfterOne = JSON.parse(
+      await readFile(join(dataRoot, ".bp", session.id, "meta.json"), "utf8"),
+    ) as { resources?: { skillIds?: string[]; knowledgeBaseIds?: string[] } };
+    expect(metaAfterOne.resources?.skillIds).toBeUndefined();
+    expect(metaAfterOne.resources?.knowledgeBaseIds).toEqual(["local"]);
+
+    // An empty replacement returns the whole scope to "omitted = inherit".
+    const cleared = await manager.updateSession(session.id, { resources: {} });
+    expect(cleared?.resources).toBeUndefined();
+    const metaCleared = JSON.parse(
+      await readFile(join(dataRoot, ".bp", session.id, "meta.json"), "utf8"),
+    ) as { resources?: unknown };
+    expect(metaCleared.resources).toBeUndefined();
+
+    // An explicit empty array is still a narrowing, not "inherit".
+    const none = await manager.updateSession(session.id, { resources: { skillIds: [] } });
+    expect(none?.resources?.skillIds).toEqual([]);
+  });
+
   it("narrows built-in switches but never overrides a global off", () => {
     expect(toolTogglesForSession({ get_domain_knowledge_local: false }, {
       skillIds: [],

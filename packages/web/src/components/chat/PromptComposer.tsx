@@ -34,7 +34,9 @@ import { SessionResourcesControl, SessionToolTogglesControl } from "./SessionQui
 import {
   emptyResourceSelection,
   resourcesForRequest,
+  resourcesForUpdate,
   selectedResourceChips,
+  visibleResourceChips,
   selectionFromSession,
   toggleResource,
   type SessionResourceSelection,
@@ -318,9 +320,12 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [resourcesDirty, setResourcesDirty] = useState(false);
   const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
   const initializedResourceScopeRef = useRef<string | null>(null);
+  // Deliberately keyed on conversation + catalog readiness, not on
+  // `currentSession.resources`: a PATCH response for our own toggle must not
+  // re-seed the local selection and undo a newer click mid-flight. Switching
+  // conversations or a reload still re-reads the persisted scope.
   const resourceScopeKey = [
     currentSession?.id ?? DRAFT_SESSION_ID,
-    JSON.stringify(currentSession?.resources ?? null),
     resourceCatalog.loading ? "loading" : "ready",
     resourceCatalog.skills.length,
     resourceCatalog.knowledgeBases.length,
@@ -333,20 +338,27 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     setResourcesDirty(false);
     setResourceChipsExpanded(false);
   }, [resourceScopeKey, resourceCatalog, currentSession]);
+  // Serialize replacement PATCHes: rapid toggles must reach the backend in the
+  // order the user clicked, otherwise a slow earlier response can win and leave
+  // a stale scope behind.
+  const resourcePersistRef = useRef<Promise<void>>(Promise.resolve());
   const persistResourceSelection = (next: SessionResourceSelection) => {
     setResourceSelection(next);
     setResourcesDirty(true);
     if (!currentSession || isDraft) return;
-    void updateSessionResources(currentSession.id, resourcesForRequest(next, true)!).catch((reason: unknown) => {
-      setComposerError(reason instanceof Error ? reason.message : String(reason));
-    });
+    const sessionId = currentSession.id;
+    resourcePersistRef.current = resourcePersistRef.current
+      .then(() => updateSessionResources(sessionId, resourcesForUpdate(next)))
+      .catch((reason: unknown) => {
+        setComposerError(reason instanceof Error ? reason.message : String(reason));
+      });
   };
   const removeResourceChip = (tab: SessionResourceTab, id: string) => {
     persistResourceSelection(toggleResource(resourceSelection, tab, id, false));
   };
   const resourceChips = selectedResourceChips(resourceSelection, resourceCatalog);
-  const showResourceChips = resourceChips.length > 0
-    && (resourcesDirty || currentSession?.resources !== undefined);
+  const resourceChipView = visibleResourceChips(resourceChips, resourceChipsExpanded);
+  const showResourceChips = resourceChips.length > 0;
   const promptRegionRef = useRef<HTMLElement | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
   const persistedAttachmentNames = useAttachments(sessionId);
@@ -876,6 +888,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     }
     // Carry the chosen provider/model so a freshly-created session records its
     // per-session selection (no-op for an already-running session).
+    // Make sure the latest resource replacement has landed before the turn
+    // starts; the message POST itself carries no resource scope.
+    await resourcePersistRef.current.catch(() => {});
     const result = await sendPrompt(`${notice}${content}`, {
       providerId: activeProvider?.id,
       modelId: selectedModel || undefined,
@@ -1422,7 +1437,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                 aria-label={t("chat.resources.selectedAria")}
                 className={`composer__resource-chips ${resourceChipsExpanded ? "is-expanded" : ""}`}
               >
-                {resourceChips.map((chip) => (
+                {resourceChipView.visible.map((chip) => (
                   <span className="composer__resource-chip" key={chip.key}>
                     <span className="composer__chip-name">{chip.name}</span>
                     <button
@@ -1436,15 +1451,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                   </span>
                 ))}
               </div>
-              {resourceChips.length > 8 ? (
+              {resourceChipView.hidden > 0 ? (
                 <button
                   className="composer__resource-expand"
-                  onClick={() => setResourceChipsExpanded((value) => !value)}
+                  onClick={() => setResourceChipsExpanded(true)}
                   type="button"
                 >
-                  {t(resourceChipsExpanded ? "chat.resources.collapse" : "chat.resources.expand", {
-                    count: resourceChips.length,
-                  })}
+                  {t("chat.resources.more", { count: resourceChipView.hidden })}
+                </button>
+              ) : resourceChipsExpanded && resourceChips.length > 6 ? (
+                <button
+                  className="composer__resource-expand"
+                  onClick={() => setResourceChipsExpanded(false)}
+                  type="button"
+                >
+                  {t("chat.resources.collapse")}
                 </button>
               ) : null}
             </div>

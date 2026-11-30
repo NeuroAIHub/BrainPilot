@@ -469,8 +469,13 @@ export const mockBackend = {
 
   async updateSessionResources(sessionId: string, resources: SessionResources): Promise<Session> {
     await wait();
+    // Mirror the runtime: an all-omitted replacement ({}) clears the stored
+    // scope entirely instead of persisting an empty object.
+    const next = Object.keys(resources).length > 0 ? resources : undefined;
     mockSessions = mockSessions.map((session) =>
-      session.id === sessionId ? { ...session, resources, updatedAt: now() } : session,
+      session.id === sessionId
+        ? { ...session, ...(next ? { resources: next } : { resources: undefined }), updatedAt: now() }
+        : session,
     );
     return mockSessions.find((session) => session.id === sessionId) as Session;
   },

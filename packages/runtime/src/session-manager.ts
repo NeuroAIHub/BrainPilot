@@ -1779,7 +1779,12 @@ export class SessionManager {
       e.subagents.setThinkingLevel(e.thinkingLevel);
     }
     if (patch.resources !== undefined) {
-      const next = resolveSessionResources(patch.resources);
+      const parsed = resolveSessionResources(patch.resources);
+      // A replacement with every kind omitted ({}), e.g. the composer's
+      // "clear", means "inherit everything". Persist it as absent, not as an
+      // empty scope object, so it cannot be confused with an explicit
+      // `{skillIds: []}` narrowing (present empty array = none of that kind).
+      const next = parsed && Object.keys(parsed).length > 0 ? parsed : undefined;
       if (!sameSessionResources(next, e.resources)) {
         if (e.runActive) {
           throw new Error("cannot change resources while this conversation is running");
