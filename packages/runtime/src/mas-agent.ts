@@ -74,13 +74,52 @@ const OUTPUT_LIMIT_ERROR_MESSAGE =
 export const REQUEST_TIMEOUT_MESSAGE =
   "这次等太久了（请求超时）。可以重试，或先停下。";
 const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
-const DEFAULT_PROMPT_TIMEOUT_MS = 60_000;
+/**
+ * How long one provider turn may stay completely silent before BrainPilot
+ * reports the product-level timeout. Any Pi event (text/reasoning delta, tool
+ * start/update/end, retry, compaction, …) restarts the window, and tool
+ * execution pauses it entirely.
+ *
+ * 180 s is comfortably above Pi's longest legal event-free wait: BrainPilot's
+ * retry policy caps a single exponential backoff at 32 s (2/4/8/16/32 s) and
+ * Pi's own agent-retry cap is 60 s. Compaction is excluded from the window
+ * separately (see `compactionActive`). Exported for tests and documentation.
+ */
+export const DEFAULT_PROMPT_IDLE_TIMEOUT_MS = 180_000;
+/** Positive integer (ms) overrides the default; `0` disables the guard. */
+export const PROMPT_IDLE_TIMEOUT_ENV = "BP_PROMPT_IDLE_TIMEOUT_MS";
 
 class PromptTimeoutError extends Error {
   constructor() {
     super(REQUEST_TIMEOUT_MESSAGE);
     this.name = "PromptTimeoutError";
   }
+}
+
+/**
+ * Resolve the idle window from an explicit host option or the environment.
+ * Precedence: `opts.promptTimeoutMs` → `BP_PROMPT_IDLE_TIMEOUT_MS` → default.
+ * Only a non-negative safe integer is accepted; `0` disables the guard.
+ * Anything else falls back to the default with exactly one warning.
+ */
+function resolvePromptIdleTimeoutMs(explicit: number | undefined): number {
+  if (explicit !== undefined) {
+    if (Number.isSafeInteger(explicit) && explicit >= 0) return explicit;
+    console.warn(
+      `[mas-agent] Ignoring invalid promptTimeoutMs=${String(explicit)}; using default idle timeout ${DEFAULT_PROMPT_IDLE_TIMEOUT_MS}ms.`,
+    );
+    return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  }
+  const raw = process.env[PROMPT_IDLE_TIMEOUT_ENV];
+  if (raw === undefined || raw.trim() === "") return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    console.warn(
+      `[mas-agent] Ignoring invalid ${PROMPT_IDLE_TIMEOUT_ENV}=${JSON.stringify(raw)}; using default idle timeout ${DEFAULT_PROMPT_IDLE_TIMEOUT_MS}ms.`,
+    );
+    return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  }
+  return parsed;
 }
 
 export const OUTPUT_TOOL_SKIPPED_MESSAGE =
@@ -131,9 +170,11 @@ export interface MasAgentOpts {
    */
   onUsage?: (name: string, delta: TokenUsage, cumulative: TokenUsage) => void;
   /**
-   * Hard wall-clock bound for one provider turn. When the provider never
-   * answers, the run stops and reports a product-level timeout instead of
-   * hanging forever. 0 disables the guard (tests / custom hosts).
+   * Idle, not wall-clock, bound for one provider turn. The timer restarts on
+   * every Pi event and pauses while tools run, so a long but active turn is
+   * never cut off; only genuine silence reaches the product-level timeout.
+   * `0` disables the guard (tests / custom hosts). Defaults to
+   * `BP_PROMPT_IDLE_TIMEOUT_MS` or `DEFAULT_PROMPT_IDLE_TIMEOUT_MS`.
    */
   promptTimeoutMs?: number;
   /**
@@ -161,6 +202,16 @@ export class MasAgent {
   private readonly session: IAgentSession;
   private readonly bus: EventBus;
   private readonly unsubscribe: () => void;
+  /** Resolved idle window in ms; 0 disables the watchdog. */
+  private readonly promptIdleTimeoutMs: number;
+  /** Pending idle-watchdog timer, if the guard is armed. */
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** True only between `promptWithTimeout` entry and its settlement. */
+  private idleWatchdogActive = false;
+  /** Rejects the in-flight `promptWithTimeout` race when the window elapses. */
+  private idleTimeoutReject: ((err: Error) => void) | undefined;
+  /** True between Pi's `compaction_start` and `compaction_end`. */
+  private compactionActive = false;
 
   private _status: AgentStatus = "idle";
   /** Outcome of the most recently settled prompt; status alone cannot distinguish abort from success. */
@@ -244,6 +295,7 @@ export class MasAgent {
     this.sessionId = opts.sessionId;
     this.session = opts.session;
     this.bus = opts.bus;
+    this.promptIdleTimeoutMs = resolvePromptIdleTimeoutMs(opts.promptTimeoutMs);
     this.unsubscribe = this.session.subscribe((e) => this.onPiEvent(e));
   }
 
@@ -546,28 +598,65 @@ export class MasAgent {
   }
 
   /**
-   * Await one provider turn with a hard timeout. A provider that never
-   * responds would otherwise leave the UI "running" forever; on timeout we
-   * abort the SDK turn and let the normal error path publish a retryable card.
+   * Await one provider turn with an idle timeout. The window restarts on every
+   * Pi event and is suspended while a tool (or compaction) is running, so a
+   * long but active turn is never cut off. Only genuine silence aborts the SDK
+   * turn and lets the normal error path publish a retryable card.
    */
   private async promptWithTimeout(text: string): Promise<void> {
-    const timeoutMs = this.opts.promptTimeoutMs ?? DEFAULT_PROMPT_TIMEOUT_MS;
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    if (this.promptIdleTimeoutMs <= 0) {
       await this.session.prompt(text);
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        void this.session.abort().catch(() => {});
-        reject(new PromptTimeoutError());
-      }, timeoutMs);
+    const idleTimeout = new Promise<never>((_resolve, reject) => {
+      this.idleTimeoutReject = reject;
     });
+    this.idleWatchdogActive = true;
+    this.syncIdleWatchdog();
     try {
-      await Promise.race([this.session.prompt(text), timeout]);
+      await Promise.race([this.session.prompt(text), idleTimeout]);
     } finally {
-      if (timer) clearTimeout(timer);
+      this.idleWatchdogActive = false;
+      this.idleTimeoutReject = undefined;
+      this.clearIdleTimer();
     }
+  }
+
+  /** (Re)arm a full idle window from now, replacing any pending timer. */
+  private armIdleTimer(): void {
+    this.clearIdleTimer();
+    if (!this.idleWatchdogActive || this.promptIdleTimeoutMs <= 0) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      if (!this.idleWatchdogActive) return;
+      // Freeze the watchdog before aborting: abort unwinds the SDK turn and
+      // emits events that must not re-arm the timer.
+      this.idleWatchdogActive = false;
+      const reject = this.idleTimeoutReject;
+      this.idleTimeoutReject = undefined;
+      void this.session.abort().catch(() => {});
+      reject?.(new PromptTimeoutError());
+    }, this.promptIdleTimeoutMs);
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== undefined) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = undefined;
+    }
+  }
+
+  /**
+   * Apply the activity policy: any event restarts the window, but a running
+   * tool (all parallel tools must finish) or Pi compaction suspends it.
+   */
+  private syncIdleWatchdog(): void {
+    if (!this.idleWatchdogActive) return;
+    if (this.activeToolCalls.size > 0 || this.compactionActive) {
+      this.clearIdleTimer();
+      return;
+    }
+    this.armIdleTimer();
   }
 
   private async runPrompt(text: string, terminalErrors: boolean): Promise<void> {
@@ -873,6 +962,16 @@ export class MasAgent {
 
   /** Translate one Pi event into zero or more AG-UI events (§6). */
   private onPiEvent(e: PiAgentEvent): void {
+    try {
+      this.dispatchPiEvent(e);
+    } finally {
+      // Any event proves the agent is alive: restart the idle window, unless a
+      // running tool or compaction is currently holding it open.
+      this.syncIdleWatchdog();
+    }
+  }
+
+  private dispatchPiEvent(e: PiAgentEvent): void {
     const ctx = { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId };
     switch (e.type) {
       case "agent_start":
@@ -892,6 +991,10 @@ export class MasAgent {
       case "compaction_start": {
         const cs = e as Extract<PiAgentEvent, { type: "compaction_start" }>;
         const reason = normalizeCompactionReason(cs.reason);
+        // The summary request can legitimately stay silent for minutes and has
+        // its own provider timeout/retry policy, so it must not trip the idle
+        // guard. (The start event itself still restarts the window below.)
+        this.compactionActive = true;
         this.bus.emit(ev.compactionStart(ctx, reason));
         const copy = compactionCopy({ phase: "start", reason });
         this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
@@ -902,6 +1005,7 @@ export class MasAgent {
         const ce = e as Extract<PiAgentEvent, { type: "compaction_end" }>;
         const reason = normalizeCompactionReason(ce.reason);
         const { aborted, willRetry, errorMessage } = ce;
+        this.compactionActive = false;
         const r = ce.result as
           | { summary?: string; tokensBefore?: number; estimatedTokensAfter?: number; firstKeptEntryId?: string }
           | undefined;
