@@ -129,8 +129,9 @@ describe("copy-ux 4d — required plain-language replacements", () => {
 
   it("D22 developer facts are renamed for the advanced section", () => {
     expect(zh["marketplace.details.repository"]).toBe("来源地址");
-    expect(zh["marketplace.details.upstreamCommit"]).toBe("上游版本号");
-    expect(zh["marketplace.details.protocols"]).toBe("扩展类型");
+    expect(zh["marketplace.details.upstreamBranch"]).toBe("上游分支");
+    expect(zh["marketplace.details.upstreamCommit"]).toBe("上游提交");
+    expect(zh["marketplace.details.protocols"]).toBe("扩展协议");
   });
 
   it("D27 search failure reassures the user and offers diagnostics", () => {
@@ -189,7 +190,9 @@ describe("copy-ux 4d — component contracts", () => {
   });
 
   it("D22 repository link sits inside the advanced disclosure", () => {
-    const text = source("../components/plugins/PluginMarketplace.tsx");
+    // The detail body moved into its own presentational component; the card
+    // no longer carries technical facts at all.
+    const text = source("../components/plugins/PluginDetailView.tsx");
     const advanced = text.indexOf('t("marketplace.details.advanced")');
     const repository = text.indexOf('t("marketplace.details.repository")');
     expect(advanced).toBeGreaterThan(-1);

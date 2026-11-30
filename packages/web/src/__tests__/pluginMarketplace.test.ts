@@ -136,11 +136,16 @@ describe("plugin marketplace catalogue model", () => {
 
   it("keeps the marketplace background inert while the runtime prompt is open", () => {
     const source = readFileSync(new URL("../components/plugins/PluginMarketplace.tsx", import.meta.url), "utf8");
+    const card = readFileSync(new URL("../components/plugins/PluginCardView.tsx", import.meta.url), "utf8");
+    const detail = readFileSync(new URL("../components/plugins/PluginDetailView.tsx", import.meta.url), "utf8");
     expect(source).toContain('surface.setAttribute("inert", "")');
     expect(source).toContain('surface.removeAttribute("inert")');
-    expect(source).toContain("aria-hidden={restartPrompt ? true : undefined}");
+    expect(source).toContain("aria-hidden={overlayOpen ? true : undefined}");
     expect(source).toContain("trapFocusKeyDown(dialog, event)");
     expect(source).toContain("ref={restartDismissRef}");
-    expect(source).toContain("data-plugin-toggle-id={entry.manifest.id}");
+    // The toggle lives in the extracted card/detail views now, but every
+    // enable control still exposes the id used to restore focus.
+    expect(card).toContain("data-plugin-toggle-id={entry.manifest.id}");
+    expect(detail).toContain("data-plugin-toggle-id={entry.manifest.id}");
   });
 });
