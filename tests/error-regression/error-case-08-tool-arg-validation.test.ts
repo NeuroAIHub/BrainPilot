@@ -55,18 +55,77 @@ describe("error-case-08 tool argument validation", () => {
     expect(warning?.code).toBe("TOOL_FAILED");
   });
 
-  it.fails("retries the failed tool call once with corrected arguments", async () => {
+  it("keeps the turn alive after validation fails so the model can correct and finish", async () => {
     const prompts: string[] = [];
     const bus = new EventBus();
+    const captured: Array<Record<string, unknown>> = [];
+    bus.subscribe((event) => captured.push(event as never));
+    let listener: ((event: unknown) => void) | undefined;
+    const session = {
+      subscribe(next: (event: unknown) => void) { listener = next; return () => {}; },
+      async prompt(text: string) {
+        prompts.push(text);
+        listener?.({ type: "turn_start" });
+        listener?.({
+          type: "tool_execution_start",
+          toolCallId: "tc-edit",
+          toolName: "edit",
+          args: { edits: [{ newText: "fixed", path: "report.md" }] },
+        });
+        listener?.({
+          type: "tool_execution_end",
+          toolCallId: "tc-edit",
+          toolName: "edit",
+          isError: true,
+          result: "Validation failed for tool \"edit\": missing required parameter 'oldText'",
+        });
+        // The model receives that error and corrects the call in the same turn.
+        listener?.({
+          type: "tool_execution_start",
+          toolCallId: "tc-edit-corrected",
+          toolName: "edit",
+          args: { path: "report.md", edits: [{ oldText: "before", newText: "fixed" }] },
+        });
+        listener?.({
+          type: "tool_execution_end",
+          toolCallId: "tc-edit-corrected",
+          toolName: "edit",
+          isError: false,
+          result: "Successfully replaced 1 block(s) in report.md.",
+        });
+        listener?.({ type: "turn_end" });
+        listener?.({ type: "agent_end", messages: [], willRetry: false });
+      },
+      async abort() {},
+      dispose() {},
+    };
     const agent = new MasAgent({
       sessionId: "tool-validation-retry",
       name: "Engineer",
       role: "expert",
-      session: validationSession(prompts) as never,
+      session: session as never,
       bus,
     });
+
     await agent.prompt("edit the report");
-    // Current behavior: the runtime does not inject a one-shot retry prompt.
-    expect(prompts).toHaveLength(2);
+
+    // The runtime does not inject a retry prompt; the model itself continues
+    // inside the same Pi turn after receiving the validation error.
+    expect(prompts).toHaveLength(1);
+    expect(captured.filter((event) => event.type === "RUN_ERROR")).toHaveLength(0);
+    expect(captured.filter((event) => event.type === "RUN_FINISHED")).toHaveLength(1);
+    const callStarts = captured
+      .filter((event) => event.type === "TOOL_CALL_START")
+      .map((event) => event.tool_call_id);
+    expect(callStarts).toEqual(["tc-edit", "tc-edit-corrected"]);
+    const correctedResult = captured.find(
+      (event) => event.type === "TOOL_CALL_RESULT" && event.tool_call_id === "tc-edit-corrected",
+    );
+    expect(correctedResult?.is_error).toBe(false);
+    const failures = captured.filter(
+      (event) => event.type === "system_message" && event.code === "TOOL_FAILED",
+    );
+    expect(failures).toHaveLength(1);
+    expect(failures[0]?.recoverable).toBe(true);
   });
 });
