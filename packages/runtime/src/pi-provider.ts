@@ -20,9 +20,15 @@
  * Returns the resolved `{ model, modelRuntime }` to pass to
  * `createAgentSession`, or `{}` when nothing custom is configured.
  */
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deriveProviderApi, type ProviderAdapter } from "@brainpilot/protocol";
+import {
+  assertPiAgentDirWritable,
+  enforcePiCredentialModes,
+  mapPiAgentDirError,
+  writePiAgentFile,
+} from "./pi-agent-dir.js";
 
 /** The synthetic provider id under which the auto-generated gateway lives. */
 export const GATEWAY_PROVIDER = "bp-gateway";
@@ -155,7 +161,7 @@ export async function resolveGatewayModel(
   // Tier 1 — neither set → let Pi use its built-in providers/models.
   if (!baseUrl || !modelId) return {};
 
-  mkdirSync(agentDir, { recursive: true });
+  assertPiAgentDirWritable(agentDir);
   const modelsJsonPath = join(agentDir, "bp-gateway-models.json");
   const desired = JSON.stringify(
     {
@@ -187,7 +193,7 @@ export async function resolveGatewayModel(
   } catch {
     /* not written yet */
   }
-  if (current !== desired) writeFileSync(modelsJsonPath, desired);
+  if (current !== desired) writePiAgentFile(agentDir, modelsJsonPath, desired);
 
   return select(sdk, agentDir, modelsJsonPath, GATEWAY_PROVIDER, modelId);
 }
@@ -226,11 +232,18 @@ async function select(
   provider: string,
   modelId: string,
 ): Promise<ResolvedProvider> {
-  const modelRuntime = await sdk.ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: modelsJsonPath,
-    allowModelNetwork: false,
-  });
+  assertPiAgentDirWritable(agentDir);
+  let modelRuntime: PiModelRuntime;
+  try {
+    modelRuntime = await sdk.ModelRuntime.create({
+      authPath: join(agentDir, "auth.json"),
+      modelsPath: modelsJsonPath,
+      allowModelNetwork: false,
+    });
+  } catch (error) {
+    throw mapPiAgentDirError(agentDir, error);
+  }
+  enforcePiCredentialModes(agentDir);
   const err = modelRuntime.getError();
   if (err) throw new Error(`Pi models.json load error (${modelsJsonPath}): ${err}`);
   const model = modelRuntime.getModel(provider, modelId);
@@ -258,7 +271,7 @@ export async function resolveSessionModel(
 ): Promise<ResolvedProvider> {
   if (!cfg.apiKey || !cfg.baseUrl || !cfg.modelId) return {};
 
-  mkdirSync(agentDir, { recursive: true });
+  assertPiAgentDirWritable(agentDir);
   const api =
     cfg.api ??
     deriveProviderApi(cfg.adapter as ProviderAdapter | undefined) ??
@@ -307,13 +320,19 @@ export async function resolveSessionModel(
   } catch {
     /* not written yet */
   }
-  if (current !== desired) writeFileSync(modelsJsonPath, desired);
+  if (current !== desired) writePiAgentFile(agentDir, modelsJsonPath, desired);
 
-  const modelRuntime = await sdk.ModelRuntime.create({
-    authPath: join(agentDir, `auth-${sanitize(cfg.providerId)}.json`),
-    modelsPath: modelsJsonPath,
-    allowModelNetwork: false,
-  });
+  let modelRuntime: PiModelRuntime;
+  try {
+    modelRuntime = await sdk.ModelRuntime.create({
+      authPath: join(agentDir, `auth-${sanitize(cfg.providerId)}.json`),
+      modelsPath: modelsJsonPath,
+      allowModelNetwork: false,
+    });
+  } catch (error) {
+    throw mapPiAgentDirError(agentDir, error);
+  }
+  enforcePiCredentialModes(agentDir);
   await modelRuntime.setRuntimeApiKey(cfg.providerId, cfg.apiKey);
   const err = modelRuntime.getError();
   if (err) throw new Error(`Pi models.json load error (${modelsJsonPath}): ${err}`);

@@ -65,6 +65,32 @@ describe("LocalProcessOrchestrator argv/env", () => {
     expect(env.FOO).toBe("bar");
   });
 
+  it("sets PI_CODING_AGENT_DIR under the data dir when the user did not set one", () => {
+    const previous = process.env.PI_CODING_AGENT_DIR;
+    delete process.env.PI_CODING_AGENT_DIR;
+    try {
+      const orch = new LocalProcessOrchestrator({ dataDir: "/data/bp", port: 9091 });
+      const env = orch.buildEnv();
+      expect(env.PI_CODING_AGENT_DIR).toBe("/data/bp/.runtime/pi-agent");
+    } finally {
+      if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previous;
+    }
+  });
+
+  it("respects an explicit PI_CODING_AGENT_DIR", () => {
+    const previous = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = "/custom/pi-agent";
+    try {
+      const orch = new LocalProcessOrchestrator({ dataDir: "/data/bp", port: 9091 });
+      const env = orch.buildEnv();
+      expect(env.PI_CODING_AGENT_DIR).toBe("/custom/pi-agent");
+    } finally {
+      if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previous;
+    }
+  });
+
   it("calls spawn with execPath + server path + env on ensureRuntime", async () => {
     const proc = makeFakeProc();
     const spawnFn = vi.fn(() => proc);

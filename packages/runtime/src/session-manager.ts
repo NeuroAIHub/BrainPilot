@@ -68,6 +68,7 @@ import {
 } from "./tools/system-tools.js";
 import { ev } from "./events.js";
 import { selectFactory, isMockMode } from "./agent-factory.js";
+import { assertPiAgentDirWritable, resolvePiAgentDir } from "./pi-agent-dir.js";
 import {
   personaFor,
   withLanguageDirective,
@@ -2559,6 +2560,12 @@ export class SessionManager {
     if (name === "auditor" && !systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID)) {
       throw new Error("agent unavailable: Auditor system plugin is disabled for this session");
     }
+    // Validate Pi's config/credential dir on EVERY agent use, not only on first
+    // creation: a data dir that becomes read-only (container remount, quota,
+    // chmod) must surface the typed, actionable error instead of silently
+    // reusing an in-memory agent and failing later inside Pi. This also covers
+    // BP_MOCK=1, where no Pi ModelRuntime is constructed.
+    assertPiAgentDirWritable(resolvePiAgentDir(this.dataRoot));
     const existing = entry.agents.get(name);
     if (existing && existing.status !== "stopped") return existing;
 

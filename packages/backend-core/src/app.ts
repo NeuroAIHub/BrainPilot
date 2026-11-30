@@ -244,6 +244,17 @@ export function createApp(options: CreateAppOptions): Hono {
   // instead of being flattened into an opaque 500.
   app.onError((err, c) => {
     const message = err instanceof Error ? err.message : String(err);
+    const typed = err as Error & { code?: string; path?: string; reason?: string };
+    // The runtime normally returns this code as JSON (and this backend relays
+    // it verbatim). Keep the code/path/reason if the error is raised in-process
+    // instead, so the web still gets the actionable notice rather than a
+    // generic "runtime_unavailable".
+    if (typed.code === "PI_AGENT_DIR_NOT_WRITABLE") {
+      return c.json(
+        { error: message, code: typed.code, path: typed.path, reason: typed.reason },
+        500,
+      );
+    }
     return c.json(
       {
         error: message,

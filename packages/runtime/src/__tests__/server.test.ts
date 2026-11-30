@@ -7,6 +7,7 @@ import { SessionManager } from "../session-manager.js";
 import { PERSISTENT_LAYOUT_MARKER } from "../persistent-layout.js";
 import { mockAgentFactory } from "../agent-factory.js";
 import { WorkspaceCheckpointStore } from "../workspace-checkpoints.js";
+import { PiAgentDirNotWritableError } from "../pi-agent-dir.js";
 
 /**
  * HTTP surface smoke test. Drives every non-SSE RUNTIME_ROUTE via app.request
@@ -615,5 +616,32 @@ describe("startServer boot-time restore", () => {
     } finally {
       await handle.close();
     }
+  });
+});
+
+describe("PI_AGENT_DIR_NOT_WRITABLE HTTP surface", () => {
+  it("returns JSON with the typed code instead of Hono's text 500", async () => {
+    const error = new PiAgentDirNotWritableError("/tmp/locked-pi-agent", "EACCES: permission denied");
+    const manager = {
+      ensureLoaded: async () => {},
+      getSession: () => ({ id: "s1" }),
+      sendMessage: async () => { throw error; },
+    } as unknown as SessionManager;
+    const app = createServer({ manager }).app;
+
+    const res = await app.request("/sessions/s1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "hello" }),
+    });
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      code: "PI_AGENT_DIR_NOT_WRITABLE",
+      path: "/tmp/locked-pi-agent",
+    });
+    expect(JSON.stringify(body)).not.toContain("Internal Server Error");
   });
 });
