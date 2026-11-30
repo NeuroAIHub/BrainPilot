@@ -154,6 +154,36 @@ describe("structured restore errors", () => {
   });
 });
 
+describe("structured agent-dir errors", () => {
+  it("preserves the typed code, path, and reason for the UI", async () => {
+    fetchMock.mockResolvedValueOnce(makeResponse({
+      ok: false,
+      status: 500,
+      contentType: "application/json",
+      json: {
+        error: "BrainPilot cannot write its Pi agent config directory: /data/.runtime/pi-agent (EACCES)",
+        code: "PI_AGENT_DIR_NOT_WRITABLE",
+        path: "/data/.runtime/pi-agent",
+        reason: "EACCES: permission denied",
+      },
+    }));
+
+    const error = await api.sessions.postMessage("s1", {
+      content: "hello",
+      uuid: "u1",
+      timestamp: new Date(0).toISOString(),
+    }).catch((reason) => reason);
+
+    expect(error).toBeInstanceOf(ApiResponseError);
+    expect(error).toMatchObject({
+      status: 500,
+      code: "PI_AGENT_DIR_NOT_WRITABLE",
+      path: "/data/.runtime/pi-agent",
+      reason: "EACCES: permission denied",
+    });
+  });
+});
+
 describe("api.sessions.create — unwraps the { id, session } envelope (#96)", () => {
   it("reads the real title from the runtime's { id, session } envelope", async () => {
     // The runtime's POST /sessions returns `{ id, session }` (server.ts), unlike

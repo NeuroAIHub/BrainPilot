@@ -1,4 +1,5 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
+import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
 import { Bot, CircleAlert, Paperclip, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThinkingLevel } from "../../contracts/backend";
@@ -267,7 +268,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, messages, isSending, error, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   const promptRegionRef = useRef<HTMLElement | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
@@ -1400,6 +1401,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
 
         </form>
         )}
+
+        {agentDirError ? <AgentDirErrorNotice info={agentDirError} t={t} /> : null}
 
         {/* One line per genuine problem, plus at most one blocked-send hint —
             never a generic "connecting…" on top of a specific error. */}

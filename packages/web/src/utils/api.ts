@@ -62,10 +62,22 @@ export class ApiResponseError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly conflicts?: TraceCausalRollbackConflict[],
+    readonly path?: string,
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiResponseError";
   }
+}
+
+/** Structured payload the composer shows for PI_AGENT_DIR_NOT_WRITABLE. */
+export interface AgentDirErrorDetails {
+  /** Key-free config dir path reported by the runtime. */
+  path: string;
+  /** Filesystem reason (errno + message), no credential contents. */
+  reason: string;
+  /** Full technical message, kept in the collapsed details. */
+  detail: string;
 }
 
 export type MarketplaceApiEntry = MarketplaceEntry & { compatibility: PluginCompatibility };
@@ -220,12 +232,16 @@ type ApiErrorPayload = {
   details?: unknown;
   code?: unknown;
   conflicts?: unknown;
+  path?: unknown;
+  reason?: unknown;
 };
 
 async function parseApiError(res: Response): Promise<{
   message: string;
   code?: string;
   conflicts?: TraceCausalRollbackConflict[];
+  path?: string;
+  reason?: string;
 }> {
   const contentType = res.headers.get("content-type") || "";
   const text = await res.text().catch(() => "");
@@ -244,6 +260,8 @@ async function parseApiError(res: Response): Promise<{
         ...(Array.isArray(body?.conflicts)
           ? { conflicts: body.conflicts as TraceCausalRollbackConflict[] }
           : {}),
+        ...(typeof body?.path === "string" ? { path: body.path } : {}),
+        ...(typeof body?.reason === "string" ? { reason: body.reason } : {}),
       };
     }
   }
@@ -257,7 +275,7 @@ async function parseError(res: Response): Promise<string> {
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const error = await parseApiError(res);
-    throw new ApiResponseError(error.message, res.status, error.code, error.conflicts);
+    throw new ApiResponseError(error.message, res.status, error.code, error.conflicts, error.path, error.reason);
   }
   if (res.status === 204) {
     return undefined as T;

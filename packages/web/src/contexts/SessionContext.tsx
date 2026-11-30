@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 // TODO(dead-code): SessionEventEntry removed with pre-AG-UI polling protocol.
 import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
-import { api } from "../utils/api";
+import { ApiResponseError, api, type AgentDirErrorDetails } from "../utils/api";
 import { consumeHistoryPages, HistoryPaginationUnavailableError } from "../utils/historyPages";
 import { tg } from "../i18n/translate";
 import { useAuth } from "./AuthContext";
@@ -37,6 +37,20 @@ export interface AgentMessageFilter {
   hideHooks: boolean;
 }
 
+const PI_AGENT_DIR_NOT_WRITABLE = "PI_AGENT_DIR_NOT_WRITABLE";
+
+/** Extract the actionable payload from the runtime's typed 500, if any. */
+function agentDirFailure(cause: unknown): AgentDirErrorDetails | null {
+  if (!(cause instanceof ApiResponseError) || cause.code !== PI_AGENT_DIR_NOT_WRITABLE) {
+    return null;
+  }
+  return {
+    path: cause.path ?? "",
+    reason: cause.reason ?? "",
+    detail: cause.message,
+  };
+}
+
 interface SessionContextValue {
   sessions: Session[];
   sessionsListStatus: SessionsListStatus;
@@ -69,6 +83,12 @@ interface SessionContextValue {
    */
   isDraft: boolean;
   error: string | null;
+  /**
+   * Structured PI_AGENT_DIR_NOT_WRITABLE failure for the composer. Kept apart
+   * from `error` so the UI can render the actionable notice + copy button
+   * instead of folding it into the generic technical-error line.
+   */
+  agentDirError: AgentDirErrorDetails | null;
   currentView: "chat" | "agents" | "trace";
   agents: AgentStatus[];
   subagents: SubagentStatus[];
@@ -471,6 +491,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // only clears its own entry.
   const [pendingHistoryBySession, setPendingHistoryBySession] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
+  const [agentDirError, setAgentDirError] = useState<AgentDirErrorDetails | null>(null);
   const [currentView, setCurrentView] = useState<"chat" | "agents" | "trace">("chat");
   // #134 — read currentView inside the SSE queue-drain effect (keyed on
   // session/tick, not view) to decide whether an incoming trace update should
@@ -784,6 +805,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setRunActive(null); // #99: drop the previous session's turn-active signal
     setWorkActive(null);
     setTokenUsage(null); // drop the previous session's token totals
+    setAgentDirError(null);
     connectSession(sessionId);
   }, [connectSession]);
 
@@ -793,6 +815,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setIsDraft(true);
     setCurrentSessionId(null);
     setCurrentView("chat");
+    setAgentDirError(null);
   }, []);
 
   const updateSessionTitle = useCallback(async (sessionId: string, title: string) => {
@@ -865,6 +888,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       setIsLoading(true);
       setError(null);
+      setAgentDirError(null);
       try {
         const session = await api.sessions.create(title, opts);
         setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
@@ -874,7 +898,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMessagesBySession((current) => ({ ...current, [session.id]: current[session.id] ?? [] }));
         return session;
       } catch (err) {
-        setError(err instanceof Error ? err.message : tg("ctx.session.createFailed"));
+        const agentDir = agentDirFailure(err);
+        setAgentDirError(agentDir);
+        setError(agentDir ? null : err instanceof Error ? err.message : tg("ctx.session.createFailed"));
         throw err;
       } finally {
         setIsLoading(false);
@@ -928,6 +954,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       setIsSending(true);
       setError(null);
+      setAgentDirError(null);
       try {
         const session = currentSession ?? (await createSession(deriveSessionTitle(trimmed), opts));
         if (!session) {
@@ -982,12 +1009,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const isTimeout =
           err instanceof DOMException &&
           (err.name === "TimeoutError" || err.name === "AbortError");
+        const agentDir = agentDirFailure(err);
+        setAgentDirError(agentDir);
         setError(
-          isTimeout
-            ? tg("ctx.session.sendTimeout")
-            : err instanceof Error
-              ? err.message
-              : tg("ctx.session.sendFailed"),
+          agentDir
+            ? null
+            : isTimeout
+              ? tg("ctx.session.sendTimeout")
+              : err instanceof Error
+                ? err.message
+                : tg("ctx.session.sendFailed"),
         );
         return { ok: false, sessionId: targetSessionId };
       } finally {
@@ -1650,6 +1681,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isConnected,
       isDraft,
       error,
+      agentDirError,
       currentView,
       agents,
       subagents,
@@ -1696,6 +1728,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isConnected,
       isDraft,
       error,
+      agentDirError,
       currentView,
       agents,
       subagents,
