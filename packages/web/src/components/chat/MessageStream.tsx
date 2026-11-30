@@ -577,7 +577,10 @@ function MessageStreamImpl({
     const count = item.items.length;
     const summary =
       item.agents.length === 1
-        ? t("chat.expertGroup.summary", { agent: item.agents[0], count })
+        ? t("chat.expertGroup.summary", {
+            agent: displayAgentName(item.agents[0], t),
+            count,
+          })
         : t("chat.expertGroup.summaryMulti", { n: item.agents.length, count });
     return (
       <div className="expert-group" key={item.id}>
