@@ -13,8 +13,22 @@ import {
 
 const NO_RENDER_OPEN = "<!--NO-RENDER-->";
 
+/**
+ * Remove internal trace bookkeeping that a model occasionally writes as
+ * visible prose before/after the NO-RENDER wrapper (for example
+ * "Trace recorded. 等待你对方案的确认"). It removes only the acknowledgement
+ * sentence; the user-facing remainder of the paragraph is preserved.
+ */
+export function stripInternalTraceNarration(text: string): string {
+  return text
+    .replace(/(^|\n)\s*(?:✅\s*)?Trace (?:node |event )?recorded[.。]?\s*/gi, "$1")
+    .replace(/(^|\n)\s*(?:✅\s*)?(?:Trace (?:node |event )?已记录|已记录到\s*Trace)[.。]?\s*/gi, "$1");
+}
+
 function splitNoRenderContent(raw: string): { visible: string; pending?: string } {
-  let visible = raw.replace(/<!--NO-RENDER-->[\s\S]*?<!--\/NO-RENDER-->/g, "");
+  let visible = stripInternalTraceNarration(
+    raw.replace(/<!--NO-RENDER-->[\s\S]*?<!--\/NO-RENDER-->/g, ""),
+  );
   const openIndex = visible.indexOf(NO_RENDER_OPEN);
   if (openIndex >= 0) {
     return { visible: visible.slice(0, openIndex), pending: visible.slice(openIndex) };
@@ -28,7 +42,7 @@ function splitNoRenderContent(raw: string): { visible: string; pending?: string 
       return { visible: visible.slice(0, -length), pending: suffix };
     }
   }
-  return { visible };
+  return { visible: stripInternalTraceNarration(visible) };
 }
 
 /**
