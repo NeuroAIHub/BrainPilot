@@ -12,6 +12,11 @@
  *
  * Built-in tool switches (`builtinToolIds`) can only narrow the global
  * `tool_toggles.json` state; they never turn a globally disabled tool back on.
+ *
+ * The four scoped kinds (skills, knowledge bases, datasets, external tools)
+ * use one rule: an omitted field and an empty array both mean "all available".
+ * `builtinToolIds` is an explicit switch list, so its empty array still means
+ * "all built-in tools off".
  */
 import { access } from "node:fs/promises";
 import { constants as FS } from "node:fs";
@@ -27,12 +32,41 @@ export const LOCAL_KNOWLEDGE_BASE_ID = "local";
 
 const SKILL_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-/** Parse a value from HTTP or persisted metadata. Throws on invalid input. */
+/**
+ * Canonicalize the scoped kinds: an empty array carries no narrowing and is
+ * dropped. `builtinToolIds` passes through untouched because empty there
+ * means "all built-in tools off", not "all available".
+ */
+function dropEmptyScopedKinds(resources: SessionResources): SessionResources {
+  const nonEmpty = (values: string[] | undefined): string[] | undefined =>
+    values !== undefined && values.length > 0 ? values : undefined;
+  const skillIds = nonEmpty(resources.skillIds);
+  const knowledgeBaseIds = nonEmpty(resources.knowledgeBaseIds);
+  const datasetIds = nonEmpty(resources.datasetIds);
+  const toolIds = nonEmpty(resources.toolIds);
+  return {
+    ...(skillIds !== undefined ? { skillIds } : {}),
+    ...(knowledgeBaseIds !== undefined ? { knowledgeBaseIds } : {}),
+    ...(datasetIds !== undefined ? { datasetIds } : {}),
+    ...(toolIds !== undefined ? { toolIds } : {}),
+    ...(resources.builtinToolIds !== undefined
+      ? { builtinToolIds: resources.builtinToolIds }
+      : {}),
+  };
+}
+
+/**
+ * Parse a value from HTTP or persisted metadata. Throws on invalid input.
+ * Empty scoped-kind arrays are normalized away here, at the single runtime
+ * boundary, so every downstream `field !== undefined` check keeps meaning
+ * "this kind is narrowed" without its own empty-array special case.
+ */
 export function resolveSessionResources(value: unknown): SessionResources | undefined {
   if (value === undefined || value === null) return undefined;
   const parsed = SessionResourcesSchema.safeParse(value);
   if (!parsed.success) throw new Error("invalid session resources");
-  return parsed.data;
+  const normalized = dropEmptyScopedKinds(parsed.data);
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
 /** Persisted metadata must never make a session un-restorable. */
@@ -47,16 +81,17 @@ export function readStoredSessionResources(value: unknown): SessionResources | u
 /** Canonical form for equality checks and stable persistence. */
 export function canonicalSessionResources(resources: SessionResources | undefined): string {
   if (!resources) return "";
+  const normalized = dropEmptyScopedKinds(resources);
   const sorted = (values: string[] | undefined) => values ? [...new Set(values)].sort() : undefined;
   return JSON.stringify({
-    ...(resources.skillIds !== undefined ? { skillIds: sorted(resources.skillIds) } : {}),
-    ...(resources.knowledgeBaseIds !== undefined
-      ? { knowledgeBaseIds: sorted(resources.knowledgeBaseIds) }
+    ...(normalized.skillIds !== undefined ? { skillIds: sorted(normalized.skillIds) } : {}),
+    ...(normalized.knowledgeBaseIds !== undefined
+      ? { knowledgeBaseIds: sorted(normalized.knowledgeBaseIds) }
       : {}),
-    ...(resources.datasetIds !== undefined ? { datasetIds: sorted(resources.datasetIds) } : {}),
-    ...(resources.toolIds !== undefined ? { toolIds: sorted(resources.toolIds) } : {}),
-    ...(resources.builtinToolIds !== undefined
-      ? { builtinToolIds: sorted(resources.builtinToolIds) }
+    ...(normalized.datasetIds !== undefined ? { datasetIds: sorted(normalized.datasetIds) } : {}),
+    ...(normalized.toolIds !== undefined ? { toolIds: sorted(normalized.toolIds) } : {}),
+    ...(normalized.builtinToolIds !== undefined
+      ? { builtinToolIds: sorted(normalized.builtinToolIds) }
       : {}),
   });
 }

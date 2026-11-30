@@ -49,7 +49,14 @@ describe("resolveComposerStatus", () => {
     expect(texts(resolveComposerStatus(input({ canSend: false, isConnected: true }))))
       .toEqual(["chat.status.preparing"]);
     expect(texts(resolveComposerStatus(input({ canSend: false, isConnected: false }))))
-      .toEqual(["chat.status.connecting"]);
+      .toEqual(["chat.status.reconnecting"]);
+    // The first connect is not a drop; only a stream that was open before is
+    // described as reconnecting.
+    expect(texts(resolveComposerStatus(input({
+      canSend: false,
+      isConnected: false,
+      reconnecting: false,
+    })))).toEqual(["chat.status.connecting"]);
   });
 
   it("drops the generic hint when a specific error already names the blocker", () => {

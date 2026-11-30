@@ -1779,7 +1779,13 @@ export class SessionManager {
       e.subagents.setThinkingLevel(e.thinkingLevel);
     }
     if (patch.resources !== undefined) {
-      const next = resolveSessionResources(patch.resources);
+      const parsed = resolveSessionResources(patch.resources);
+      // A replacement with every scoped kind omitted or empty ({} or
+      // {skillIds: []}), e.g. the composer's "clear", means "inherit
+      // everything". Persist it as absent, not as an empty scope object.
+      // `resolveSessionResources` has already dropped empty scoped-kind arrays;
+      // an empty `builtinToolIds` still survives as an explicit all-off scope.
+      const next = parsed && Object.keys(parsed).length > 0 ? parsed : undefined;
       if (!sameSessionResources(next, e.resources)) {
         if (e.runActive) {
           throw new Error("cannot change resources while this conversation is running");

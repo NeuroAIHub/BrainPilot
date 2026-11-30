@@ -5,8 +5,13 @@ import { SessionResourcesPanel } from "../components/chat/SessionResourcesPanel"
 import {
   clearResources,
   emptyResourceSelection,
+  resourcesForRequest,
+  resourcesForUpdate,
+  selectionFromResources,
   selectionFromSession,
+  selectedResourceChips,
   toggleResource,
+  visibleResourceChips,
   type SessionResourceCatalog,
   type SessionResourceSelection,
 } from "../components/chat/sessionResources";
@@ -64,6 +69,7 @@ describe("session resource selection", () => {
     expect(tree.findAllByType("input").some((input) => input.props.type === "search")).toBe(true);
     expect(tree.findAll((node) => typeof node.props.children === "string" && node.props.children.startsWith("chat.resources.selectedCount:")))
       .toHaveLength(1);
+    expect(tree.findAll((node) => node.props.children === "chat.resources.hint")).toHaveLength(1);
   });
 
   it("checks and clears rows through the panel callbacks", () => {
@@ -124,9 +130,13 @@ describe("session resource selection", () => {
     expect(selectionFromSession(a, catalog).skillIds).toEqual(["cat/a"]);
     expect(selectionFromSession(b, catalog).skillIds).toEqual(["cat/b"]);
     expect(selectionFromSession(b, catalog).knowledgeBaseIds).toEqual([]);
-    // A legacy session with no stored scope inherits the available set.
-    expect(selectionFromSession({ ...b, resources: undefined }, catalog).skillIds)
-      .toEqual(["cat/a", "cat/b", "99_Marketplace_x/installed"]);
+    // A legacy session with no stored scope means "everything available":
+    // nothing is checked and the composer shows no chips.
+    const inherited = selectionFromSession({ ...b, resources: undefined }, catalog);
+    expect(inherited.skillIds).toEqual([]);
+    expect(inherited.knowledgeBaseIds).toEqual([]);
+    expect(inherited.toolIds).toEqual([]);
+    expect(selectedResourceChips(inherited, catalog)).toEqual([]);
   });
 
   it("clears the four scoped kinds but leaves built-in switches alone", () => {
@@ -144,5 +154,78 @@ describe("session resource selection", () => {
       toolIds: [],
       builtinToolIds: ["skill_search"],
     });
+    // Clearing means "back to everything available", never "send empty arrays".
+    expect(resourcesForUpdate(cleared)).toEqual({ builtinToolIds: ["skill_search"] });
+  });
+
+  it("treats a stored scope equal to every available item as 'all available'", () => {
+    const allSkills = ["cat/a", "cat/b", "99_Marketplace_x/installed"];
+    const full = selectionFromResources(
+      { skillIds: allSkills, knowledgeBaseIds: ["local"], toolIds: ["browser"] },
+      catalog,
+    );
+    expect(full.skillIds).toEqual([]);
+    expect(full.knowledgeBaseIds).toEqual([]);
+    expect(full.toolIds).toEqual([]);
+    expect(selectedResourceChips(full, catalog)).toEqual([]);
+
+    const partial = selectionFromResources(
+      { skillIds: ["cat/b"], knowledgeBaseIds: [], toolIds: [] },
+      catalog,
+    );
+    expect(partial.skillIds).toEqual(["cat/b"]);
+    expect(selectedResourceChips(partial, catalog).map((chip) => chip.id)).toEqual(["cat/b"]);
+  });
+
+  it("keeps omitted and empty stored kinds at 'all available'", () => {
+    const omitted = selectionFromResources({ skillIds: ["cat/a"] }, catalog);
+    expect(omitted.knowledgeBaseIds).toEqual([]);
+    expect(omitted.toolIds).toEqual([]);
+    expect(selectedResourceChips(omitted, catalog).map((chip) => chip.id)).toEqual(["cat/a"]);
+
+    const explicitlyEmpty = selectionFromResources(
+      { skillIds: [], knowledgeBaseIds: [], toolIds: [] },
+      catalog,
+    );
+    expect(explicitlyEmpty).toEqual(emptyResourceSelection());
+    expect(selectedResourceChips(explicitlyEmpty, catalog)).toEqual([]);
+  });
+
+  it("omits empty kinds from the request and never sends an empty array", () => {
+    const onlySkills: SessionResourceSelection = {
+      ...emptyResourceSelection(),
+      skillIds: ["cat/a"],
+    };
+    expect(resourcesForRequest(onlySkills, true)).toEqual({ skillIds: ["cat/a"] });
+    const body = resourcesForRequest(onlySkills, true)!;
+    expect("knowledgeBaseIds" in body).toBe(false);
+    expect("toolIds" in body).toBe(false);
+    expect("datasetIds" in body).toBe(false);
+
+    expect(resourcesForRequest(emptyResourceSelection(), true)).toBeUndefined();
+    expect(resourcesForRequest(onlySkills, false)).toBeUndefined();
+  });
+
+  it("sends the persisted replacement as an empty object when everything is cleared", () => {
+    expect(resourcesForUpdate(emptyResourceSelection())).toEqual({});
+    expect(resourcesForUpdate({
+      ...emptyResourceSelection(),
+      toolIds: ["browser"],
+    })).toEqual({ toolIds: ["browser"] });
+  });
+
+  it("caps the composer chips at six with a +N toggle", () => {
+    const chips = Array.from({ length: 8 }, (_, index) => ({
+      key: `skills:s${index}`,
+      id: `s${index}`,
+      name: `Skill ${index}`,
+      tab: "skills" as const,
+    }));
+    const collapsed = visibleResourceChips(chips, false);
+    expect(collapsed.visible).toHaveLength(6);
+    expect(collapsed.hidden).toBe(2);
+    expect(visibleResourceChips(chips, true).visible).toHaveLength(8);
+    expect(visibleResourceChips(chips, true).hidden).toBe(0);
+    expect(visibleResourceChips(chips.slice(0, 6), false).hidden).toBe(0);
   });
 });

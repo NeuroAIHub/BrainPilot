@@ -70,6 +70,8 @@ export function SessionResourcesPanel({
         </button>
       </header>
 
+      <p className="session-resources-hint">{t("chat.resources.hint")}</p>
+
       <div aria-label={t("chat.resources.title")} className="session-resources-tabs" role="tablist">
         {TABS.map((item) => (
           <button

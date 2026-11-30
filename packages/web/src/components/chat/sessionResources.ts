@@ -138,23 +138,49 @@ export function selectedResourceChips(
   return out;
 }
 
+/** Number of chips shown before the composer adds a "+N" toggle. */
+export const MAX_VISIBLE_RESOURCE_CHIPS = 6;
+
+function availableIds(items: SessionResourceItem[]): string[] {
+  return items.filter((item) => !item.disabled).map((item) => item.id);
+}
+
+function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
+  const a = new Set(left);
+  const b = new Set(right);
+  if (a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
+}
+
 /**
- * Materialize a session's stored scope against the catalog. Omitted kinds mean
- * "everything available" (the runtime's backward-compatible default); explicit
- * empty arrays stay empty. Disabled kinds never join a default selection.
+ * A stored kind is a narrowing only when it is a non-empty proper subset of the
+ * items available today. Omitted, empty, and "all available" all mean inherit.
+ * This is what makes a legacy session that was saved with every item selected
+ * (the old default) show no chips instead of a wall of them.
+ */
+function narrowedIds(explicit: string[] | undefined, items: SessionResourceItem[]): string[] {
+  if (!explicit || explicit.length === 0) return [];
+  const unique = [...new Set(explicit)];
+  if (sameIdSet(unique, availableIds(items))) return [];
+  return unique;
+}
+
+/**
+ * Materialize a session's stored scope against the catalog. The composer and
+ * the request layer share one rule: an empty list means "everything available"
+ * for that kind, never "none". Only an explicit narrowing produces chips or a
+ * request field.
  */
 export function selectionFromResources(
   resources: SessionResources | undefined,
   catalog: SessionResourceCatalog,
 ): SessionResourceSelection {
-  const defaults = (items: SessionResourceItem[]) => items.filter((item) => !item.disabled).map((item) => item.id);
-  const pick = (explicit: string[] | undefined, items: SessionResourceItem[]) =>
-    explicit !== undefined ? [...explicit] : defaults(items);
   return {
-    skillIds: pick(resources?.skillIds, catalog.skills),
-    knowledgeBaseIds: pick(resources?.knowledgeBaseIds, catalog.knowledgeBases),
-    datasetIds: resources?.datasetIds !== undefined ? [...resources.datasetIds] : [],
-    toolIds: pick(resources?.toolIds, catalog.tools),
+    skillIds: narrowedIds(resources?.skillIds, catalog.skills),
+    knowledgeBaseIds: narrowedIds(resources?.knowledgeBaseIds, catalog.knowledgeBases),
+    datasetIds: narrowedIds(resources?.datasetIds, catalog.datasets),
+    toolIds: narrowedIds(resources?.toolIds, catalog.tools),
     ...(resources?.builtinToolIds !== undefined ? { builtinToolIds: [...resources.builtinToolIds] } : {}),
   };
 }
@@ -167,18 +193,46 @@ export function selectionFromSession(
   return selectionFromResources(session?.resources, catalog);
 }
 
-/** Only send a scope the user actually narrowed; otherwise inherit. */
+/**
+ * Only send a scope the user actually narrowed; otherwise inherit. Empty kinds
+ * are omitted rather than sent as `[]`: the runtime now reads both forms as
+ * "everything available", but omitting keeps the payload free of fields that
+ * carry no narrowing.
+ */
 export function resourcesForRequest(
   selection: SessionResourceSelection,
   dirty: boolean,
 ): SessionResources | undefined {
   if (!dirty) return undefined;
+  const out: SessionResources = {};
+  if (selection.skillIds.length > 0) out.skillIds = [...selection.skillIds];
+  if (selection.knowledgeBaseIds.length > 0) out.knowledgeBaseIds = [...selection.knowledgeBaseIds];
+  if (selection.datasetIds.length > 0) out.datasetIds = [...selection.datasetIds];
+  if (selection.toolIds.length > 0) out.toolIds = [...selection.toolIds];
+  if (selection.builtinToolIds !== undefined) out.builtinToolIds = [...selection.builtinToolIds];
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Replacement body for PUT /sessions/:id. Unlike the send body this must always
+ * be an object: `{}` explicitly clears every stored kind back to inherited, and
+ * `{skillIds:[...]}` drops any previously stored kind that is no longer chosen.
+ */
+export function resourcesForUpdate(selection: SessionResourceSelection): SessionResources {
+  return resourcesForRequest(selection, true) ?? {};
+}
+
+/** Split composer chips into the two-row preview plus the hidden remainder. */
+export function visibleResourceChips<T>(chips: readonly T[], expanded: boolean): {
+  visible: T[];
+  hidden: number;
+} {
+  if (expanded || chips.length <= MAX_VISIBLE_RESOURCE_CHIPS) {
+    return { visible: [...chips], hidden: 0 };
+  }
   return {
-    skillIds: [...selection.skillIds],
-    knowledgeBaseIds: [...selection.knowledgeBaseIds],
-    datasetIds: [...selection.datasetIds],
-    toolIds: [...selection.toolIds],
-    ...(selection.builtinToolIds !== undefined ? { builtinToolIds: [...selection.builtinToolIds] } : {}),
+    visible: chips.slice(0, MAX_VISIBLE_RESOURCE_CHIPS),
+    hidden: chips.length - MAX_VISIBLE_RESOURCE_CHIPS,
   };
 }
 

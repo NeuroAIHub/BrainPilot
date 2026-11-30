@@ -12867,6 +12867,14 @@ button.onboarding-card__step:focus-visible {
   color: var(--color-text);
 }
 
+.session-resources-hint {
+  margin: 0;
+  padding: 0 14px 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .session-resources-tabs {
   display: flex;
   gap: 2px;

@@ -23,7 +23,10 @@ export type ComposerStatusHintKey =
   | "chat.status.modelUnavailable"
   | "chat.status.startSandbox"
   | "chat.status.preparing"
-  | "chat.status.connecting";
+  | "chat.status.connecting"
+  | "chat.status.reconnecting"
+  | "chat.status.awaiting"
+  | "chat.status.awaitingSlow";
 
 export type ComposerStatusLine =
   | { id: string; tone: "error"; text: string }
@@ -52,7 +55,23 @@ export interface ComposerStatusInput {
   draftModelUnavailable: boolean;
   sandboxRunning: boolean;
   isConnected: boolean;
+  /**
+   * Whether this conversation's stream was open before the current drop. The
+   * first connect is "connecting"; a stream that dropped is "reconnecting".
+   * Defaults to true so the disconnect copy is the safe fallback.
+   */
+  reconnecting?: boolean;
+  /**
+   * A send was accepted and no model output has arrived yet. This is a pure
+   * display state; it must never be used to abort or retry the request.
+   */
+  awaitingFirstEvent?: boolean;
+  /** How long the accepted send has been silent, for the 15s copy switch. */
+  silentForMs?: number;
 }
+
+/** The copy switches to "still waiting" once the accepted send has been silent this long. */
+export const SENT_WAIT_SLOW_MS = 15_000;
 
 export function resolveComposerStatus(input: ComposerStatusInput): ComposerStatusLine[] {
   const lines: ComposerStatusLine[] = [];
@@ -66,6 +85,18 @@ export function resolveComposerStatus(input: ComposerStatusInput): ComposerStatu
   pushError("run", input.runError);
   pushError("operation", input.operationError);
   pushError("staging", input.stagingError);
+
+  // Any named error replaces the waiting line: the turn failed, so "still
+  // waiting" would be untrue.
+  if (input.awaitingFirstEvent && lines.length === 0) {
+    lines.push({
+      id: "awaiting",
+      tone: "hint",
+      messageKey: (input.silentForMs ?? 0) >= SENT_WAIT_SLOW_MS
+        ? "chat.status.awaitingSlow"
+        : "chat.status.awaiting",
+    });
+  }
 
   if (input.canSend) return lines;
   if (input.draftModelUnavailable) {
@@ -90,7 +121,9 @@ export function resolveComposerStatus(input: ComposerStatusInput): ComposerStatu
       ? "chat.status.startSandbox"
       : input.isConnected
         ? "chat.status.preparing"
-        : "chat.status.connecting",
+        : input.reconnecting === false
+          ? "chat.status.connecting"
+          : "chat.status.reconnecting",
   });
   return lines;
 }
