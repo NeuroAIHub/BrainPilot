@@ -1,11 +1,11 @@
 ---
 title: Getting Started
-description: Install BrainPilot, connect a model provider, run a first task, and verify the result.
+description: Install BrainPilot, connect a model service, run a first task, and verify the result.
 ---
 
-BrainPilot is an open-source, human-in-the-loop research workspace for brain science. It runs on your computer or server, opens in a browser, and coordinates specialist agents, domain skills, model providers, files, and external tools.
+BrainPilot is an open-source, human-in-the-loop research workspace for brain science. It runs on your computer or server, opens in a browser, and coordinates specialist agents, domain skills, model services, files, and external tools.
 
-This guide takes you from a new installation to one small, reviewable task. Allow about five minutes if Node.js and a model-provider key are ready.
+This guide takes you from a new installation to one small, reviewable task. Allow about five minutes if Node.js and a model service key are ready.
 
 > **Before you begin:** do not upload identifiable participant data, raw clinical records, passwords, API keys, or other confidential material. De-identify research data and follow your institution's ethics, consent, and data-management requirements.
 
@@ -15,7 +15,7 @@ You need:
 
 - **Node.js 22 or later**
 - **npm**, included with Node.js
-- A model-provider API key, unless you start with the no-key mock mode
+- A model service API key, unless you start with the no-key mock mode
 
 Check the Node.js version:
 
@@ -44,17 +44,17 @@ BP_MOCK=1 brainpilot up
 
 Mock mode is a product smoke test. It does not provide a real model for research tasks.
 
-## 3. Configure and test a model provider
+## 3. Configure and test a model service
 
-Open **Settings → Providers → Add Provider**, then enter values from your provider's official documentation.
+Open **Settings → Model services → Add model service**, then enter values from the model service's official documentation.
 
 | Field | What to enter |
 | --- | --- |
-| Provider name | A local label that helps you recognize the connection |
-| Base URL | The provider's API root |
+| Model service name | A local label that helps you recognize the connection |
+| Base URL | The model service's API root |
 | Protocol | The request format exposed by that endpoint |
-| API key | Your secret provider credential |
-| Models | The exact model or deployment IDs accepted by the provider |
+| API key | Your secret model service credential |
+| Models | The exact model or deployment IDs the model service accepts |
 
 Select the protocol by endpoint behavior, not by the model name:
 
@@ -67,13 +67,13 @@ Select the protocol by endpoint behavior, not by the model name:
 
 After saving:
 
-1. Select **Use** to make the provider the default for new sessions.
+1. Select **Set default** to make the model service the default for new sessions.
 2. Select **Test** to send one minimal real request through the selected protocol and first configured model.
-3. Confirm that the provider reports a healthy result. The test may consume a small amount of provider quota.
+3. Confirm that the model service reports a healthy result. The test may consume a small amount of quota.
 
-![Add and test a model provider in BrainPilot](/images/guide/provider-setup.gif)
+![Add and test a model service in BrainPilot](/images/guide/provider-setup.gif)
 
-The animation uses an intentionally fake URL and key. Never copy secrets into prompts, screenshots, feedback messages, or repositories. See [Providers](https://brainpilot.chat/docs/providers) for CLI setup, protocol details, and configuration paths.
+The animation uses an intentionally fake URL and key. Never copy secrets into prompts, screenshots, feedback messages, or repositories. See [Configure model services](https://brainpilot.chat/docs/providers) for CLI setup, protocol details, and configuration paths.
 
 ## 4. Run a small first task
 
@@ -105,7 +105,7 @@ BrainPilot makes the work inspectable, but it does not guarantee scientific corr
 - **Chat** — requests, clarifications, intermediate decisions, and the final response.
 - **Files** — uploaded inputs, generated code, figures, tables, reports, and logs.
 - **Agents** — which specialist roles participated and how their responsibilities differed.
-- **Trace** — important steps, tool calls, outputs, and artifacts.
+- **Process** — important steps, tool calls, outputs, and artifacts.
 
 For a research task, verify at least:
 
@@ -117,17 +117,17 @@ For a research task, verify at least:
 
 The public [Demos](https://brainpilot.chat/demos) page contains completed runs you can inspect without uploading your own data.
 
-![Inspect a completed run and its Trace](/images/guide/inspect-trace.gif)
+![Inspect a completed run and its process](/images/guide/inspect-trace.gif)
 
 ## 6. Confirm the first run is healthy
 
 Your setup is ready for larger work when all of the following are true:
 
-- a provider is saved, active, and passes **Test**;
-- a new session shows the intended provider and model;
-- the task completes without a provider, authentication, or runtime error;
+- a model service is saved, set as default, and passes **Test**;
+- a new session shows the intended model service and model;
+- the task completes without a model service, authentication, or runtime error;
 - the session can be reopened from the conversation list;
-- its Trace and generated files are available for inspection.
+- its process and generated files are available for inspection.
 
 Only then move to larger files, longer tasks, or expensive models.
 
@@ -138,22 +138,23 @@ Only then move to larger files, longer tasks, or expensive models.
 | `brainpilot: command not found` | Confirm the global npm install and npm binary path |
 | Node.js version error | Install Node.js 22 or later |
 | Port already in use | Run `brainpilot up --port 9010` |
-| Provider returns 401/403 | Recheck the key and account/model permissions |
-| Provider returns 404 | Compare the Base URL, protocol, and Model ID with provider docs |
-| Provider returns 429/quota error | Wait, reduce usage, or add provider quota |
-| A changed provider does not affect the session | Create a new session after selecting **Use** |
+| Model service returns 401/403 | Recheck the key and account/model permissions |
+| Model service returns 404 | Compare the Base URL, protocol, and Model ID with its docs |
+| Model service returns 429/quota error | Wait, reduce usage, or add quota |
+| A changed model service does not affect the session | Create a new session after selecting **Set default** |
 | MCP tools do not appear | Verify transport/auth, then create a new session |
 
-Read [Troubleshooting](https://brainpilot.chat/docs/troubleshooting) for commands and detailed diagnosis. When mock mode works but a real request fails, focus on the provider or external-tool configuration rather than reinstalling BrainPilot.
+Read [Troubleshooting](https://brainpilot.chat/docs/troubleshooting) for commands and detailed diagnosis. When mock mode works but a real request fails, focus on the model service or external-tool configuration rather than reinstalling BrainPilot.
 
 ## Bring your own research inputs
 
-For a local dataset, open [Research datasets](./datasets), download a small selection, and use **Use in new research** to prepare a draft. For papers, follow [Skills and Knowledge Base](./skills-knowledge-base) to upload PDFs and build a searchable index. [Research workspace](./research-workspace) explains persistent files and opening outputs from Trace.
+For a local dataset, open [Research datasets](./datasets), download a small selection, and use **Use in new research** to prepare a draft. For papers, follow [Skills and Knowledge Base](./skills-knowledge-base) to upload PDFs and build a searchable index. [Research workspace](./research-workspace) explains persistent files and opening outputs from the process view.
 
 ## Next steps
 
-- [Installation](https://brainpilot.chat/docs/installation) — updates, data directories, detached mode, and local isolation.
-- [Providers](https://brainpilot.chat/docs/providers) — protocol selection, CLI initialization, and provider configuration.
-- [MCP](https://brainpilot.chat/docs/mcp) — connect trusted stdio, HTTP, or SSE tools.
-- [Skills and Knowledge Base](https://brainpilot.chat/docs/skills-knowledge-base) — understand reusable guidance and research resources.
-- [Troubleshooting](https://brainpilot.chat/docs/troubleshooting) — resolve installation, startup, provider, and MCP problems.
+- [Installation](./installation) — macOS/Linux/Windows, npm, Docker, and source installs.
+- [Configure model services](./providers) — protocols, local models, and common connection errors.
+- [Your first analysis](./first-analysis) — from a small CSV to a checked figure.
+- [Bring your own data](./data-inputs) — NWB, BIDS, TIFF, and SpikeInterface status.
+- [Read the process](./traces) — nodes, evidence, checkpoints, and audits.
+- [Troubleshooting](./troubleshooting) — installation, startup, model service, MCP, and data failures.

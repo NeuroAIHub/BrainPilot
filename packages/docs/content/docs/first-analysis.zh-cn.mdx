@@ -1,0 +1,122 @@
+---
+title: 第一个分析
+description: 用五分钟把一份小 CSV 变成一张可核对的图，逐步截图并给出验证清单。
+---
+
+这个教程做一件小事：拿一份合成 ERP 表，画出各条件的均值柱状图。目标只是描述，每个数字都能手算核对。安装和模型配置完成后，大约五分钟。
+
+做完你会得到：
+
+- 持久库里的一份输入文件；
+- 一张 PNG 图和一份 Markdown 摘要；
+- 一条可以检查的过程记录；
+- 一份简短的命令与包版本记录。
+
+![BrainPilot 首页、新建对话和模型选择器](/images/docs/new-session.png)
+
+## 开始之前
+
+你需要一个跑着的 BrainPilot，而且模型服务可用。模型选择器是空的，就先做[配置模型服务](./providers)。本机有带 `pandas` 和 `matplotlib` 的 Python 环境会更顺；缺包时智能体也能出表格或 SVG，但别在没检查命令的情况下装未固定版本的包。
+
+下载示例文件：
+
+[example-erp.csv](/data/example-erp.csv)
+
+文件有 24 行：12 名合成受试者 × 2 个条件（`faces`、`houses`）。列是 `mean_amplitude_uv` 和 `latency_ms`。这不是真实受试者数据。
+
+## 第 1 步 — 把文件放进持久库
+
+还没有数据目录就先建一个，再把 CSV 复制进持久输入区：
+
+```bash
+mkdir -p ./brainpilot/data
+cp ~/Downloads/example-erp.csv ./brainpilot/data/example-erp.csv
+```
+
+用 `--dir` 启动的话，把 `./brainpilot` 换成那个路径。运行时把这个目录暴露成 `/data/...`，文件面板在对话创建前就能浏览。
+
+放在这里的输入可以跨对话复用。对话 workspace 里的文件，在对话归档后不会再出现在库视图里。
+
+## 第 2 步 — 新建对话
+
+打开界面，点**新建对话**，选模型服务和模型，workspace 保持默认。别把模型服务的 key 或密钥粘进提示词。
+
+## 第 3 步 — 附加 CSV
+
+点回形针，或输入 `@`，从文件列表里选 `example-erp.csv`。发送前看一眼附件 chip，确认是那个文件。找不到就检查它在不在 `<BP_DATA_DIR>/data/` 下，然后刷新文件面板。
+
+## 第 4 步 — 发一条精确的提示词
+
+粘贴：
+
+```text
+Use @example-erp.csv. It is synthetic ERP data with one row per subject and condition.
+
+1. Validate the columns and report the number of unique subjects and conditions.
+2. Compute the mean and SEM of mean_amplitude_uv for each condition.
+3. Make a bar chart with individual participant points and SEM error bars.
+4. Save the figure as results/condition-amplitude.png at 200 dpi.
+5. Write results/summary.md with n, condition means, SEM, the paired difference,
+   the library versions used, and one limitation.
+6. Do not claim statistical significance. This is a descriptive check.
+```
+
+提示词精确比长更重要。点名输入、列、输出路径、图类型，再说清智能体不能下什么结论。
+
+## 第 5 步 — 看过程，不只看回答
+
+智能体干活时打开**过程**。你会看到读文件、算汇总、画图、写摘要这些节点。选中节点，可以看工具调用、产物和创建原因。
+
+![任务运行中的过程图和节点详情](/images/docs/task-running.png)
+
+只有看懂工具调用会做什么，才点批准。装软件包、删文件、访问 workspace 之外的路径，都值得停下来看一眼。
+
+命令失败时先读节点里的错误，再决定要不要重试。原样重试通常没用。
+
+## 第 6 步 — 核对图和数字
+
+在**文件**里打开生成的图。用示例数据时，描述性数值接近：
+
+| 量 | 预期 |
+| --- | --- |
+| 受试者人数 | 12 |
+| `faces` 均值 | 4.49 µV |
+| `houses` 均值 | 3.38 µV |
+| 配对差（faces − houses） | 1.11 µV |
+| 误差棒 | 受试者间的 SEM |
+
+![预期的柱状图：个体点和 SEM 误差棒](/images/docs/first-figure.png)
+
+颜色和标签可以不一样，数字必须和输入对得上。让智能体把计算过程摊开，别只给一张图。图和摘要对不上，两个都算未验证。
+
+好的摘要会记下确切命令、包版本和被丢掉的行。没有方法说明的图只是图片，不是结果。
+
+## 第 7 步 — 留一份可复核记录
+
+至少保留：
+
+- 输入 CSV 和它的 SHA-256；
+- 发出去的提示词；
+- 输出图和摘要；
+- 包版本（`python -V`、`pip show pandas matplotlib`）；
+- 过程 revision 或对话链接；
+- 一句话说明这次分析**不能**证明什么。
+
+v0 bundle 规范就是为这类记录设计的目录和 manifest。它现在是草案，还不能导出；见[可复现 bundle](./reproducible-bundle)。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `File not found` | 文件不在数据目录，或相对路径的基准不对 | 放进 `<BP_DATA_DIR>/data/`，再用 `@` 附加 |
+| `ModuleNotFoundError: pandas` | Python 环境缺包 | 先让智能体报告环境；检查后再装固定版本 |
+| 图为空或没有点 | 列名或分隔符对不上 | 画图前让智能体打印表头和 `dtypes` |
+| 数字和本文不同 | 列错了、行重复或聚合方式不同 | 对比分组计数和确切的 `mean_amplitude_uv` |
+| 智能体声称显著 | 提示词有歧义 | 重申任务只做描述；要推断统计，就要求给出检验名称、假设和效应量 |
+| 工具调用一直失败 | 工作目录错了或可执行文件缺失 | 看过程节点、`pwd` 和 `which python3`，再改命令 |
+
+## 下一步
+
+- 详细读[过程](./traces)：节点、证据、检查点和审计。
+- [接入你的数据](./data-inputs)：NWB、BIDS、TIFF 和 SpikeInterface 的现状。
+- [用 MCP 接入命令行工具](./mcp)，下一轮分析就能用。

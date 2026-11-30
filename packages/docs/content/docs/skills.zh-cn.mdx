@@ -1,0 +1,171 @@
+---
+title: 技能
+description: 了解技能是什么、怎么装，并写一个其他研究者能验证的最小 SKILL.md。
+---
+
+技能是一份结构化的方法学文档。任务对得上时，智能体会发现并读它。技能**不是** MCP 服务器，也**不是**可执行插件。
+
+它写的是"一件事怎么做"：要什么输入、分几步、在哪决策、怎么验证、有什么局限。技能可以带脚本和参考文件，但用不用还是智能体判断。
+
+## 一个技能里有什么
+
+```text
+<category>/<skill-name>/
+  SKILL.md            # 必需：元数据 + 简洁流程
+  references/         # 可选：长表、示例、来源说明
+  scripts/            # 可选：小的、经过审查的辅助脚本
+```
+
+`SKILL.md` 以 YAML frontmatter 开头：
+
+```yaml
+---
+name: "paired-erp-summary"
+description: "Summarize a paired ERP table: validate rows, compute condition means and SEM, and produce a descriptive figure. Use for small CSV inputs with subject and condition columns."
+domain: "electrophysiology"
+version: "0.1.0"
+---
+```
+
+- `name` 是稳定的查找键。用 kebab-case，别重复。
+- `description` 最重要。智能体靠它判断相关性，所以写清任务、输入形态和输出。
+- `domain` 用来分组，不限制技能什么时候能被读到。
+- `version` 让你改流程时，已发布的版本不会悄悄变。
+
+`SKILL.md` 要短到能一眼扫完。长参数表、文献笔记和完整示例放 `references/`，需要时再让智能体读。
+
+## 技能放在哪里
+
+| 位置 | 用途 |
+| --- | --- |
+| `packages/skills/skills/<category>/<name>/` | BrainPilot 自带的内置源 |
+| `<BP_DATA_DIR>/bp_template/skills/` | 启动时物化的常驻技能；你的编辑会保留 |
+| `<BP_DATA_DIR>/bp_template/skills-router/` | 通过技能路由发现的长尾技能 |
+
+运行时第一次启动会把内置库复制到数据目录，不覆盖你改过的文件。复制的是快照，所以升级可能带来新技能，但不会替换你的定制副本。
+
+## 安装技能
+
+### 用内置库
+
+第一次启动后，内置技能就能用。可以问智能体哪个技能合适，也可以直接看目录：
+
+```bash
+ls "$BP_DATA_DIR/bp_template/skills"
+```
+
+### 从你信任的文件夹安装
+
+1. 审查每个文件，尤其是脚本，以及任何让你执行命令的说明。
+2. 保持两级目录结构，把文件夹复制进常驻库：
+
+```bash
+mkdir -p "$BP_DATA_DIR/bp_template/skills/21_Electrophysiology"
+cp -R ./paired-erp-summary "$BP_DATA_DIR/bp_template/skills/21_Electrophysiology/"
+```
+
+3. 新建对话，让技能列表重建。
+4. 提一个能匹配描述的任务，确认智能体读了技能。没出现，就检查 frontmatter 和目录层级。
+
+> **技能是指令，不是沙箱。**恶意技能能让智能体读文件、执行命令或联网。装技能要像装代码一样小心。示例里别放密钥。
+
+## 写一个最小技能
+
+创建 `paired-erp-summary/SKILL.md`：
+
+```markdown
+---
+name: "paired-erp-summary"
+description: "Summarize a paired ERP table: validate rows, compute condition means and SEM, and produce a descriptive figure. Use for small CSV inputs with subject and condition columns."
+domain: "electrophysiology"
+version: "0.1.0"
+---
+
+# Paired ERP summary
+
+## When to use
+
+Use when the input is a CSV with one row per subject and condition and the
+request is descriptive, not inferential.
+
+## Required inputs
+
+- `subject`, `condition`, and `mean_amplitude_uv` columns.
+- The unit of `mean_amplitude_uv` (ask if absent).
+
+## Procedure
+
+1. Print the header, row count, unique subjects, and unique conditions.
+2. Stop if any subject has more than one row per condition.
+3. Compute mean and SEM per condition.
+4. Plot a bar chart with individual points and SEM error bars.
+5. Save the figure and a Markdown summary under `results/`.
+6. Record the library versions.
+
+## Verification
+
+- Recompute one condition mean by hand from three rows.
+- Confirm every subject appears once per condition.
+- Confirm the figure's y-axis unit matches the input.
+
+## Limitations
+
+- SEM describes variability of the mean, not a confidence interval.
+- Do not claim significance without a named test, assumptions, and effect size.
+```
+
+### 加一个辅助脚本（可选）
+
+流程重复时，可以在 `scripts/` 放个小脚本，正文里引用：
+
+```python
+# scripts/summarize.py
+import csv, statistics, sys
+from collections import defaultdict
+
+rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+groups = defaultdict(list)
+for row in rows:
+    groups[row["condition"]].append(float(row["mean_amplitude_uv"]))
+for condition, values in sorted(groups.items()):
+    print(condition, len(values), statistics.mean(values),
+          statistics.stdev(values) / len(values) ** 0.5)
+```
+
+脚本不会自动被信任或执行。在 `SKILL.md` 里写清确切命令、预期输入和输出格式，并要求智能体先给你看命令再运行。
+
+## 分享前测试
+
+1. **发现：**新建对话，提一个能匹配描述的问题。智能体会提到或读取这个技能。
+2. **正常路径：**用一份数字已知的小 fixture 跑一遍。
+3. **边界：**缺列、subject/condition 重复、只有一个条件、非数字值。
+4. **安全：**确认技能不要密钥、不要联网，也不会写到 `results/` 外面。
+5. **可移植：**它假设的每个包，都写明了版本范围。
+
+把测试 fixture 和实际输出放进 pull request。
+
+## 发布技能
+
+内置技能在 `packages/skills/skills/`。添加 `<category>/<name>/SKILL.md`，长材料放 `references/`，然后运行：
+
+```bash
+npm run build -w @brainpilot/skills
+```
+
+再用仓库模板开 pull request。[贡献指南](./contributing)列了六种入口，技能是其中之一。不想用 Git 的话，`contribute-skill` 元技能能起草 `SKILL.md`，再提交 issue 给维护者审。
+
+## 常见问题
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| 技能一直不出现 | frontmatter 无效，或路径不是 `<category>/<name>/SKILL.md` | 检查目录层级、YAML 引号和 `name` 是否唯一 |
+| 智能体读错技能 | 描述太宽，缺输入关键词 | 在 `description` 里补任务、输入形态和输出 |
+| 技能在上下文里被截断 | `SKILL.md` 太长 | 把表格和示例移到 `references/` |
+| 脚本失败 | 相对路径，或依赖缺失 | 用绝对路径，或写明工作目录；固定依赖版本 |
+| 升级后你的编辑消失 | 文件写进了内置源码树 | 自定义技能放 `<BP_DATA_DIR>/bp_template/skills/`，别放包内 |
+
+## 下一步
+
+- [用 MCP 接入外部命令行工具](./mcp)。
+- [贡献技能或改进文档](./contributing)。
+- [阅读过程](./traces)，确认一次运行实际用了哪个技能和脚本。

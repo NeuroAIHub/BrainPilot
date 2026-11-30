@@ -1,0 +1,118 @@
+---
+title: Your first analysis
+description: Go from a small CSV to a checked figure in about five minutes, with screenshots for each step and a verification checklist.
+---
+
+This tutorial produces one small, reviewable result: a bar chart of condition means from a synthetic ERP table. It is deliberately descriptive, so you can check every number by hand. Budget about five minutes after installation and model service setup.
+
+You will finish with:
+
+- an input file in the persistent library;
+- one PNG figure and one Markdown summary;
+- a process you can inspect;
+- a short record of the commands and package versions used.
+
+![BrainPilot landing page with a new chat and model selector](/images/docs/new-session.png)
+
+## Before you start
+
+You need a running BrainPilot with a working model service. If the model selector is empty, finish [Configure model services](./providers) first. A local Python environment with `pandas` and `matplotlib` is convenient; if those packages are missing, the agent can still produce a table or an SVG, but do not install unpinned packages without reviewing the command.
+
+Download the sample file:
+
+[example-erp.csv](/data/example-erp.csv)
+
+It contains 24 rows: 12 synthetic participants × 2 conditions (`faces`, `houses`), with `mean_amplitude_uv` and `latency_ms` columns. It is not real participant data.
+
+## Step 1 — Put the file in the persistent library
+
+Create the data directory if you have not already, then copy the CSV into the persistent input area:
+
+```bash
+mkdir -p ./brainpilot/data
+cp ~/Downloads/example-erp.csv ./brainpilot/data/example-erp.csv
+```
+
+If you started with `--dir`, use that path instead of `./brainpilot`. The runtime exposes this directory as `/data/...`, and the Files panel can browse it before a session exists. Keeping inputs here makes them reusable across sessions; files inside a session workspace disappear from the library view when that session is archived.
+
+## Step 2 — Start a new session
+
+Open the UI, select **New chat**, choose the model service and model, and leave the workspace on the default. Do not attach a model service key or paste secrets into the prompt.
+
+## Step 3 — Attach the CSV
+
+Use the paperclip button, or type `@` and select `example-erp.csv` from the file list. Confirm that the attachment chip shows the file before sending. If the file does not appear, check that it is under `<BP_DATA_DIR>/data/` and refresh the Files panel.
+
+## Step 4 — Send a precise prompt
+
+Paste this prompt:
+
+```text
+Use @example-erp.csv. It is synthetic ERP data with one row per subject and condition.
+
+1. Validate the columns and report the number of unique subjects and conditions.
+2. Compute the mean and SEM of mean_amplitude_uv for each condition.
+3. Make a bar chart with individual participant points and SEM error bars.
+4. Save the figure as results/condition-amplitude.png at 200 dpi.
+5. Write results/summary.md with n, condition means, SEM, the paired difference,
+   the library versions used, and one limitation.
+6. Do not claim statistical significance. This is a descriptive check.
+```
+
+A precise prompt matters more than a long one. It names the input, the columns, the output paths, the chart type, and the claims the agent must avoid.
+
+## Step 5 — Watch the run, not only the answer
+
+While the agent works, open **Process**. You should see nodes for reading the file, computing summaries, writing the figure, and writing the summary. Select a node to inspect its tool calls, artifacts, and the reason it was created.
+
+![Process graph and node detail while a task is running](/images/docs/task-running.png)
+
+Approve a tool call only when you understand what it will do. A request to install a package, delete a file, or access a path outside the workspace deserves a pause. If a command fails, read the error in the node before asking the agent to "try again"; retrying the same command rarely helps.
+
+## Step 6 — Check the figure and the numbers
+
+Open the produced figure in **Files**. With the sample data, the descriptive values should be approximately:
+
+| Quantity | Expected |
+| --- | --- |
+| Participants | 12 |
+| `faces` mean | 4.49 µV |
+| `houses` mean | 3.38 µV |
+| Paired difference (faces − houses) | 1.11 µV |
+| Error bars | SEM across participants |
+
+![Expected bar chart with individual points and SEM error bars](/images/docs/first-figure.png)
+
+Your figure may use different colors or labels, but the numbers must match the input. Ask the agent to show the calculation, not just the plot. If the figure and the summary disagree, treat both as unverified.
+
+A good summary records the exact command, the package versions, and any rows that were dropped. A chart with no method note is a picture, not a result.
+
+## Step 7 — Save a reviewable record
+
+At minimum, keep:
+
+- the input CSV and its SHA-256 checksum;
+- the prompt you sent;
+- the output figure and summary;
+- the package versions (`python -V`, `pip show pandas matplotlib`);
+- the process revision or a link to the session;
+- one sentence about what this analysis does **not** establish.
+
+The v0 bundle format proposes a standard folder and manifest for exactly this record. It is a draft specification, not an implemented export yet; see [Reproducible bundle](./reproducible-bundle).
+
+## Common problems
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `File not found` | File is outside the data directory or the path is relative to the wrong directory | Put it under `<BP_DATA_DIR>/data/`, then re-attach with `@` |
+| `ModuleNotFoundError: pandas` | Python environment lacks the package | Ask the agent to report the environment first; install a pinned version only after review |
+| Figure is blank or has no points | Column names or separator differ | Ask the agent to print the header and `dtypes` before plotting |
+| Numbers differ from this page | Wrong column, duplicate rows, or a different aggregation | Compare the group counts and the exact `mean_amplitude_uv` values |
+| Agent claims significance | Prompt was ambiguous | Restate that the task is descriptive and ask for the test name, assumptions, and effect size if inferential statistics are needed |
+| Tool call keeps failing | Wrong working directory or missing executable | Inspect the process node, check `pwd` and `which python3`, then change the command |
+
+## Next steps
+
+- [Read the process](./traces) in detail: nodes, evidence, checkpoints, and audits.
+- [Bring your own data](./data-inputs): NWB, BIDS, TIFF, and SpikeInterface status.
+- [Connect a command-line tool through MCP](./mcp) and use it in the next run.

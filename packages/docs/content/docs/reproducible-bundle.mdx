@@ -1,0 +1,160 @@
+---
+title: Reproducible bundle (v0 draft)
+description: A proposed folder and manifest for packaging a process, its inputs, outputs, environment, and checksums. This specification is a draft, not an implemented export.
+---
+
+> **Status: v0 draft — not shipped.** BrainPilot does not yet export or import a bundle, and there is no `brainpilot bundle` command. This page defines the proposed contract so users and contributors can review it before implementation. Do not build a workflow that assumes these files exist.
+
+A reproducible bundle is a **portable record of one analysis run**: the process graph, the input and output files, the environment, the commands, the audit reports, and checksums. It is designed for handoff and review, not for silently re-executing code on another machine.
+
+## Why a bundle
+
+A process alone answers "what did the agents claim and observe?" A data directory answers "what files exist now?" Neither is a complete handoff. A bundle should let a reviewer:
+
+- verify that every artifact still matches the run;
+- see which input produced which output;
+- reconstruct the environment closely enough to attempt a rerun;
+- distinguish a descriptive result from a validated one;
+- share a result without sharing provider keys or unrelated sessions.
+
+## Proposed layout
+
+```text
+my-analysis.bundle/
+  manifest.json
+  trace.json
+  environment.json
+  inputs/
+    example-erp.csv
+  outputs/
+    condition-amplitude.png
+    summary.md
+  checksums.sha256
+  README.md
+```
+
+- All paths in `manifest.json` are relative to the bundle root. Absolute host paths are not portable and may leak a username.
+- `inputs/` contains the exact bytes the run consumed, or a content-addressed pointer when the file cannot be redistributed.
+- `outputs/` contains files claimed by the artifact registry in the process.
+- `trace.json` is the exported graph at a specific revision, including the change log needed to interpret it.
+- `environment.json` records the app version, OS/architecture, model identifier, relevant package versions, and container image digest if applicable.
+- `checksums.sha256` covers every file except itself and is sorted by path for stable diffs.
+- `README.md` is human-readable: what was asked, what was produced, what was **not** established, and how to verify the numbers.
+
+## Draft manifest
+
+```json
+{
+  "schemaVersion": "bp.bundle/v0",
+  "createdAt": "2026-11-30T12:00:00Z",
+  "app": {
+    "name": "BrainPilot",
+    "version": "0.2.3",
+    "commit": "<git-sha>"
+  },
+  "session": {
+    "id": "<session-id>",
+    "title": "Paired ERP summary",
+    "traceRevision": 12
+  },
+  "model": {
+    "provider": "local-ollama",
+    "model": "qwen2.5:7b",
+    "protocol": "openai-completions"
+  },
+  "environment": {
+    "os": "linux",
+    "arch": "x64",
+    "node": "22.x",
+    "python": "3.11.x",
+    "containerImage": null
+  },
+  "files": [
+    {
+      "path": "inputs/example-erp.csv",
+      "role": "input",
+      "sha256": "<64-hex>",
+      "size": 516,
+      "mediaType": "text/csv"
+    },
+    {
+      "path": "outputs/condition-amplitude.png",
+      "role": "output",
+      "sha256": "<64-hex>",
+      "size": 48000,
+      "mediaType": "image/png",
+      "producedByNodeId": "<trace-node-id>"
+    }
+  ],
+  "commands": [
+    {
+      "nodeId": "<trace-node-id>",
+      "command": "python3 scripts/plot.py inputs/example-erp.csv",
+      "exitCode": 0
+    }
+  ],
+  "auditReports": [],
+  "limitations": [
+    "Descriptive only; no inferential test was run.",
+    "Synthetic data; not a participant sample."
+  ]
+}
+```
+
+The field names are a proposal. `schemaVersion` is mandatory and must change if a required field is removed or its meaning changes.
+
+## Guarantees a v0 bundle should provide
+
+1. **Content integrity.** Every listed file is covered by a SHA-256 checksum; verification fails closed on a mismatch or missing file.
+2. **No secrets by construction.** Provider keys, authorization headers, cookies, and `.env` contents are excluded. A validator scans for known secret patterns and refuses to write the bundle if one is found.
+3. **Relative paths only.** A bundle must not embed absolute paths such as `/Users/alice/...` or `C:\Users\...`.
+4. **Complete process record.** The export includes every node referenced by a listed artifact and the change log entries needed to explain the graph revision.
+5. **Honest status.** `limitations` and audit risk are preserved; a bundle cannot promote an unverified result to "validated".
+6. **Deterministic ordering.** Files and checksums are sorted so two exports of the same run are byte-comparable (excluding timestamps).
+
+## Validation rules (planned)
+
+A future `bundle verify` command should check:
+
+- `schemaVersion` is known;
+- every `files[].path` exists, is relative, and matches its checksum and size;
+- every output has a producer node that exists in `trace.json`;
+- `traceRevision` matches the exported graph;
+- no secret-like strings match the scanner patterns;
+- no path escapes the bundle root through `..` or a symlink;
+- `environment.json` names a model but contains no key.
+
+Until that command exists, treat this page as a design target. A manual review can still use the checklist below.
+
+## Manual review checklist
+
+- [ ] Does `README.md` state the question and the claim?
+- [ ] Can you recompute the headline number from `inputs/` and the recorded command?
+- [ ] Do the output checksums match?
+- [ ] Does `trace.json` contain the nodes named in the manifest?
+- [ ] Are limitations and audit findings still present?
+- [ ] Did anyone accidentally include a key, token, or absolute path?
+
+## Non-goals
+
+- A container image or a full software bill of materials. The bundle records an image digest when one exists; it does not vendor the image.
+- A guarantee that a rerun produces identical numbers. Floating-point, library, and hardware differences remain.
+- A license grant for the underlying data. The bundle inherits the input's license and access conditions.
+- A replacement for ethics review, consent, or de-identification.
+- A hosted sharing service. Distribution is the user's responsibility.
+
+## Open questions for review
+
+- Should inputs be embedded by default, or only by content-addressed reference for large datasets?
+- How should a multi-session analysis be represented: one bundle per session or a parent bundle with child runs?
+- Should audit reports be embedded in full or referenced by ID and hash?
+- Which environment fields are required for a credible rerun attempt?
+- How should a bundle represent data that cannot be redistributed but is required to verify the result?
+
+Open a feature request with the prefix `[bundle v0]` and link this page. The [contributing guide](./contributing) lists the issue template.
+
+## Related reading
+
+- [Read the process](./traces) to understand the graph and evidence the bundle would carry.
+- [Bring your own data](./data-inputs) for input formats and environment capture.
+- [Privacy and security](./privacy-security) for the secret-exclusion boundary.

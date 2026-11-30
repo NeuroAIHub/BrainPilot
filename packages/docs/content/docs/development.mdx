@@ -65,7 +65,9 @@ Docs live in:
 packages/docs/content/docs/
 ```
 
-English pages use `page-name.mdx`. Simplified Chinese pages use `page-name.zh-cn.mdx`.
+English pages use `page-name.mdx`. Simplified Chinese pages use `page-name.zh-cn.mdx`. The seven sidebar sections and page order are defined in `content/docs/meta.json` and `content/docs/meta.zh-cn.json`.
+
+The 12 core page slugs are listed in `packages/docs/scripts/doc-manifest.mjs`. `npm run docs:build` fails when a core page is missing on either language side, when a page has no title/description/OG image/edit link, or when an internal `href` does not resolve in the static export. `/docs/en/*` and `/docs/zh/*` are generated aliases for the canonical `/docs/*` and `/docs/zh-cn/*` routes.
 
 Do not put real provider keys, MCP tokens, or internal-only endpoints in public docs. The docs CI includes a basic secret scan, but reviewers should still check examples manually.
 

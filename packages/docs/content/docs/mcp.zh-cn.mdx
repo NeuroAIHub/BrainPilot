@@ -1,84 +1,143 @@
 ---
-title: MCP 工具
-description: 把 stdio、HTTP 和 SSE Model Context Protocol 服务接入 BrainPilot。
+title: 外部工具（MCP）
+description: 用 Model Context Protocol 把命令行工具接进 BrainPilot，验证调用，再限制权限。
 ---
 
-BrainPilot 可以把 Model Context Protocol 服务暴露的工具接入智能体。配置后的工具会以命名空间形式出现，例如 `mcp__server_name__tool_name`。
+Model Context Protocol（MCP）让 BrainPilot 调用智能体进程之外的工具。常见做法是给命令行工具包一层，只暴露一个审查过的窄操作。
 
-## 在界面中添加服务器
+别把没限制的 shell 交给智能体。配置好的工具会带命名空间，例如 `mcp__mycli__mycli_echo`。
 
-1. 启动 BrainPilot。
-2. 打开 **Settings -> MCP**。
-3. 点击 **Add Server（添加服务器）**。
-4. 选择传输方式：`stdio`、`http` 或 `sse`。
-5. 填写该传输方式需要的字段。
-6. 保存服务器。
-7. 新建一个会话，让工具列表刷新。
+MCP 不是模型服务，也不是技能。模型服务给推理，技能给方法学，MCP 服务给可调用的工具。
 
-## HTTP 服务器示例
+## 传输方式
 
-| 字段 | 值 |
-| --- | --- |
-| Name | `paper_search` |
-| Transport | `http` |
-| URL | `https://your-mcp.example.com/mcp` |
+| 传输 | 怎么跑 | 适合 |
+| --- | --- | --- |
+| `stdio` | BrainPilot 把服务当子进程启动，通过 stdin/stdout 走 JSON-RPC | 本地 CLI 包装、文件工具、本地数据库 |
+| `http` | 连 streamable HTTP 端点 | 带鉴权的共享内部服务 |
+| `sse` | 连 Server-Sent Events 端点 | 只提供 SSE 的旧服务 |
 
-如果 MCP 端点需要鉴权，请在可用时使用 headers 字段，或按服务提供方的说明配置。
+同机命令行工具优先用 `stdio`。要共享，或想用服务边界隔开，用 `http`。
 
-## stdio 服务器示例
+## 快速开始：文件系统服务
 
-本地 MCP 服务器可以作为子进程启动：
+官方 filesystem 服务本身就是命令行程序，还不用 API key，适合第一次测试：
+
+1. 启动 BrainPilot，打开 **设置 → 工具**。
+2. 点**添加外部工具**。
+3. 选 `stdio`。
+4. 填：
+   - **Name：**`files`
+   - **Command：**`npx`
+   - **Args：**`-y`、`@modelcontextprotocol/server-filesystem`、`/absolute/path/to/allowed/folder`
+5. 保存，新建对话。
+6. 提问："List the tools from the `files` server, then list the files in the allowed folder."
+
+只给回答问题要用的目录。别把 filesystem 服务指向 home，也别指向放凭证的目录。
+
+## 包装自己的命令行工具
+
+假设 `mycli` 有个只读子命令 `echo`。你希望智能体只能调这个子命令，而且有长度限制和超时。
+
+### 1. 写一个小的 stdio 服务
+
+在 BrainPilot 安装目录之外创建 `mycli-mcp.mjs`。在它的 `package.json` 里固定 MCP SDK 版本。
+
+```js
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const bin = process.env.MYCLI_BIN ?? "mycli";
+const server = new McpServer({ name: "mycli", version: "0.1.0" });
+
+server.registerTool(
+  "mycli_echo",
+  {
+    description: "Run `mycli echo <text>` and return stdout. Read-only.",
+    inputSchema: { text: z.string().min(1).max(200) },
+  },
+  async ({ text }) => {
+    const { stdout } = await run(bin, ["echo", text], {
+      timeout: 15_000,
+      maxBuffer: 1024 * 1024,
+    });
+    return { content: [{ type: "text", text: stdout.trim() }] };
+  },
+);
+
+await server.connect(new StdioServerTransport());
+```
+
+包装器写死子命令，校验参数，不转发自由格式的 shell 字符串。重点是：智能体拿到一个能力，不是一个 shell。
+
+### 2. 注册
+
+在**设置 → 工具 → 添加外部工具**里填，或编辑 `<BP_DATA_DIR>/bp_template/mcp_servers.json`：
 
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "mycli": {
       "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/path/to/allowed/folder"
-      ],
-      "env": {}
+      "command": "node",
+      "args": ["/absolute/path/mycli-mcp.mjs"],
+      "cwd": "/absolute/path",
+      "env": { "MYCLI_BIN": "/usr/local/bin/mycli" },
+      "description": "Read-only echo wrapper around mycli",
+      "timeout": 30
     }
   }
 }
 ```
 
-给 filesystem 类工具设置尽量窄的目录范围。不要轻易把整个 home 目录交给工具。
+用绝对路径。相对的 `cwd` 会按对话 workspace 解析，对装在别处的工具通常不是你想要的。
 
-## 配置文件格式
+`env` 值可以引用环境变量（`${NAME}`）或命令输出（`!cmd`）。密钥放环境变量，别放 `args`，因为其他本地用户能看到进程参数。
 
-BrainPilot 会把 MCP 配置写入数据目录：
+### 3. 验证
 
-```text
-brainpilot/bp_template/mcp_servers.json
-```
+1. 保存服务，新建对话。服务在对话创建时加载。
+2. 让智能体列出 `mycli` 的工具。
+3. 用无害的值（例如 `hello`）调 `mycli_echo`。
+4. 打开**过程**，选中工具调用节点，确认命令、参数、耗时和输出。
+5. 停掉 `mycli`，再调一次。清楚的错误比静默挂起好；用它验证超时和错误路径。
 
-文件遵循常见的 `mcpServers` 映射格式：
+工具没出现，就看服务的 stderr。stdio 服务把日志写到 stdout 会弄坏 JSON-RPC 流；日志走 stderr。
 
-```json
-{
-  "mcpServers": {
-    "web_search": {
-      "type": "http",
-      "url": "https://your-mcp.example.com/mcp",
-      "headers": {
-        "Authorization": "Bearer <token>"
-      }
-    },
-    "events": {
-      "type": "sse",
-      "url": "https://your-mcp.example.com/sse"
-    }
-  }
-}
-```
+## 工具暴露
 
-## 安全提醒
+一个服务可能带很多工具。BrainPilot 支持 `direct`、`deferred`、`codemode`、`hidden` 等暴露方式，单个工具用 `toolExposure` 覆盖。
 
-- 把 MCP 服务器视为你信任的代码或服务；智能体可以调用其中的工具。
-- 不要把 API key 写进公开仓库里的 MCP URL 或 headers。
-- 服务器名称尽量清晰，因为它会成为智能体可见工具命名空间的一部分。
-- 修改 MCP 设置后，重启或新建会话。
+第一次接入时，直接暴露一个只读工具，其余先藏起来。写操作工具要等审查和回滚方案就绪再加。
+
+## 安全检查
+
+- 只装审查过源码的服务。MCP 服务以你的用户权限运行。
+- 优先用固定命令、校验参数的包装器，别用通用 shell 服务。
+- 凭证放环境变量或 secret manager。别放 `args`，也别提交进 JSON。
+- 文件系统路径限制在专用数据目录。
+- 给单次请求设超时，免得挂起的服务堵住对话。
+- 把工具输出当不可信数据。远程页面或文件可能藏提示词注入；智能体不能把它当指令。
+- 不再用的服务删掉。旧 HTTP 端点和 token 仍然是风险。
+
+## 常见错误
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| 服务立刻显示 `failed` | 应用的 `PATH` 里找不到命令 | 用绝对可执行路径，或设置 `env.PATH`；GUI 应用的 `PATH` 通常比 shell 短 |
+| 脚本报 `ENOENT` | `args` 用了相对路径，或 `cwd` 不对 | 用绝对脚本路径和绝对 `cwd` |
+| 工具一直不出现 | 服务初始化时崩了，或对话早于配置 | 看 stderr，修好握手，再新建对话 |
+| HTTP 服务返回 `401`/`403` | token 缺失或过期 | 更新 header 或 OAuth 配置；别提交 token |
+| 工具调用超时 | 服务很慢，或在等输入 | 有意识地调大 `timeout`，把进度日志写到 stderr |
+| 服务日志里 JSON 解析错误 | 服务往 stdout 打了非 JSON 文本 | 日志改到 stderr；stdout 是协议通道 |
+| 智能体看得到工具但拒绝调用 | 暴露方式是 `hidden` 或 deferred | 测试时把该工具的 `exposure` 设为 `direct` |
+
+## 下一步
+
+- [阅读过程](./traces)，审计工具调用和它的输出。
+- [写一个技能](./skills)，告诉智能体什么时候该用这个工具。
+- 接远程服务前，先看[隐私边界](./privacy-security)。
