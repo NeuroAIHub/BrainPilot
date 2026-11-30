@@ -258,7 +258,7 @@ export function formatTraceNodeTitle(rawTitle: string, t: (key: string) => strin
   if (!title) return "";
   const exact = translateTool(title, t);
   if (exact) return exact;
-  if (title.startsWith("mcp__")) return title;
+  if (title.startsWith("mcp__")) return formatToolName(title);
 
   const separated = title.match(/^([A-Za-z][\w-]*)\s*(?::|：|·|—|–|-|\s)\s*([\s\S]+)$/);
   if (separated) {
@@ -279,7 +279,10 @@ export function formatTraceNodeTitle(rawTitle: string, t: (key: string) => strin
   return title;
 }
 
-/** Friendly chip label for `node.toolCalls`; unknown names keep their raw id. */
+/** Friendly chip label for `node.toolCalls`; raw ids live in 技术详情. */
 export function formatTraceToolName(rawName: string, t: (key: string) => string): string {
-  return translateTool(rawName, t) ?? formatToolName(rawName);
+  const known = translateTool(rawName, t);
+  if (known) return known;
+  if (rawName.startsWith("mcp__")) return formatToolName(rawName);
+  return t("trace.tool.other");
 }

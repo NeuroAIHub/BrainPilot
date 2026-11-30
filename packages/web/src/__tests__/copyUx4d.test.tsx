@@ -102,17 +102,11 @@ describe("copy-ux 4d — required plain-language replacements", () => {
     expect(zh["settings.builtinTools.tool.get_domain_knowledge_local.title"]).toBe("本地知识库检索");
     expect(zh["settings.builtinTools.tool.search_papers_local.title"]).toBe("本地论文搜索");
     expect(zh["settings.builtinTools.tool.search_papers_local.desc"]).not.toContain("KB_source.json");
-    expect(zh["settings.builtinTools.techDetails"]).toBe("技术细节");
-    for (const name of [
-      "skill_search",
-      "get_domain_knowledge_local",
-      "search_papers_local",
-    ]) {
-      expect(zh[`settings.builtinTools.tool.${name}.tech`]).toBeTruthy();
-      expect(zh[`settings.builtinTools.tool.${name}.tech`]).toMatch(
-        /skills-router|vectorstore|bge-m3|KB_source\.json|read \/ find \/ ls/,
-      );
-    }
+    expect(zh["settings.builtinTools.techDetails"]).toBe("技术详情");
+    expect(zh["settings.builtinTools.techIntro"]).not.toMatch(/KB_source|MCP|search_papers_local/);
+    expect(zh["settings.builtinTools.techId.skill_search"]).toContain("技能库检索");
+    expect(zh["settings.builtinTools.techId.get_domain_knowledge_local"]).toContain("本地知识库检索");
+    expect(zh["settings.builtinTools.tool.search_papers_local.tech"]).toBeUndefined();
   });
 
   it("D20 marketplace categories are translated", () => {
@@ -199,10 +193,12 @@ describe("copy-ux 4d — component contracts", () => {
     expect(repository).toBeGreaterThan(advanced);
   });
 
-  it("D17 built-in tool rows fold their technical names", () => {
+  it("D17 built-in tool ids live in one section-level technical disclosure", () => {
     const text = source("../components/settings/BuiltinToolsSection.tsx");
     expect(text).toContain("techDetails");
-    expect(text).toContain(".tech`");
+    expect(text).toContain("skill_search");
+    expect(text).toContain("get_domain_knowledge_local");
+    expect(text).not.toContain(".tech`");
   });
 
   it("D02 renders the third item as a tip rather than a numbered step", () => {

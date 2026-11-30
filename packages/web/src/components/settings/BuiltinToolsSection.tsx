@@ -21,6 +21,7 @@ import { Loader2 } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
 import { SettingsSectionState } from "./SettingsSectionState";
+import { DetailsSection } from "../primitives/DetailsSection";
 import {
   TOGGLEABLE_TOOL_NAMES,
   type ToggleableToolName,
@@ -96,13 +97,8 @@ export function BuiltinToolsSection() {
   };
 
   return (
-    <section className="settings-section">
-      <div className="settings-section__header">
-        <div>
-          <h3>{t("settings.builtinTools.title")}</h3>
-          <p>{t("settings.builtinTools.desc")}</p>
-        </div>
-      </div>
+    <div className="settings-subsection">
+      <h4>{t("settings.builtinTools.title")}</h4>
 
       {loadStatus !== "ready" ? (
         <SettingsSectionState
@@ -142,14 +138,6 @@ export function BuiltinToolsSection() {
                   />
                 )}
               </label>
-              {/* D17: implementation names (tool id, router, model, index file)
-                  are useful to administrators but not to the researcher deciding
-                  whether to flip the switch. Keep them one disclosure away. */}
-              <details className="settings-toggle-row__tech">
-                <summary>{t("settings.builtinTools.techDetails")}</summary>
-                <code>{name}</code>
-                <span> · {t(`settings.builtinTools.tool.${name}.tech`)}</span>
-              </details>
             </div>
           );
         })}
@@ -159,15 +147,29 @@ export function BuiltinToolsSection() {
         {t("settings.builtinTools.restartHint")}
       </p>
 
+      <DetailsSection className="settings-subsection__tech" summary={t("settings.builtinTools.techDetails")}>
+        <p>{t("settings.builtinTools.techIntro")}</p>
+        <dl className="settings-technical-list">
+          <div>
+            <dt><code>skill_search</code></dt>
+            <dd>{t("settings.builtinTools.techId.skill_search")}</dd>
+          </div>
+          <div>
+            <dt><code>get_domain_knowledge_local</code></dt>
+            <dd>{t("settings.builtinTools.techId.get_domain_knowledge_local")}</dd>
+          </div>
+        </dl>
+        <p>{t("settings.builtinTools.techPaperIndex")}</p>
+      </DetailsSection>
+
       {error ? (
-        <p
-          className="settings-note settings-note--error"
-          role="alert"
-          style={{ marginTop: 8 }}
-        >
-          {error}
-        </p>
+        <div className="settings-note settings-note--error" role="alert" style={{ marginTop: 8 }}>
+          <p>{t("settings.builtinTools.saveFailedShort")}</p>
+          <DetailsSection summary={t("settings.builtinTools.techDetails")}>
+            <code>{error}</code>
+          </DetailsSection>
+        </div>
       ) : null}
-    </section>
+    </div>
   );
 }

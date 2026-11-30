@@ -613,13 +613,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   };
 
   /**
-   * #377: what to show as an entry's subtitle. `resolveMcpEntryView` returns null
-   * when the URL must not be shown at all (a managed preset with an unparseable
-   * URL) — that's the only case needing a localized stand-in.
-   */
-  const mcpSubtitle = (subtitle: string | null): string => subtitle ?? t("settings.mcp.presetHiddenUrl");
-
-  /**
    * Per-section load state. A section that is still loading says so; a section
    * that failed shows friendly localized copy plus a retry (the raw transport
    * message — e.g. "404 Not Found" — is kept as a tooltip rather than shown as
@@ -718,6 +711,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "account" ? (
               <section className="settings-section">
                 <h3>{t("settings.account.title")}</h3>
+                <p>{t("settings.account.desc")}</p>
                 <dl className="settings-kv">
                   <div>
                     <dt>{t("settings.account.username")}</dt>
@@ -904,71 +898,94 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             ) : null}
 
             {activeTab === "mcp" ? (
-              <>
-                <BuiltinToolsSection />
-                <section className="settings-section">
+              <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3>{t("settings.mcp.title")}</h3>
-                    <p>{t("settings.mcp.desc")}</p>
+                    <h3>{t("settings.tools.title")}</h3>
+                    <p>{t("settings.tools.desc")}</p>
                   </div>
-                  <button className="settings-button" onClick={openMcpForm} type="button">
-                    {t("settings.mcp.addServer")}
-                  </button>
                 </div>
-                {renderResourceState(mcpResource, "settings.mcp.loadFailed", () => reloadMcpServers(), rememberMcpRetryFocus)}
-                {isConfirmedEmpty(mcpResource) ? (
-                  <div className="settings-empty">
-                    <Plug size={22} />
-                    <strong>{t("settings.mcp.empty")}</strong>
-                    <p>{t("settings.mcp.emptyHint")}</p>
-                    <button className="settings-button" onClick={openMcpForm} type="button">
-                      {t("settings.mcp.addServer")}
-                    </button>
+
+                <BuiltinToolsSection />
+
+                <div className="settings-subsection settings-subsection--external">
+                  <div className="settings-subsection__header">
+                    <div>
+                      <h4>{t("settings.mcp.title")}</h4>
+                    </div>
+                    {isConfirmedEmpty(mcpResource) ? null : (
+                      <button className="settings-button" onClick={openMcpForm} type="button">
+                        {t("settings.mcp.addServer")}
+                      </button>
+                    )}
                   </div>
-                ) : mcpServers.length > 0 ? (
-                  <div className="settings-list">
-                    {mcpServers.map((server) => {
-                      // #377: platform-managed presets get no Edit / Delete and no raw
-                      // URL; a BYOK card appears only when the deployment actually
-                      // serves the endpoint and advertises this entry's `kind`.
-                      const view = resolveMcpEntryView(server, mcpByokStatus);
-                      return (
-                        <article className="settings-list-item" key={server.name}>
-                          <div>
-                            <strong>
-                              {server.name}
-                              <span className={`mcp-transport-chip mcp-transport-chip--${server.type}`}>{server.type}</span>
-                              {view.managed ? (
-                                <span className="mcp-transport-chip mcp-transport-chip--preset">
-                                  {t("settings.mcp.presetChip")}
-                                </span>
-                              ) : null}
-                            </strong>
-                            <span>{mcpSubtitle(view.subtitle)}</span>
-                          </div>
-                          {view.managed ? (
-                            <span className="mcp-preset-note">{t("settings.mcp.presetManaged")}</span>
-                          ) : (
-                            <div className="settings-list-item__actions mcp-actions">
-                              <button onClick={() => editMcpServer(server)} type="button">{t("settings.mcp.edit")}</button>
-                              <button onClick={() => void removeMcpServer(server.name)} type="button">{t("settings.mcp.remove")}</button>
+                  {renderResourceState(mcpResource, "settings.mcp.loadFailed", () => reloadMcpServers(), rememberMcpRetryFocus)}
+                  {isConfirmedEmpty(mcpResource) ? (
+                    <div className="settings-empty">
+                      <Plug size={22} />
+                      <strong>{t("settings.mcp.empty")}</strong>
+                      <p>{t("settings.mcp.emptyHint")}</p>
+                      <button className="settings-button" onClick={openMcpForm} type="button">
+                        {t("settings.mcp.addServer")}
+                      </button>
+                    </div>
+                  ) : mcpServers.length > 0 ? (
+                    <div className="settings-list">
+                      {mcpServers.map((server) => {
+                        // #377: platform-managed presets get no Edit / Delete and no raw
+                        // URL; a BYOK card appears only when the deployment actually
+                        // serves the endpoint and advertises this entry's `kind`.
+                        const view = resolveMcpEntryView(server, mcpByokStatus);
+                        const transportLabel = t(`settings.mcp.transport.${server.type}`);
+                        return (
+                          <article className="settings-list-item" key={server.name}>
+                            <div>
+                              <strong>
+                                {server.name}
+                                <span className={`mcp-transport-chip mcp-transport-chip--${server.type}`}>{transportLabel}</span>
+                                {view.managed ? (
+                                  <span className="mcp-transport-chip mcp-transport-chip--preset">
+                                    {t("settings.mcp.presetChip")}
+                                  </span>
+                                ) : null}
+                              </strong>
+                              <DetailsSection className="mcp-entry-details" summary={t("settings.mcp.techDetails")}>
+                                <dl className="settings-technical-list">
+                                  <div>
+                                    <dt>{t("settings.mcpForm.transport")}</dt>
+                                    <dd><code>{server.type}</code></dd>
+                                  </div>
+                                  {view.subtitle ? (
+                                    <div>
+                                      <dt>{server.type === "stdio" ? t("settings.mcpForm.command") : t("settings.mcpForm.url")}</dt>
+                                      <dd><code>{view.subtitle}</code></dd>
+                                    </div>
+                                  ) : null}
+                                </dl>
+                              </DetailsSection>
                             </div>
-                          )}
-                          {view.byok ? (
-                            <McpByokCard
-                              configured={view.byok.configured}
-                              kind={view.byok.kind}
-                              onChanged={refreshMcpByok}
-                            />
-                          ) : null}
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                </section>
-              </>
+                            {view.managed ? (
+                              <span className="mcp-preset-note">{t("settings.mcp.presetManaged")}</span>
+                            ) : (
+                              <div className="settings-list-item__actions mcp-actions">
+                                <button onClick={() => editMcpServer(server)} type="button">{t("settings.mcp.edit")}</button>
+                                <button onClick={() => void removeMcpServer(server.name)} type="button">{t("settings.mcp.remove")}</button>
+                              </div>
+                            )}
+                            {view.byok ? (
+                              <McpByokCard
+                                configured={view.byok.configured}
+                                kind={view.byok.kind}
+                                onChanged={refreshMcpByok}
+                              />
+                            ) : null}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </section>
             ) : null}
 
             {activeTab === "plugins" ? (
@@ -992,7 +1009,18 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                           <div>
                             <strong>{pluginDisplayName(plugin, preferences.language)}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}</strong>
                             <span>{t(statusLabelKey(status))}</span>
-                            <small>{plugin.publisher} · v{plugin.activeVersion}</small>
+                            <DetailsSection className="plugin-installed-details" summary={t("settings.plugins.details")}>
+                              <dl className="settings-technical-list">
+                                <div>
+                                  <dt>{t("settings.plugins.publisher")}</dt>
+                                  <dd>{plugin.publisher}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("settings.plugins.version")}</dt>
+                                  <dd>v{plugin.activeVersion}</dd>
+                                </div>
+                              </dl>
+                            </DetailsSection>
                           </div>
                           <div className="settings-list-item__actions">
                             <button onClick={() => openPluginResources(plugin.manifest.id)} type="button">{t("marketplace.manage")}</button>
@@ -1012,6 +1040,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "preferences" ? (
               <section className="settings-section">
                 <h3>{t("settings.prefs.title")}</h3>
+                <p>{t("settings.prefs.desc")}</p>
 
                 <div className="settings-group">
                   <h4 className="settings-group__title">{t("settings.prefs.groupAppearance")}</h4>

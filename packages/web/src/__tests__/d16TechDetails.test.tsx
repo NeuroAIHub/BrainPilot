@@ -60,20 +60,19 @@ afterEach(() => {
 });
 
 describe.each(["zh-CN", "en-US"] as const)("D16 — technical name (%s)", (loc) => {
-  it("keeps MCP only inside a collapsed 技术细节 fold", async () => {
+  it("keeps the three built-in tool ids in one collapsed 技术详情 fold", async () => {
     const json = await renderSection(loc);
     const nodes = collect(json);
     const details = nodes.filter((node) => node.type === "details");
-    expect(details).toHaveLength(3);
+    expect(details).toHaveLength(1);
 
-    const withProtocolName = details.filter((node) => /\bMCP\b/i.test(textOf(node)));
-    expect(withProtocolName).toHaveLength(1);
-    // The D17 fold is closed by default and remains the disclosure home.
-    expect(withProtocolName[0].props.open).toBeUndefined();
-    expect(textOf(withProtocolName[0])).toContain(
-      translate(loc, "settings.builtinTools.techDetails"),
-    );
-
-    expect(textOutsideDetails(json)).not.toMatch(/\bMCP\b/i);
+    const fold = details[0];
+    // The disclosure is closed by default and is the only place raw ids live.
+    expect(fold.props.open).toBeUndefined();
+    expect(textOf(fold)).toContain(translate(loc, "settings.builtinTools.techDetails"));
+    expect(textOf(fold)).toContain("skill_search");
+    expect(textOf(fold)).toContain("get_domain_knowledge_local");
+    expect(textOf(fold)).not.toMatch(/KB_source\.json|search_papers_local|\bMCP\b/i);
+    expect(textOutsideDetails(json)).not.toMatch(/skill_search|get_domain_knowledge_local|\bMCP\b/i);
   });
 });

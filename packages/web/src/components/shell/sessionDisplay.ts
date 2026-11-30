@@ -6,7 +6,7 @@
  * the UI treats both an empty title and the synthesized forms as "untitled" and
  * shows a localized label plus the creation time instead.
  */
-const SYNTHESIZED_TITLE = /^(?:Session\s+[0-9a-z]{8}|Untitled session)$/i;
+const SYNTHESIZED_TITLE = /^(?:Session\s+[0-9a-z]{8}|Untitled session|Agent demo)$/i;
 
 /** True when the title carries no human-authored name. */
 export function isUntitledSessionTitle(title?: string | null): boolean {
