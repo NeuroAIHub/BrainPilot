@@ -12,7 +12,7 @@ import { applyMessageFilters } from "../../contexts/messageFilters";
 import { runningToastLabel } from "../../contexts/runningToast";
 import { useT } from "../../i18n/useT";
 import { runtimeConfig } from "../../config";
-import { api, isUploadAbortError, type UploadProgress } from "../../utils/api";
+import { api, isUploadAbortError, uploadSizeError, type UploadProgress } from "../../utils/api";
 import { IconButton } from "../primitives/IconButton";
 import { isUntitledSessionTitle } from "../shell/sessionDisplay";
 import { UploadProgressBar } from "../primitives/UploadProgressBar";
@@ -1008,11 +1008,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     const scopeId = sessionId;
     if (!uploadId || !scopeId) return false;
     const list = Array.from(files);
+    let accepted = 0;
     for (const file of list) {
+      // Reject oversized attachments before any network I/O so the user sees
+      // the limit instead of a proxy 413 / HTML error page.
+      const sizeError = uploadSizeError(file.size);
+      if (sizeError) {
+        setComposerError(sizeError);
+        continue;
+      }
+      accepted += 1;
       reservedUploadNamesRef.current.add(file.name);
       pendingUploadKeysRef.current.add(attachmentOperationKey(scopeId, file.name));
       uploadQueueRef.current.push({ file, uploadId, scopeId });
     }
+    if (accepted === 0) return false;
     setQueuedUploadCount(uploadQueueRef.current.length);
     setUploadState((current) => current
       ? { ...current, fileCount: current.fileIndex + uploadQueueRef.current.length }

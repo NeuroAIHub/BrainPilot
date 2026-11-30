@@ -10,9 +10,10 @@ describe("normalizeAgentError (#45)", () => {
     "  /home/u/app/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
   ].join("\n");
 
-  it("replaces the no-key SDK error with a Settings → Providers message", () => {
+  it("replaces the no-key SDK error with a Settings → 模型服务 message", () => {
     const out = normalizeAgentError(noKeyRaw);
-    expect(out.message).toContain("设置 → Providers");
+    expect(out.message).toContain("还没有模型服务");
+    expect(out.message).toContain("设置 → 模型服务");
   });
 
   it("never leaks /login or node_modules paths for the no-key case", () => {

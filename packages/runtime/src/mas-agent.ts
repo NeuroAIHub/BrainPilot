@@ -71,6 +71,20 @@ const TOOL_INTERRUPT_TIMEOUT_MS = 10_000;
 const OUTPUT_LIMIT_ERROR_CODE = "OUTPUT_LIMIT_EXCEEDED";
 const OUTPUT_LIMIT_ERROR_MESSAGE =
   "Model reached the maximum output token limit after one recovery attempt.";
+export const REQUEST_TIMEOUT_MESSAGE =
+  "这次等太久了（请求超时）。可以重试，或先停下。";
+const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
+const DEFAULT_PROMPT_TIMEOUT_MS = 60_000;
+
+class PromptTimeoutError extends Error {
+  constructor() {
+    super(REQUEST_TIMEOUT_MESSAGE);
+    this.name = "PromptTimeoutError";
+  }
+}
+
+export const OUTPUT_TOOL_SKIPPED_MESSAGE =
+  "有一步因为输出太长被跳过（输出过长），这一轮会继续。";
 const OUTPUT_LIMIT_RECOVERY_PROMPT =
   "[SYSTEM-MESSAGE:output_limit_recovery] The previous response hit the output token limit. " +
   "Any final tool call truncated by that limit did not execute. Do not repeat operations that already have " +
@@ -116,6 +130,12 @@ export interface MasAgentOpts {
    * per-session total, push a session_state frame, and persist usage.json.
    */
   onUsage?: (name: string, delta: TokenUsage, cumulative: TokenUsage) => void;
+  /**
+   * Hard wall-clock bound for one provider turn. When the provider never
+   * answers, the run stops and reports a product-level timeout instead of
+   * hanging forever. 0 disables the guard (tests / custom hosts).
+   */
+  promptTimeoutMs?: number;
   /**
    * Per-run summary callback (usage-stats feature). Invoked once per completed
    * run with the delta (tools/skills/errors/tokens added during that run) and
@@ -411,10 +431,18 @@ export class MasAgent {
     );
     if (usage) this.bus.emit(ev.custom(ctx, CUSTOM_EVENT.DOMAIN_RESOURCE_USAGE, usage));
     if (isError && !interrupted && emitFailureWarning) {
+      // Never put the raw tool error in the bubble body: it may contain a
+      // provider JSON blob, an absolute path, or a stack trace. Keep it in the
+      // expandable details, and give the user an action-shaped headline.
+      const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
+      const headline = timedOut
+        ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
+        : "这一步失败了，正在换方式";
       this.bus.emit(
-        ev.systemMessage(this.sessionId, "warning", `❌ ${toolName} 执行失败`, {
+        ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
           details: resultStr,
+          code: timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
           recoverable: true,
         }),
       );
@@ -517,6 +545,31 @@ export class MasAgent {
     await activePrompt;
   }
 
+  /**
+   * Await one provider turn with a hard timeout. A provider that never
+   * responds would otherwise leave the UI "running" forever; on timeout we
+   * abort the SDK turn and let the normal error path publish a retryable card.
+   */
+  private async promptWithTimeout(text: string): Promise<void> {
+    const timeoutMs = this.opts.promptTimeoutMs ?? DEFAULT_PROMPT_TIMEOUT_MS;
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      await this.session.prompt(text);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        void this.session.abort().catch(() => {});
+        reject(new PromptTimeoutError());
+      }, timeoutMs);
+    });
+    try {
+      await Promise.race([this.session.prompt(text), timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   private async runPrompt(text: string, terminalErrors: boolean): Promise<void> {
     const runId = newRunId();
     const runStartedAt = Date.now();
@@ -537,15 +590,26 @@ export class MasAgent {
     this.bus.emit(ev.runStarted({ sessionId: this.sessionId, agentName: this.name, runId }));
     let runOutcome: RunStatsStatus = "ok";
     try {
-      await this.session.prompt(text);
+      await this.promptWithTimeout(text);
       this.finishDanglingTools(this.abortRequested ? "task_interrupted" : undefined);
       if (!this.abortRequested && !this.pendingCompactionError && this.outputLimitReached) {
         // A length stop is a completed provider response, so Pi intentionally
         // does not auto-retry it. Continue the same agent history once with an
         // explicit, side-effect-aware instruction instead of replaying the
         // original prompt (which could duplicate already successful tools).
+        //
+        // The truncated step must never disappear silently: surface it as a
+        // warning before the recovery attempt so the transcript shows that a
+        // step was skipped while the rest of the turn continues.
+        this.bus.emit(
+          ev.systemMessage(this.sessionId, "warning", OUTPUT_TOOL_SKIPPED_MESSAGE, {
+            agent: this.name,
+            code: "OUTPUT_TOOL_SKIPPED",
+            recoverable: true,
+          }),
+        );
         this.outputLimitReached = false;
-        await this.session.prompt(OUTPUT_LIMIT_RECOVERY_PROMPT);
+        await this.promptWithTimeout(OUTPUT_LIMIT_RECOVERY_PROMPT);
         this.finishDanglingTools(this.abortRequested ? "task_interrupted" : undefined);
       }
       if (this.abortRequested) {
@@ -641,6 +705,20 @@ export class MasAgent {
         this._lastErrorKind = undefined;
         this.setStatus("idle");
         runOutcome = "aborted";
+      } else if (err instanceof PromptTimeoutError) {
+        // Provider never answered. We already aborted the SDK turn; publish a
+        // concise timeout card with a retry path instead of a raw transport
+        // error or an endless spinner.
+        this.recordError(REQUEST_TIMEOUT_MESSAGE, undefined, "request_timeout");
+        this.bus.emit(
+          ev.runError(
+            { sessionId: this.sessionId, agentName: this.name, runId },
+            REQUEST_TIMEOUT_MESSAGE,
+            { code: REQUEST_TIMEOUT_CODE, terminal: this.currentErrorTerminal },
+          ),
+        );
+        this.setStatus("error");
+        runOutcome = "error";
       } else {
         const raw = (err as Error)?.message ?? String(err);
         // issue #45: never surface raw SDK guidance (/login, node_modules paths)

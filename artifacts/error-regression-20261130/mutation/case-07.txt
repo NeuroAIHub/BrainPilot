@@ -1,0 +1,5 @@
+case07 before: 47f4f7e34220148fea0a1624b6d2bcf09e05092abdb7bb75fce5e9a0c2f237e8
+case07 mutated: 22c472b699d887f8ab94af000df730299a93044e9aeb28f3bfede9742a8f470d
+red exit=1
+case07 restored: 47f4f7e34220148fea0a1624b6d2bcf09e05092abdb7bb75fce5e9a0c2f237e8
+green exit=0

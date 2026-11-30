@@ -14,6 +14,8 @@
  *   - `SystemTool` is adapted to Pi's `defineTool` (params is a plain JSON
  *     schema, which `defineTool` accepts — verified empirically).
  */
+import { readFile, readdir, stat } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
 import type { AgentSessionFactory, IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
 import { MockAgentSession } from "./mock-agent.js";
 import {
@@ -55,6 +57,7 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const {
     createAgentSession,
     createBashToolDefinition,
+    createGrepToolDefinition,
     defineTool,
     SessionManager,
     SettingsManager,
@@ -75,9 +78,12 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
     shellPath: settingsManager.getShellPath(),
   });
   const cancellableBash = wrapCancellableBash(officialBash, bashControllers);
+  const officialGrep = createGrepToolDefinition(params.cwd);
+  const fallbackGrep = wrapGrepWithFallback(officialGrep, params.cwd);
   const customTools = [
     ...params.systemTools.map((t) => adaptTool(defineTool, t)),
     ...(params.allowedToolNames.includes("bash") ? [cancellableBash] : []),
+    ...(params.allowedToolNames.includes("grep") ? [fallbackGrep] : []),
   ];
 
   // Target a custom Anthropic-compatible gateway. A per-session providerConfig
@@ -287,13 +293,19 @@ export function wrapCancellableBash(
           : controller.signal;
         return await officialBash.execute(toolCallId, args, signal, onUpdate, context);
       } catch (error) {
+        const raw = error instanceof Error ? error.message.trim() : String(error).trim();
         if (controller.signal.aborted && !runSignal?.aborted) {
-          const partialOutput = error instanceof Error ? error.message.trim() : String(error).trim();
           throw new Error(
-            partialOutput
-              ? `${partialOutput}\nCommand interrupted by user`
+            raw
+              ? `${raw}\nCommand interrupted by user`
               : "Command interrupted by user",
           );
+        }
+        if (!runSignal?.aborted && /\btimed?\s*out\b|\btimeout\b/i.test(raw)) {
+          // Preserve the partial stdout the official bash tool includes in its
+          // timeout message, but surface a stable product headline the UI can
+          // recognize ("命令超时") instead of a transport-shaped sentence.
+          throw new Error(`命令超时（已有输出已保留）\n${raw}`);
         }
         throw error;
       } finally {
@@ -417,12 +429,155 @@ interface PiSession {
   clearQueue(): unknown;
   dispose(): void;
 }
+type GrepDefinition = ReturnType<PiSdk["createGrepToolDefinition"]>;
+
+const FALLBACK_SKIP_DIRS = new Set([
+  ".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__",
+  ".next", ".cache", "coverage",
+]);
+const FALLBACK_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+function globToRegExp(glob: string): RegExp {
+  const normalized = glob.replace(/\\/g, "/").replace(/\*\*\//g, "\u0000");
+  let out = "^";
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i]!;
+    if (ch === "\u0000") {
+      // `**/` may match zero directories, not just one or more.
+      out += "(?:.*/)?";
+    } else if (ch === "*") {
+      if (normalized[i + 1] === "*") {
+        out += ".*";
+        i += 1;
+      } else {
+        out += "[^/]*";
+      }
+    } else if (ch === "?") {
+      out += "[^/]";
+    } else {
+      out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+/**
+ * Built-in search fallback for hosts without `ripgrep` (or where the Pi
+ * binary download is blocked). The official Pi grep tool throws before it can
+ * search; BrainPilot keeps the feature alive with a bounded JS scan instead of
+ * failing the whole turn (#11).
+ */
+export function wrapGrepWithFallback(officialGrep: GrepDefinition, cwd: string): GrepDefinition {
+  return {
+    ...officialGrep,
+    async execute(
+      toolCallId: string,
+      args: Record<string, unknown>,
+      signal: AbortSignal | undefined,
+      onUpdate?: (update: unknown) => void,
+      context?: unknown,
+    ): Promise<unknown> {
+      try {
+        return await officialGrep.execute(toolCallId, args, signal, onUpdate, context);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/(?:ripgrep|\brg\b)[^\n]*(?:not available|could not be downloaded|failed to run|enoent|not found)/i.test(message)) {
+          throw error;
+        }
+        return fallbackGrepSearch(args, cwd, signal);
+      }
+    },
+  } as GrepDefinition;
+}
+
+async function fallbackGrepSearch(
+  args: Record<string, unknown>,
+  cwd: string,
+  signal: AbortSignal | undefined,
+): Promise<{ content: Array<{ type: "text"; text: string }> }> {
+  if (signal?.aborted) throw new Error("Operation aborted");
+  const pattern = typeof args.pattern === "string" ? args.pattern : "";
+  if (!pattern) throw new Error("pattern is required");
+  const searchPath = resolve(cwd, typeof args.path === "string" && args.path ? args.path : ".");
+  let rootStat;
+  try {
+    rootStat = await stat(searchPath);
+  } catch {
+    throw new Error(`Path not found: ${searchPath}`);
+  }
+  const flags = args.ignoreCase === true ? "i" : "";
+  let matcher: RegExp;
+  try {
+    matcher = new RegExp(args.literal === true ? pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : pattern, flags);
+  } catch (error) {
+    throw new Error(`Invalid pattern: ${(error as Error).message}`);
+  }
+  const glob = typeof args.glob === "string" && args.glob ? globToRegExp(args.glob) : null;
+  const limit = Math.max(1, Math.min(1000, Math.floor(Number(args.limit) || 100)));
+  const contextLines = Math.max(0, Math.min(10, Math.floor(Number(args.context) || 0)));
+  const matches: string[] = [];
+
+  const visit = async (filePath: string): Promise<void> => {
+    if (signal?.aborted) throw new Error("Operation aborted");
+    if (matches.length >= limit) return;
+    const info = await stat(filePath);
+    if (info.isDirectory()) {
+      const name = filePath.split(sep).pop() ?? "";
+      if (FALLBACK_SKIP_DIRS.has(name)) return;
+      const entries = await readdir(filePath);
+      entries.sort();
+      for (const entry of entries) {
+        if (matches.length >= limit) break;
+        await visit(resolve(filePath, entry));
+      }
+      return;
+    }
+    if (!info.isFile() || info.size > FALLBACK_MAX_FILE_BYTES) return;
+    const relativePath = relative(cwd, filePath).split(sep).join("/");
+    if (glob && !glob.test(relativePath) && !glob.test(relativePath.split("/").pop() ?? "")) return;
+    let text: string;
+    try {
+      text = await readFile(filePath, "utf8");
+    } catch {
+      return;
+    }
+    if (text.includes("\u0000")) return;
+    const lines = text.split(/\r?\n/);
+    for (let index = 0; index < lines.length && matches.length < limit; index += 1) {
+      if (!matcher.test(lines[index]!)) continue;
+      const start = Math.max(0, index - contextLines);
+      const end = Math.min(lines.length - 1, index + contextLines);
+      for (let line = start; line <= end; line += 1) {
+        const marker = line === index ? ":" : "-";
+        matches.push(`${relativePath}${marker}${line + 1}${marker} ${lines[line]}`);
+      }
+    }
+  };
+
+  await visit(searchPath);
+  if (matches.length === 0) {
+    return { content: [{ type: "text", text: "No matches found." }] };
+  }
+  return { content: [{ type: "text", text: matches.join("\n") }] };
+}
+
 interface PiSdk {
   estimateTokens(message: unknown): number;
   createBashToolDefinition(
     cwd: string,
     options: { commandPrefix?: string; shellPath?: string },
   ): {
+    name: string;
+    execute(
+      toolCallId: string,
+      args: Record<string, unknown>,
+      signal: AbortSignal | undefined,
+      onUpdate?: (update: unknown) => void,
+      context?: unknown,
+    ): Promise<unknown>;
+    [key: string]: unknown;
+  };
+  createGrepToolDefinition(cwd: string): {
     name: string;
     execute(
       toolCallId: string,

@@ -1,0 +1,5 @@
+
+> brainpilot@0.2.3 typecheck
+> tsc -b packages/plugin-sdk packages/protocol packages/skills packages/runtime packages/backend-core packages/cli packages/client-cli
+
+typecheck exit=0

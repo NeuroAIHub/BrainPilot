@@ -1,0 +1,5 @@
+case02 before: f16eb357f16cf04c6adbaf7a43948c4996cc433a631aa1ad2849ebad88bf8fc2
+case02 mutated: de448a29b2d4d61228224854aaa4333f6ca02d2a3cf0eaed679c4fc0e902ea67
+red exit=1
+case02 restored: f16eb357f16cf04c6adbaf7a43948c4996cc433a631aa1ad2849ebad88bf8fc2
+green exit=0

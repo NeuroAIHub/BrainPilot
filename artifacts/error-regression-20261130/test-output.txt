@@ -1,0 +1,31 @@
+
+> brainpilot@0.2.3 test
+> vitest run && vitest run --config vitest.error-cases.config.ts
+
+
+ RUN  v5.0.2 /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130
+
+
+ Test Files  117 passed (117)
+      Tests  1269 passed (1269)
+   Start at  19:30:28
+   Duration  14.14s (tests 79%, import 11%, transform 10%)
+
+  Transform  |@brainpilot/app| transforming modules took 4.22s · 63% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+
+
+ RUN  v5.0.2 /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130
+
+
+ Test Files  12 passed (12)
+      Tests  13 passed | 2 expected fail (15)
+   Start at  19:30:42
+   Duration  900ms (transform 72%, import 22%, tests 4%, worker 2%)
+
+  Transform  transforming modules took 2.81s · 72% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+
+test exit=0

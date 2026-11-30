@@ -223,7 +223,42 @@ function formatErrorBody(
   return null;
 }
 
-function parseErrorFromParts(status: number, contentType: string, text: string): string {
+/**
+ * #6 upload regression: default attachment cap. Mirrors
+ * `BP_UPLOAD_MAX_BYTES` in runtime (1 GiB) so the composer can reject an
+ * oversized file before any bytes leave the machine. Tests inject a smaller
+ * limit; production uses this constant.
+ */
+export const DEFAULT_UPLOAD_MAX_BYTES = 1024 * 1024 * 1024;
+
+/** Human-readable byte count for upload limit/error copy. */
+export function formatUploadSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "?";
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+/**
+ * Reject an attachment before upload when it exceeds the cap. Returns a
+ * user-facing message, or null when the file is acceptable. Pure so the
+ * composer and the regression suite share exactly one rule.
+ */
+export function uploadSizeError(
+  size: number,
+  limit: number = DEFAULT_UPLOAD_MAX_BYTES,
+): string | null {
+  if (size <= limit) return null;
+  return `文件太大：${formatUploadSize(size)}，超过上限 ${formatUploadSize(limit)}。`;
+}
+
+export function parseErrorFromParts(status: number, contentType: string, text: string): string {
+  // A proxy may answer 413 with an HTML error page. Never surface that page
+  // (or a stack trace) to the user; 413 is always a size problem.
+  if (status === 413) {
+    return `文件太大，超过上传上限 ${formatUploadSize(DEFAULT_UPLOAD_MAX_BYTES)}。`;
+  }
   if (contentType.includes("application/json") && text) {
     try {
       const body = JSON.parse(text) as { detail?: unknown; error?: unknown; details?: unknown };
@@ -232,6 +267,10 @@ function parseErrorFromParts(status: number, contentType: string, text: string):
     } catch {
       // fall through to raw text
     }
+  }
+  // Non-JSON HTML error bodies are deployment pages, not product copy.
+  if (/^\s*<!doctype html|^\s*<html/i.test(text)) {
+    return `服务器返回了一个错误页面（HTTP ${status}）。请稍后重试。`;
   }
   return text || `Request failed (${status})`;
 }

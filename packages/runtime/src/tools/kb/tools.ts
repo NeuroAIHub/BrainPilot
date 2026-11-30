@@ -26,7 +26,14 @@ import {
   type MetaResult,
   type SearchMode,
 } from "./search-papers.js";
-import { isKbReady, resolveKbPaths } from "./paths.js";
+import { isKbReady } from "./paths.js";
+
+/**
+ * User-facing KB setup message. Deliberately path-free: the production error
+ * used to leak `/root/.brainpilot/.../embeddings.npy` into the chat card.
+ */
+export const KB_NOT_READY_MESSAGE =
+  "知识库还没建好。打开 设置 → 知识库 建一个，然后再试。";
 
 function ok(text: string): { content: [{ type: "text"; text: string }] } {
   return { content: [{ type: "text", text }] };
@@ -127,11 +134,7 @@ export function createGetDomainKnowledgeLocalTool(): SystemTool {
         }
 
         if (!isKbReady()) {
-          const kb = resolveKbPaths();
-          return fail(
-            `the local knowledge base is not built yet (${kb.embeddingsNpy} is missing). ` +
-              "Run KnowledgeBase/scripts/build_kb.py — or use the web UI's 'Build Knowledge Base' button — first.",
-          );
+          return fail(KB_NOT_READY_MESSAGE);
         }
 
         let results: RetrievalResult[];
@@ -234,7 +237,9 @@ export function createSearchPapersLocalTool(): SystemTool {
         // JSON instead — it's the same shape but cleaner for the model.
         return ok(JSON.stringify(results, null, 2));
       } catch (err) {
-        return fail(`search_papers_local failed: ${(err as Error).message}`);
+        const message = (err as Error).message;
+        if (message.includes("KB_NOT_READY")) return fail(KB_NOT_READY_MESSAGE);
+        return fail(`search_papers_local failed: ${message}`);
       }
     },
   };
