@@ -362,6 +362,13 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   // belongs to the runtime's BP_PROMPT_IDLE_TIMEOUT_MS).
   const [sentWait, setSentWait] = useState<SentWaitState | null>(null);
   const [sentWaitSlow, setSentWaitSlow] = useState(false);
+  // First connect is not a "drop": remember which conversations have had an
+  // open stream so only a real break gets the reconnect copy.
+  const everConnectedSessionsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const id = currentSession?.id;
+    if (id && isConnected) everConnectedSessionsRef.current.add(id);
+  }, [currentSession?.id, isConnected]);
   useEffect(() => {
     setSentWait((current) => reduceSentWait(current, {
       type: "session-changed",
@@ -1293,6 +1300,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     draftModelUnavailable,
     sandboxRunning: sandboxStatus === "running",
     isConnected,
+    reconnecting: currentSession?.id
+      ? everConnectedSessionsRef.current.has(currentSession.id)
+      : false,
     awaitingFirstEvent: sentWaitActive,
     silentForMs: sentWaitActive && sentWaitSlow ? SENT_WAIT_SLOW_MS : 0,
   });

@@ -44,7 +44,7 @@ describe("feedback-case-03 reconnect", () => {
     expect(merged.filter((message) => message.id === "msg-reconnect")).toHaveLength(1);
   });
 
-  it.fails("says 连接断了，正在重连 when the event stream drops", () => {
+  it("says 连接断了，正在重连 when the event stream drops", () => {
     const lines = resolveComposerStatus({
       runError: null,
       operationError: null,
