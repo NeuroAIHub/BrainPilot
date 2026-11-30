@@ -166,7 +166,6 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const selectedPluginId = searchParams.get("plugin");
   const setSelectedPluginId = (id: string | null) => updateMarketplaceLocation({ plugin: id }, false);
   const closePluginDetails = useCallback(() => updateMarketplaceLocation({ plugin: null }), []);
-  const detailDialogRef = useMarketplaceDialog(selectedPluginId, closePluginDetails);
   const [datasetRefresh, setDatasetRefresh] = useState(0);
   const [datasetCount, setDatasetCount] = useState<number | null>(null);
   const [restartPrompt, setRestartPrompt] = useState<RestartPrompt | null>(null);
@@ -299,6 +298,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   }, [closeTrustPrompt, trustPrompt]);
 
   const overlayOpen = Boolean(restartPrompt || trustPrompt);
+  const detailDialogRef = useMarketplaceDialog(selectedPluginId, closePluginDetails, overlayOpen);
 
   useEffect(() => {
     const surface = marketplaceSurfaceRef.current;

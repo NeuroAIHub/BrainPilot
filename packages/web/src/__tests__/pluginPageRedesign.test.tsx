@@ -26,6 +26,7 @@ import {
   pluginDisplayName,
   pluginPrimaryAction,
   pluginPurpose,
+  pluginRuntimeFailed,
   pluginSearchText,
   pluginTasks,
   pluginViewStatus,
@@ -322,6 +323,11 @@ describe("hard requirement 4 — local-code plugins confirm trust before enablin
     expect(text).toContain("data-plugin-trust-trigger-id");
     expect(text).toContain("trustDialogKeyAction");
     expect(text.indexOf("setTrustPrompt")).toBeLessThan(text.lastIndexOf("api.plugins.setEnabled"));
+    // Escape from the confirmation must not also close the detail underneath.
+    const hook = source("../components/plugins/useMarketplaceDialog.ts");
+    expect(hook).toContain("blockedRef.current");
+    expect(hook).toContain("if (blockedRef.current) return;");
+    expect(text).toContain("useMarketplaceDialog(selectedPluginId, closePluginDetails, overlayOpen)");
   });
 });
 
@@ -340,6 +346,18 @@ describe("hard requirement 5 — marketplace and settings report the same instal
     expect(pluginViewStatus(nifti, incompatible)).toBe("incompatible");
     expect(installedPluginViewStatus(incompatible)).toBe("incompatible");
     expect(statusLabelKey(pluginViewStatus(nifti, enabled))).toBe(statusLabelKey(installedPluginViewStatus(enabled)));
+    // A failed external tool is a health state, not a different install state;
+    // both surfaces must still agree on it.
+    expect(pluginViewStatus(nifti, enabled, { state: "failed" })).toBe("runtime-failed");
+    expect(installedPluginViewStatus(enabled, true)).toBe("runtime-failed");
+    expect(statusLabelKey(installedPluginViewStatus(enabled, true))).toBe("marketplace.status.runtimeFailed");
+  });
+
+  it("detects a fully failed runtime without treating a partial failure as failed", () => {
+    expect(pluginRuntimeFailed({ servers: [{ pluginId: "p1", state: "failed" }] }, "p1")).toBe(true);
+    expect(pluginRuntimeFailed({ servers: [{ pluginId: "p1", state: "failed" }, { pluginId: "p1", state: "ready" }] }, "p1")).toBe(false);
+    expect(pluginRuntimeFailed({ servers: [{ pluginId: "p2", state: "failed" }] }, "p1")).toBe(false);
+    expect(pluginRuntimeFailed(null, "p1")).toBe(false);
   });
 
   it("announces that the change takes effect in new conversations", () => {
@@ -356,6 +374,8 @@ describe("hard requirement 5 — marketplace and settings report the same instal
     expect(text).toContain("marketplace.manage");
     expect(text).toContain("updateMarketplaceLocation");
     expect(text).toContain("installedPluginViewStatus");
+    expect(text).toContain("pluginRuntimeFailed");
+    expect(text).toContain("api.mcpRuntime.status");
   });
 });
 

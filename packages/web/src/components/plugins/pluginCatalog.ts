@@ -215,9 +215,20 @@ export function pluginViewStatus(
 
 export function installedPluginViewStatus(
   plugin: Pick<InstalledPlugin, "enabled" | "compatibility">,
+  runtimeFailed = false,
 ): PluginViewStatus {
   if (plugin.compatibility?.compatible === false) return "incompatible";
+  if (plugin.enabled && runtimeFailed) return "runtime-failed";
   return plugin.enabled ? "enabled" : "disabled";
+}
+
+/** True when every observed server for this plugin failed to start. */
+export function pluginRuntimeFailed(
+  status: { servers: readonly { pluginId?: string; state: string }[] } | null | undefined,
+  pluginId: string,
+): boolean {
+  const servers = status?.servers.filter((server) => server.pluginId === pluginId) ?? [];
+  return servers.length > 0 && servers.every((server) => server.state === "failed");
 }
 
 export function pluginPrimaryAction(

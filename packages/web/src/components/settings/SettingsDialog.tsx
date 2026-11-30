@@ -11,7 +11,7 @@ import type {
 import { useAuth } from "../../contexts/AuthContext";
 import { usePreferences } from "../../contexts/PreferencesContext";
 import { useT } from "../../i18n/useT";
-import { api } from "../../utils/api";
+import { api, type McpRuntimeStatus } from "../../utils/api";
 import { runtimeConfig } from "../../config";
 import { EXAMPLE_MODEL } from "@brainpilot/protocol";
 import { CustomSelect } from "../primitives/CustomSelect";
@@ -40,7 +40,7 @@ import {
 import { listFocusable, resolveEscapeLayer, trapFocusKeyDown } from "./settingsModalStack";
 import { groupProviders, providerActionPermissions, providerApiLabel, shouldConfirmProviderRemoval } from "./providerSettingsView";
 import { isConfirmedEmpty, resourceItems, type SettingsResource } from "./settingsResources";
-import { installedPluginViewStatus, pluginDisplayName, statusLabelKey } from "../plugins/pluginCatalog";
+import { installedPluginViewStatus, pluginDisplayName, pluginRuntimeFailed, statusLabelKey } from "../plugins/pluginCatalog";
 import { updateMarketplaceLocation } from "../shell/workspaceNavigation";
 import { useSettingsResources } from "./useSettingsResources";
 import { SettingsSectionState } from "./SettingsSectionState";
@@ -178,6 +178,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
   /** Non-null while the last-provider removal confirmation is open. */
   const [removeConfirmProvider, setRemoveConfirmProvider] = useState<ProviderProfile | null>(null);
+  const [mcpRuntime, setMcpRuntime] = useState<McpRuntimeStatus | null>(null);
 
   const {
     providers: providerResource,
@@ -253,6 +254,16 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       void api.getVersion().then((v) => setVersion(v.version)).catch(() => setVersion(null));
     }
   }, [isOpen]);
+
+  // Plugin health is a display-only overlay; Settings still never mutates it.
+  useEffect(() => {
+    if (!isOpen || activeTab !== "plugins") return;
+    let disposed = false;
+    void api.mcpRuntime.status()
+      .then((status) => { if (!disposed) setMcpRuntime(status); })
+      .catch(() => {});
+    return () => { disposed = true; };
+  }, [isOpen, activeTab]);
 
   // Capture the control that opened Settings and restore focus on close (#328).
   useEffect(() => {
@@ -975,7 +986,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 ) : installedPlugins.length > 0 ? (
                   <div className="settings-list">
                     {installedPlugins.map((plugin) => {
-                      const status = installedPluginViewStatus(plugin);
+                      const status = installedPluginViewStatus(plugin, pluginRuntimeFailed(mcpRuntime, plugin.manifest.id));
                       return (
                         <article className="settings-list-item" key={plugin.manifest.id}>
                           <div>
