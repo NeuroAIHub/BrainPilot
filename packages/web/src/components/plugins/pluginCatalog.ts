@@ -117,14 +117,14 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   "external.superpowers": {
     "zh-CN": {
       name: "开发工作流技能集",
-      purpose: "为智能体提供 14 个工程工作流技能（规划、调试、代码评审等），主要面向二次开发 BrainPilot 的用户。",
+      purpose: "为智能体提供 14 个工程工作流技能（规划、调试、代码评审等），面向进行二次开发的研究者与开发者。",
       tasks: [
         "（面向开发者）让智能体按规划—执行—验证的流程修改 BrainPilot 源码",
       ],
     },
     "en-US": {
       name: "Development workflow skills",
-      purpose: "Give the assistant 14 engineering workflow skills (planning, debugging, code review) for people extending BrainPilot itself.",
+      purpose: "Give the assistant 14 engineering workflow skills (planning, debugging, code review) for researchers and developers extending BrainPilot.",
       tasks: [
         "(For developers) Let the assistant change BrainPilot source through a plan–execute–verify workflow",
       ],
@@ -350,6 +350,33 @@ export function primaryActionLabelKey(action: PluginPrimaryAction): string {
     case "update":
       return "marketplace.primary.update";
   }
+}
+
+/** The first tab with content, in visual tab order; null when every tab is empty. */
+export function firstNonEmptyCategory(counts: Record<string, number | null>): string | null {
+  const match = Object.entries(counts).find(([, count]) => typeof count === "number" && count > 0);
+  return match?.[0] ?? null;
+}
+
+export function isResourceTabDisabled(count: number | null | undefined, ready: boolean): boolean {
+  return ready && count === 0;
+}
+
+/** Arrow-key navigation skips greyed-out empty tabs. */
+export function nextEnabledCategory(
+  current: string,
+  offset: 1 | -1,
+  counts: Record<string, number | null>,
+): string {
+  const keys = Object.keys(counts);
+  if (keys.length === 0) return current;
+  const start = keys.indexOf(current);
+  for (let step = 1; step <= keys.length; step += 1) {
+    const index = ((start + offset * step) % keys.length + keys.length) % keys.length;
+    const candidate = keys[index]!;
+    if (counts[candidate] !== 0) return candidate;
+  }
+  return current;
 }
 
 /** Plain-language permission keys; unknown codes are returned verbatim. */

@@ -12,7 +12,6 @@ import {
   pluginPurpose,
   pluginViewStatus,
   primaryActionLabelKey,
-  statusLabelKey,
 } from "./pluginCatalog";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
@@ -60,13 +59,6 @@ export function PluginCardView({
   const overflow = Math.max(0, tags.length - visibleTags.length);
   const incompatible = status === "incompatible";
   const actionDisabled = busy || (incompatible && action === "enable") || (action === "install" && !entry.latestCompatibleVersion);
-  const stateClass = incompatible
-    ? "is-incompatible"
-    : status === "runtime-failed"
-      ? "is-incompatible"
-      : status === "enabled"
-        ? "is-enabled"
-        : "";
 
   return (
     <article className="plugin-card">
@@ -84,7 +76,16 @@ export function PluginCardView({
         <div className="plugin-card__identity">
           <div>
             <h2>{name}</h2>
-            {entry.verified ? <ShieldCheck aria-label={t("marketplace.verified")} className="plugin-card__verified" size={16} /> : null}
+            {entry.verified ? (
+              <span
+                aria-label={t("marketplace.verified")}
+                className="plugin-card__verified"
+                role="img"
+                title={t("marketplace.verified")}
+              >
+                <ShieldCheck aria-hidden="true" size={16} />
+              </span>
+            ) : null}
           </div>
         </div>
       </div>
@@ -104,10 +105,6 @@ export function PluginCardView({
         </div>
       ) : null}
       <div className="plugin-card__meta">
-        <span className={`plugin-card__state ${stateClass}`}>
-          {status === "enabled" ? <CheckCircle2 size={13} /> : null}
-          {t(statusLabelKey(status))}
-        </span>
         <div className="plugin-card__actions">
           <button
             aria-label={action === "enabled" ? t("marketplace.primary.disableHint") : undefined}

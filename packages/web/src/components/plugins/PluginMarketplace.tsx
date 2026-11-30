@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Package, RefreshCw, Search } from "lucide-react";
+import { Loader2, Package, RefreshCw } from "lucide-react";
 import type { MarketplaceEntry as MarketplaceSdkEntry, PluginMarketCapability, PluginSourceFormat } from "@brainpilot/plugin-sdk";
 import { useT } from "../../i18n/useT";
 import { usePreferences } from "../../contexts/PreferencesContext";
@@ -13,14 +13,14 @@ import { PluginCardView } from "./PluginCardView";
 import { PluginDetailView } from "./PluginDetailView";
 import { PluginTrustDialog } from "./PluginTrustDialog";
 import { PluginUninstallDialog } from "./PluginUninstallDialog";
-import { pluginCapabilityIcon } from "./pluginIcons";
 import {
-  PLUGIN_CAPABILITY_FILTERS,
-  capabilityLabelKey,
   enabledPluginCount,
   findPluginTrustReturnFocus,
   findPluginUninstallReturnFocus,
+  firstNonEmptyCategory,
+  isResourceTabDisabled,
   matchesPluginCapability,
+  nextEnabledCategory,
   pluginDisplayName,
   pluginRuntimeFailed,
   pluginSearchText,
@@ -30,6 +30,13 @@ import {
   type PluginCapabilityFilter,
   type PluginRuntimeSummary,
 } from "./pluginCatalog";
+import {
+  PluginFilterBar,
+  ResourceSearch,
+  ResourceSummaryBand,
+  resourceHeaderCopy,
+  type ResourceInstallationFilter,
+} from "./ResourcePageChrome";
 
 export type MarketplaceCategory = "skills" | "knowledge" | "plugins" | "datasets";
 type MarketplaceEntry = Awaited<ReturnType<typeof api.plugins.marketplace>>[number];
@@ -40,8 +47,6 @@ export type PluginMcpRuntimeSummary = PluginRuntimeSummary;
 
 const CATEGORIES: MarketplaceCategory[] = ["skills", "knowledge", "datasets", "plugins"];
 export type MarketplaceSourceFilter = "all" | PluginSourceFormat | "verified";
-const INSTALLATION_FILTERS = ["all", "installed", "updates"] as const;
-type InstallationFilter = (typeof INSTALLATION_FILTERS)[number];
 
 export function sourceFormatForMarketplaceEntry(entry: Pick<MarketplaceSdkEntry, "sourceFormat">): PluginSourceFormat {
   return entry.sourceFormat ?? "brainpilot";
@@ -152,7 +157,8 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const [updates, setUpdates] = useState<PluginUpdate[]>([]);
   const categoryParam = searchParams.get("category") as MarketplaceCategory;
   const category = CATEGORIES.includes(categoryParam) ? categoryParam : "plugins";
-  const [installationFilter, setInstallationFilter] = useState<InstallationFilter>("all");
+  const header = resourceHeaderCopy(category);
+  const [installationFilter, setInstallationFilter] = useState<ResourceInstallationFilter>("all");
   const [capabilityFilter, setCapabilityFilter] = useState<PluginCapabilityFilter>("all");
   const [queries, setQueries] = useState<Partial<Record<MarketplaceCategory, string>>>({});
   const query = searchParams.get("q") ?? "";
@@ -173,6 +179,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const closePluginDetails = useCallback(() => updateMarketplaceLocation({ plugin: null }), []);
   const [datasetRefresh, setDatasetRefresh] = useState(0);
   const [datasetCount, setDatasetCount] = useState<number | null>(null);
+  const [datasetCountFailed, setDatasetCountFailed] = useState(false);
   const [restartPrompt, setRestartPrompt] = useState<RestartPrompt | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
@@ -226,7 +233,13 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   useEffect(() => {
     let disposed = false;
-    void api.datasets.catalog().then((entries) => { if (!disposed) setDatasetCount(entries.length); }).catch(() => {});
+    void api.datasets.catalog().then((entries) => {
+      if (disposed) return;
+      setDatasetCount(entries.length);
+      setDatasetCountFailed(false);
+    }).catch(() => {
+      if (!disposed) setDatasetCountFailed(true);
+    });
     return () => { disposed = true; };
   }, []);
 
@@ -351,7 +364,19 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   const installedById = useMemo(() => new Map(installed.map((entry) => [entry.manifest.id, entry])), [installed]);
   const updatesById = useMemo(() => new Map(updates.map((entry) => [entry.pluginId, entry])), [updates]);
-  const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((item) => [item, item === "datasets" ? (datasetCount ?? 0) : marketplace.filter((entry) => categoryForMarketplaceEntry(entry) === item).length])) as Record<MarketplaceCategory, number>, [datasetCount, marketplace]);
+  const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((item) => {
+    if (item === "datasets") return [item, datasetCountFailed ? null : datasetCount];
+    if (loading || failure) return [item, null];
+    return [item, marketplace.filter((entry) => categoryForMarketplaceEntry(entry) === item).length];
+  })) as Record<MarketplaceCategory, number | null>, [datasetCount, datasetCountFailed, failure, loading, marketplace]);
+  const countsReady = !loading && !failure && datasetCount !== null;
+  useEffect(() => {
+    if (!countsReady) return;
+    if ((counts[category] ?? 0) > 0) return;
+    const fallback = firstNonEmptyCategory(counts) as MarketplaceCategory | null;
+    if (!fallback || fallback === category) return;
+    updateMarketplaceLocation({ category: fallback, q: queries[fallback] ?? null, dataset: null, scope: null, plugin: null }, false);
+  }, [category, counts, countsReady, queries]);
   const visible = useMemo(() => {
     const entries = marketplace.filter((entry) => {
       if (categoryForMarketplaceEntry(entry) !== category) return false;
@@ -545,7 +570,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     && capabilityFilter === "all"
     && installationFilter === "all";
   const emptyMessage = catalogEmpty
-    ? t("marketplace.emptyCatalog")
+    ? t(category === "skills" ? "marketplace.skillsEmpty" : category === "knowledge" ? "marketplace.knowledgeEmpty" : "marketplace.emptyCatalog")
     : category === "knowledge" && !query
       ? t("marketplace.knowledgeEmpty")
       : t("marketplace.emptyFiltered");
@@ -559,9 +584,8 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
       >
       <header className="plugin-market__hero">
         <div>
-          <span className="plugin-market__eyebrow">{t("marketplace.eyebrow")}</span>
-          <h1 id="plugin-market-title">{t(category === "datasets" ? "datasets.libraryTitle" : "marketplace.title")}</h1>
-          <p>{t(category === "datasets" ? "datasets.librarySubtitle" : "marketplace.subtitle")}</p>
+          <h1 id="plugin-market-title">{t(header.titleKey)}</h1>
+          <p>{t(header.subtitleKey)}</p>
         </div>
         <button className="plugin-market__refresh" disabled={loading} onClick={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()} title={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")} type="button">
           <RefreshCw className={loading ? "is-spinning" : ""} size={16} />
@@ -569,59 +593,88 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         </button>
       </header>
 
-      {category !== "datasets" ? <section className="plugin-market__summary" aria-label={t("marketplace.title")}>
-        <div><span>{t("marketplace.summary.available")}</span><strong>{marketplace.length + (datasetCount ?? 0)}</strong></div>
-        <div><span>{t("marketplace.summary.installed")}</span><strong>{installed.length}</strong></div>
-        <div><span>{t("marketplace.summary.enabled")}</span><strong>{enabledCount}</strong></div>
-      </section> : null}
-
       <section className="plugin-market__catalog">
         <div className="plugin-market__toolbar">
           <div className="plugin-market__categories" role="tablist" aria-label={t("marketplace.title")}>
-            {CATEGORIES.map((item) => (
-              <button aria-selected={category === item} className={category === item ? "is-active" : ""} key={item} onClick={() => setCategory(item)} tabIndex={category === item ? 0 : -1} onKeyDown={(event) => {
-                const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-                if (!offset && event.key !== "Home" && event.key !== "End") return;
-                event.preventDefault();
-                const index = event.key === "Home" ? 0 : event.key === "End" ? CATEGORIES.length - 1 : (CATEGORIES.indexOf(item) + offset + CATEGORIES.length) % CATEGORIES.length;
-                setCategory(CATEGORIES[index]!);
-                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("[role=tab]")[index]?.focus();
-              }} role="tab" type="button">
-                <span>{t(`marketplace.category.${item}`)}</span><small>{item === "datasets" && datasetCount === null ? "…" : counts[item]}</small>
-              </button>
-            ))}
+            {CATEGORIES.map((item) => {
+              const tabDisabled = isResourceTabDisabled(counts[item], countsReady);
+              return (
+                <button
+                  aria-selected={category === item}
+                  className={category === item ? "is-active" : ""}
+                  data-category={item}
+                  data-empty-hint={tabDisabled ? t("marketplace.emptyTab") : undefined}
+                  disabled={tabDisabled}
+                  key={item}
+                  onClick={() => setCategory(item)}
+                  tabIndex={category === item ? 0 : -1}
+                  title={tabDisabled ? t("marketplace.emptyTab") : undefined}
+                  onKeyDown={(event) => {
+                    const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                    if (!offset && event.key !== "Home" && event.key !== "End") return;
+                    event.preventDefault();
+                    const enabled = (candidate: MarketplaceCategory) => !isResourceTabDisabled(counts[candidate], countsReady);
+                    const target = event.key === "Home"
+                      ? CATEGORIES.find(enabled) ?? item
+                      : event.key === "End"
+                        ? [...CATEGORIES].reverse().find(enabled) ?? item
+                        : nextEnabledCategory(item, offset as 1 | -1, counts) as MarketplaceCategory;
+                    setCategory(target);
+                    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-category="${target}"]`)?.focus();
+                  }}
+                  role="tab"
+                  type="button"
+                >
+                  <span>{t(`marketplace.category.${item}`)}</span>
+                  <small>{item === "datasets"
+                    ? datasetCountFailed ? "—" : datasetCount === null ? "…" : datasetCount
+                    : failure ? "—" : loading ? "…" : counts[item]}</small>
+                </button>
+              );
+            })}
           </div>
-          <label className="plugin-market__search">
-            <Search size={16} />
-            <input aria-label={t(category === "datasets" ? "datasets.search" : "marketplace.search")} onChange={(event) => setQuery(event.target.value)} placeholder={t(category === "datasets" ? "datasets.search" : "marketplace.search")} type="search" value={query} />
-          </label>
+          {category !== "datasets" ? (
+            <ResourceSummaryBand
+              enabled={loading ? null : enabledCount}
+              failed={Boolean(failure)}
+              installed={loading ? null : installed.length}
+              t={t}
+            />
+          ) : null}
         </div>
-        {category === "datasets" ? <DatasetMarketplace onCount={setDatasetCount} query={query} onQueryChange={setQuery} refreshSignal={datasetRefresh} onOpenDataset={onOpenDataset} onUseDataset={onUseDataset} /> : <>
-        {category === "knowledge" && onOpenKnowledgeBase ? <div className="plugin-market__notice"><span>{t("marketplace.myKnowledgeHint")}</span><button className="plugin-card__button" type="button" onClick={(event) => onOpenKnowledgeBase(event.currentTarget)}>{t("marketplace.myKnowledge")}</button></div> : null}
-        {category === "plugins" ? (
-          <div className="plugin-market__capability-filters">
-            <span>{t("marketplace.capabilityFilter.label")}</span>
-            <div className="plugin-market__source-filters" role="group" aria-label={t("marketplace.capabilityFilter.label")}>
-              {PLUGIN_CAPABILITY_FILTERS.map((item) => {
-                const Icon = item === "all" ? null : pluginCapabilityIcon(item);
-                return (
-                  <button aria-pressed={capabilityFilter === item} className={capabilityFilter === item ? "is-active" : ""} key={item} onClick={() => setCapabilityFilter(item)} type="button">
-                    {Icon ? <Icon aria-hidden="true" size={12} /> : null}
-                    {t(capabilityLabelKey(item))}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+
+        {header.noteKey ? (
+          <p className="plugin-market__tab-note">{t(header.noteKey)}</p>
         ) : null}
-        <div className="plugin-market__install-filters plugin-market__source-filters" role="group" aria-label={t("marketplace.installationFilter")}>
-          {INSTALLATION_FILTERS.map((item) => (
-            <button aria-pressed={installationFilter === item} className={installationFilter === item ? "is-active" : ""} key={item} onClick={() => setInstallationFilter(item)} type="button">
-              {t(item === "all" ? "marketplace.filterAll" : item === "installed" ? "marketplace.filterInstalled" : "marketplace.filterUpdates")}
-            </button>
-          ))}
-          <span role="status">{visible.length} {t("marketplace.results")}</span>
-        </div>
+
+        {category !== "datasets" ? (
+          category === "plugins" ? (
+            <PluginFilterBar
+              capabilityFilter={capabilityFilter}
+              installationFilter={installationFilter}
+              onCapabilityFilterChange={setCapabilityFilter}
+              onInstallationFilterChange={setInstallationFilter}
+              onQueryChange={setQuery}
+              query={query}
+              t={t}
+            />
+          ) : (
+            <div className="plugin-market__filters">
+              <div />
+              <div className="plugin-market__filter-right">
+                <ResourceSearch
+                  ariaLabel={t("marketplace.search")}
+                  onChange={setQuery}
+                  placeholder={t("marketplace.search")}
+                  value={query}
+                />
+              </div>
+            </div>
+          )
+        ) : null}
+
+        {category === "datasets" ? <DatasetMarketplace onCount={(count) => { setDatasetCount(count); setDatasetCountFailed(false); }} query={query} onQueryChange={setQuery} refreshSignal={datasetRefresh} onOpenDataset={onOpenDataset} onUseDataset={onUseDataset} /> : <>
+        {category === "knowledge" && onOpenKnowledgeBase ? <div className="plugin-market__notice"><span>{t("marketplace.myKnowledgeHint")}</span><button className="plugin-card__button" type="button" onClick={(event) => onOpenKnowledgeBase(event.currentTarget)}>{t("marketplace.myKnowledge")}</button></div> : null}
 
         {enabledNotice ? <p aria-live="polite" className="plugin-market__notice plugin-market__enable-notice" role="status">{t("marketplace.enabledNotice")}</p> : null}
         {failure ? (
