@@ -625,7 +625,12 @@ export const mockBackend = {
 
   async removeProvider(id: string): Promise<void> {
     await wait();
-    mockProviders = mockProviders.filter((profile) => profile.id !== id || profile.isActive);
+    // Mirror backend-core's deleteProfile: removing the selected provider is
+    // allowed and falls back to the first remaining profile (or an empty list).
+    mockProviders = mockProviders.filter((profile) => profile.id !== id);
+    if (mockProviders.length > 0 && !mockProviders.some((profile) => profile.isActive)) {
+      mockProviders = mockProviders.map((profile, index) => ({ ...profile, isActive: index === 0 }));
+    }
   },
 
   async getActiveProvider(): Promise<ProviderProfile | null> {

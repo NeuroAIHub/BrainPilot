@@ -137,6 +137,11 @@ describe("SettingsDialog — section load states (#556 follow-up)", () => {
     expect(html).not.toContain("settings.providers.loadFailed");
   });
 
+  it("offers exactly one add action in the confirmed empty state", () => {
+    const html = render({ providers: ready<ProviderProfile>([]) });
+    expect((html.match(/settings\.providers\.add/g) ?? [])).toHaveLength(1);
+  });
+
   it("keeps cached providers on screen next to a refresh error", () => {
     const html = render({ providers: failed("boom", [profile("kept")]) });
     expect(html).toContain("kept");
@@ -223,13 +228,41 @@ describe("Provider information density", () => {
     expect(primary).not.toContain("sk-1");
     expect(html).toContain("sk-1");
   });
-  it("keeps shared/read-only and health state visible while details are collapsed", () => {
+  it("shows the active default once and omits the disabled default action", () => {
+    const html = render({ providers: ready([profile("only", { isActive: true })]) });
+    const primary = html.replace(/<details[^>]*>[\s\S]*?<\/details>/g, "");
+    expect(primary).toContain("provider-active-pill");
+    expect((primary.match(/settings\.providers\.default/g) ?? [])).toHaveLength(1);
+    expect(primary).not.toContain("settings.providers.use");
+  });
+
+  it("keeps health in the summary and moves read-only access into details", () => {
     const html = render({ providers: ready([profile("Shared", { isShared: true, healthStatus: "healthy" })]) });
     const primary = html.replace(/<details[^>]*>[\s\S]*?<\/details>/g, "");
-    expect(primary).toContain("settings.providers.readOnly");
     expect(primary).toContain("settings.providers.health.healthy");
+    expect(primary).not.toContain("settings.providers.readOnly");
     expect(primary).toContain("settings.providers.test");
     expect(primary).not.toContain("settings.providers.edit");
     expect(primary).not.toContain("settings.providers.remove");
+    expect(html).toContain("settings.providers.readOnly");
+  });
+
+  // R2: a second dot after the provider name read as unexplained chrome. The
+  // health dot now precedes the status text it colors, and the visible text is
+  // the only thing that names the state.
+  it("places the health dot with the status text, not after the provider name", () => {
+    const html = render({ providers: ready([profile("Provider", { healthStatus: "degraded" })]) });
+    const nameRow = html.match(/<strong>([\s\S]*?)<\/strong>/)?.[1] ?? "";
+    expect(nameRow).toContain("provider-color-dot");
+    expect(nameRow).toContain("Provider");
+    expect(nameRow).not.toContain("provider-health-dot");
+
+    const summary = html.match(/<div class="provider-summary">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    expect(summary).toContain("provider-health-dot provider-health-dot--degraded");
+    expect(summary).toContain("settings.providers.health.degraded");
+    expect(summary.indexOf("provider-health-dot")).toBeLessThan(
+      summary.indexOf("settings.providers.health.degraded"),
+    );
+    expect(summary).toContain('aria-hidden="true"');
   });
 });

@@ -17,6 +17,7 @@ import { SettingsDialog, type SettingsTab } from "../settings/SettingsDialog";
 import { AgentsPanel, TracePanel } from "../session/AgentTraceViews";
 import { SandboxBuildingOverlay } from "./SandboxBuildingOverlay";
 import { SandboxStatus } from "./SandboxStatus";
+import { formatSessionCreatedAt, isUntitledSessionTitle } from "./sessionDisplay";
 import { Sidebar } from "../sidebar/Sidebar";
 import { DiskQuotaWarningDialog } from "../quota/DiskQuotaWarningDialog";
 import { DiskQuotaCriticalDialog } from "../quota/DiskQuotaCriticalDialog";
@@ -59,6 +60,9 @@ export function DesktopShell() {
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const [isNarrow, setIsNarrow] = useState(false);
   const isSidebarCollapsed = userCollapsed ?? isNarrow;
+  // ≤860px the expanded sidebar is an overlay drawer (see global.css): it
+  // leaves the grid flow, so the workspace keeps the full viewport width.
+  const isSidebarDrawerOpen = isNarrow && !isSidebarCollapsed;
   const location = useWorkspaceLocation();
   const activePage = workspacePage(location);
   const setActivePage = navigateWorkspace;
@@ -246,6 +250,18 @@ export function DesktopShell() {
     return () => mql.removeEventListener("change", apply);
   }, []);
 
+  // Mobile drawer: Escape collapses the overlay (backdrop tap closes it via
+  // onClick below; selecting a conversation closes it via Sidebar's
+  // onNavigate). Only active ≤860px where the drawer exists.
+  useEffect(() => {
+    if (!isSidebarDrawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUserCollapsed(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSidebarDrawerOpen]);
+
   // Show warning dialog once per page session when disk usage is >= 90% but < 100%
   useEffect(() => {
     const percent = stats?.disk.percentOfQuota ?? 0;
@@ -309,6 +325,19 @@ export function DesktopShell() {
     );
   }
 
+  // D28: a synthesized `Session a1b2c3d4` title reads like a corrupt hash. Show
+  // a localized placeholder plus the creation date instead.
+  const sessionTitle = !currentSession
+    ? t("shell.defaultWorkspace")
+    : !isUntitledSessionTitle(currentSession.title)
+      ? currentSession.title
+      : (() => {
+          const created = formatSessionCreatedAt(currentSession.createdAt);
+          return created
+            ? `${t("shell.untitledSession")} · ${t("shell.sessionCreated", { time: created })}`
+            : t("shell.untitledSession");
+        })();
+
   return (
     <div
       className={`desktop-shell ${isSidebarCollapsed ? "desktop-shell--sidebar-collapsed" : ""} ${
@@ -336,8 +365,20 @@ export function DesktopShell() {
           setIsSidebarResizing(true);
         }}
         onToggle={() => setUserCollapsed(!isSidebarCollapsed)}
+        onNavigate={() => {
+          // Selecting a conversation from the mobile drawer dismisses it.
+          if (isNarrow) setUserCollapsed(true);
+        }}
         confirmNavigation={confirmFileNavigation}
       />
+
+      {isSidebarDrawerOpen ? (
+        <div
+          aria-hidden="true"
+          className="sidebar-drawer-backdrop"
+          onClick={() => setUserCollapsed(true)}
+        />
+      ) : null}
 
       {activePage === "demo" ? (
         <Suspense fallback={<main className="plugin-market__empty" role="status">{t("sidebar.loading")}</main>}>
@@ -376,10 +417,7 @@ export function DesktopShell() {
               className="session-title__name"
               title={currentSession?.id ?? undefined}
             >
-              {currentSession?.title ||
-                (currentSession?.id
-                  ? `${t("shell.sessionLabel")} ${currentSession.id.slice(0, 8)}`
-                  : t("shell.defaultWorkspace"))}
+              {sessionTitle}
             </span>
           </div>
           <div className="workspace-toolbar__actions">

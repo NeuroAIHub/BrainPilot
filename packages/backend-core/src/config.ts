@@ -11,7 +11,7 @@
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { ProviderApi, ProviderAdapter, HealthStatus, ModelHealth } from "@brainpilot/protocol";
+import type { ProviderApi, ProviderAdapter, ProviderContextWindow, HealthStatus, ModelHealth } from "@brainpilot/protocol";
 import { deriveProviderApi, EXAMPLE_MODEL } from "@brainpilot/protocol";
 
 export interface ResolvedProvider {
@@ -145,7 +145,7 @@ export interface StoredProviderProfile {
   apiKeyEnv?: string;
   models: string[];
   /** Explicit model context window. Missing means runtime auto-detection/default. */
-  contextWindow?: 262_144 | 1_000_000 | null;
+  contextWindow?: ProviderContextWindow | null;
   /** Optional output ceiling in tokens; absent uses the runtime default. */
   maxTokens?: number | null;
   /** Model ids that support extended thinking. Missing on legacy profiles means all configured models. */

@@ -913,8 +913,18 @@ export function deriveProviderApi(adapter?: ProviderAdapter): ProviderApi | unde
   }
 }
 
-/** Context-window presets exposed by provider settings. Omission means auto. */
+/**
+ * Context-window presets exposed by provider settings. Omission means auto.
+ *
+ * 32K (32768) and 128K (131072) are the small-window presets needed to match
+ * smaller self-hosted models and to run long-dialogue compaction at a sane
+ * cost; 256K and 1M stay for existing profiles. The set is deliberately closed:
+ * the editor only offers these values, so a stray number (e.g. 40000) must be
+ * rejected instead of persisted as a window the runtime cannot reason about.
+ */
 export const ProviderContextWindowSchema = z.union([
+  z.literal(32_768),
+  z.literal(131_072),
   z.literal(262_144),
   z.literal(1_000_000),
 ]);

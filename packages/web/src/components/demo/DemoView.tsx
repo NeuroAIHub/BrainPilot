@@ -14,7 +14,7 @@ import { FilePreviewView, PreviewSource } from "../files/FilePreviewView";
 import { getPreviewKind, isMarkdown } from "../files/filePreview";
 import { IconButton } from "../primitives/IconButton";
 import { TraceGraphView } from "../session/TraceGraphView";
-import { getNodeKind, getNodeKindLabelKey, relationLabels } from "../session/traceLayout";
+import { formatTraceNodeTitle, getNodeKind, getNodeKindLabelKey, relationLabels } from "../session/traceLayout";
 import {
   buildDemoBundle,
   DemoBundleTooLargeError,
@@ -171,7 +171,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
     return key ? t(key) : kind;
   };
   const formatNodeTitle = (node: TraceNode) =>
-    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title;
+    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const formatAgent = (agent: string) => agent === "host" ? t("trace.origin.system") : agent;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -877,6 +877,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 emptyLabel={nodes.length === 0 ? t("demo.trace.empty") : undefined}
                 formatKind={formatNodeKind}
                 formatNodeTitle={formatNodeTitle}
+                rawNodeTitle={(node) => getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title}
                 formatAgent={formatAgent}
                 formatRelation={(relation) => relationLabels[relation] ? t(`trace.relation.${relation}`) : relation}
                 revokedLabel={t("trace.node.revoked")}

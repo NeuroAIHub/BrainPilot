@@ -16,6 +16,13 @@ import {
   type SourceStatus,
 } from "./mentionLogic";
 
+/**
+ * D01: the placeholder no longer carries the whole `@` tutorial. The first
+ * focus shows a one-time bubble instead; the persisted flag keeps it to once
+ * per browser without touching the `@` feature itself.
+ */
+const MENTION_HINT_SEEN_KEY = "brainpilot.mention-hint.seen.v1";
+
 export type MentionSources = {
   plugins: SourceStatus<MentionPlugin>;
   files: SourceStatus<MentionFile>;
@@ -61,8 +68,58 @@ export function ComposerInput({
 
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [showMentionHint, setShowMentionHint] = useState(false);
+  const mentionHintSeenRef = useRef(false);
   // Keep menu open across blur only when the user is clicking a menu item.
   const suppressBlurCloseRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      mentionHintSeenRef.current =
+        window.localStorage.getItem(MENTION_HINT_SEEN_KEY) === "1";
+    } catch {
+      // Storage unavailable: show the tip again next time; never block focus.
+      mentionHintSeenRef.current = false;
+    }
+    // The composer is autofocused on the first screen, but that autofocus can
+    // land after this effect (and the focus event can fire before React
+    // attaches its handler). Watch briefly for the textarea becoming active so
+    // the first-focus bubble is not lost to the mount race.
+    let interval = 0;
+    const check = () => {
+      if (mentionHintSeenRef.current) {
+        if (interval) window.clearInterval(interval);
+        return;
+      }
+      if (textareaRef.current && document.activeElement === textareaRef.current) {
+        setShowMentionHint(true);
+        if (interval) window.clearInterval(interval);
+      }
+    };
+    check();
+    interval = window.setInterval(check, 100);
+    const timeout = window.setTimeout(() => {
+      if (interval) window.clearInterval(interval);
+    }, 2000);
+    return () => {
+      if (interval) window.clearInterval(interval);
+      window.clearTimeout(timeout);
+    };
+  }, []);
+
+  const markMentionHintSeen = () => {
+    mentionHintSeenRef.current = true;
+    setShowMentionHint(false);
+    try {
+      window.localStorage.setItem(MENTION_HINT_SEEN_KEY, "1");
+    } catch {
+      // Storage unavailable: the bubble simply shows again next visit.
+    }
+  };
+
+  const handleFocus = () => {
+    if (!mentionHintSeenRef.current) setShowMentionHint(true);
+  };
 
   const mentionLabels = useMemo(
     () => ({
@@ -217,6 +274,7 @@ export function ComposerInput({
   };
 
   const handleBlur = () => {
+    if (showMentionHint) markMentionHintSeen();
     if (suppressBlurCloseRef.current) return;
     setMention(null);
   };
@@ -245,6 +303,7 @@ export function ComposerInput({
         value={draft}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onFocus={handleFocus}
         onSelect={handleSelect}
         onClick={handleSelect}
         onKeyUp={handleSelect}
@@ -257,6 +316,12 @@ export function ComposerInput({
         aria-controls={menuOpen ? listboxId : undefined}
         aria-activedescendant={activeOptionId}
       />
+      {showMentionHint && !menuOpen ? (
+        <div className="composer-notice composer-mention-hint" role="status" data-testid="mention-hint">
+          <span className="composer-notice__icon" aria-hidden="true">@</span>
+          <span className="composer-notice__text">{t("chat.mention.hint")}</span>
+        </div>
+      ) : null}
       {menuOpen ? (
         <MentionPicker
           items={items}

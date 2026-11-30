@@ -14,6 +14,7 @@ import { TraceNodeDetail } from "./TraceNodeDetail";
 import { AuditReportsPanel } from "./AuditReportsPanel";
 import {
   formatTime,
+  formatTraceNodeTitle,
   getNodeKind,
   getNodeKindLabelKey,
   getStatusLabelKey,
@@ -175,7 +176,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
     return key ? t(key) : kind;
   };
   const formatNodeTitle = (node: TraceNode) =>
-    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title;
+    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const formatAgent = (agent: string) => agent === "host" ? t("trace.origin.system") : agent;
 
   const allNodes = trace?.nodes ?? [];
@@ -463,6 +464,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                   emptyLabel={emptyLabel}
                   formatKind={formatNodeKind}
                   formatNodeTitle={formatNodeTitle}
+                  rawNodeTitle={(node) => getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title}
                   formatAgent={formatAgent}
                   formatRelation={(relation) => relationLabels[relation] ? t(`trace.relation.${relation}`) : relation}
                   revokedLabel={t("trace.node.revoked")}

@@ -60,3 +60,35 @@ export function groupProviders<T extends Pick<ProviderProfile, "id"> & { isShare
     private: providers.filter((provider) => !isSharedProvider(provider)),
   };
 }
+
+/**
+ * Removing the last remaining private profile leaves an empty list.
+ *
+ * That is a legal state (the empty state offers "Add model service"), but the
+ * user should be told what they are about to clear: the provider list is the
+ * app's only model configuration. For a non-last profile the existing
+ * one-click Remove behavior is unchanged.
+ */
+export function shouldConfirmProviderRemoval<T extends Pick<ProviderProfile, "id"> & { isShared?: boolean }>(
+  providers: readonly T[],
+  provider: T,
+): boolean {
+  if (providers.length !== 1) return false;
+  if (providers[0]?.id !== provider.id) return false;
+  return providerActionPermissions(provider).canRemove;
+}
+
+/** Human-readable protocol name for the provider Details disclosure. */
+export function providerApiLabel(api: string | undefined): string {
+  switch (api) {
+    case "openai-completions":
+      return "OpenAI Completions";
+    case "openai-responses":
+      return "OpenAI Responses";
+    case "azure-openai-responses":
+      return "Azure OpenAI Responses";
+    case "anthropic-messages":
+    default:
+      return "Anthropic Messages";
+  }
+}
