@@ -195,9 +195,9 @@ export function selectionFromSession(
 
 /**
  * Only send a scope the user actually narrowed; otherwise inherit. Empty kinds
- * are omitted, never sent as `[]`: the runtime reads a present empty array as
- * "none of this kind" (protocol/src/domain.ts) while an omitted field inherits
- * everything available.
+ * are omitted rather than sent as `[]`: the runtime now reads both forms as
+ * "everything available", but omitting keeps the payload free of fields that
+ * carry no narrowing.
  */
 export function resourcesForRequest(
   selection: SessionResourceSelection,

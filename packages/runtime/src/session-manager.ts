@@ -1780,10 +1780,11 @@ export class SessionManager {
     }
     if (patch.resources !== undefined) {
       const parsed = resolveSessionResources(patch.resources);
-      // A replacement with every kind omitted ({}), e.g. the composer's
-      // "clear", means "inherit everything". Persist it as absent, not as an
-      // empty scope object, so it cannot be confused with an explicit
-      // `{skillIds: []}` narrowing (present empty array = none of that kind).
+      // A replacement with every scoped kind omitted or empty ({} or
+      // {skillIds: []}), e.g. the composer's "clear", means "inherit
+      // everything". Persist it as absent, not as an empty scope object.
+      // `resolveSessionResources` has already dropped empty scoped-kind arrays;
+      // an empty `builtinToolIds` still survives as an explicit all-off scope.
       const next = parsed && Object.keys(parsed).length > 0 ? parsed : undefined;
       if (!sameSessionResources(next, e.resources)) {
         if (e.runActive) {

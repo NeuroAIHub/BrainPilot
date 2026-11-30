@@ -6,7 +6,11 @@ import { SessionManager } from "../session-manager.js";
 import { mockAgentFactory } from "../agent-factory.js";
 import { McpBridge } from "../mcp-bridge.js";
 import type { AgentSessionFactory } from "../types.js";
-import { filterMcpToolsForSession, toolTogglesForSession } from "../session-resources.js";
+import {
+  filterMcpToolsForSession,
+  resolveSessionResources,
+  toolTogglesForSession,
+} from "../session-resources.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -92,13 +96,26 @@ describe("session resource scoping", () => {
     expect(params.systemTools.map((tool) => tool.name)).not.toContain("get_domain_knowledge_local");
   });
 
-  it("removes local knowledge tools when the conversation selects no knowledge base", async () => {
+  it("keeps local knowledge tools for an empty list and drops them for a non-local selection", async () => {
     const dataRoot = await root();
     const seen: Parameters<typeof mockAgentFactory>[0][] = [];
     const manager = new SessionManager({ dataRoot, persist: false, agentFactory: captureFactory(seen) });
-    const none = await manager.createSession({ resources: { knowledgeBaseIds: [] } });
-    await manager.ensureAgent(none.id, "principal");
-    const withoutKb = seen.find((entry) => entry.sessionId === none.id && entry.agentName === "principal")!;
+    const inherited = await manager.createSession({});
+    await manager.ensureAgent(inherited.id, "principal");
+    const withoutScope = seen.find((entry) => entry.sessionId === inherited.id && entry.agentName === "principal")!;
+    expect(withoutScope.systemTools.map((tool) => tool.name)).toContain("get_domain_knowledge_local");
+    expect(withoutScope.systemTools.map((tool) => tool.name)).toContain("search_papers_local");
+
+    // An empty list is the same as omitting the field: everything stays available.
+    const empty = await manager.createSession({ resources: { knowledgeBaseIds: [] } });
+    await manager.ensureAgent(empty.id, "principal");
+    const withEmpty = seen.find((entry) => entry.sessionId === empty.id && entry.agentName === "principal")!;
+    expect(withEmpty.systemTools.map((tool) => tool.name)).toContain("get_domain_knowledge_local");
+    expect(withEmpty.systemTools.map((tool) => tool.name)).toContain("search_papers_local");
+
+    const narrowed = await manager.createSession({ resources: { knowledgeBaseIds: ["not-local"] } });
+    await manager.ensureAgent(narrowed.id, "principal");
+    const withoutKb = seen.find((entry) => entry.sessionId === narrowed.id && entry.agentName === "principal")!;
     expect(withoutKb.systemTools.map((tool) => tool.name)).not.toContain("get_domain_knowledge_local");
     expect(withoutKb.systemTools.map((tool) => tool.name)).not.toContain("search_papers_local");
 
@@ -141,22 +158,25 @@ describe("session resource scoping", () => {
     expect(names).not.toContain("mcp__beta__two");
   });
 
-  it("treats an omitted kind as inherit and an empty array as none", async () => {
+  it("treats omitted and empty kinds as inherit after normalization", async () => {
     // Omitted toolIds: every MCP server is inherited.
     expect(filterMcpToolsForSession([
       { name: "mcp__a__x" },
       { name: "mcp__b__y" },
-    ], { skillIds: ["cat/a"] })).toEqual([{ name: "mcp__a__x" }, { name: "mcp__b__y" }]);
-    // Present but empty: none of that kind.
+    ], resolveSessionResources({ skillIds: ["cat/a"] }))).toEqual([{ name: "mcp__a__x" }, { name: "mcp__b__y" }]);
+    // Present but empty normalizes away, so it inherits the whole kind too.
+    expect(resolveSessionResources({ toolIds: [] })).toBeUndefined();
     expect(filterMcpToolsForSession([
       { name: "mcp__a__x" },
       { name: "mcp__b__y" },
-    ], { toolIds: [] })).toEqual([]);
-    // Knowledge: omitted inherits the local KB, empty disables it.
-    expect(toolTogglesForSession({ get_domain_knowledge_local: true }, {}))
+    ], resolveSessionResources({ toolIds: [] }))).toEqual([{ name: "mcp__a__x" }, { name: "mcp__b__y" }]);
+    // Knowledge: omitted and empty both inherit the local KB.
+    expect(toolTogglesForSession({ get_domain_knowledge_local: true }, resolveSessionResources({})))
       .toMatchObject({ get_domain_knowledge_local: true });
-    expect(toolTogglesForSession({ get_domain_knowledge_local: true }, { knowledgeBaseIds: [] }))
-      .toMatchObject({ get_domain_knowledge_local: false });
+    expect(toolTogglesForSession(
+      { get_domain_knowledge_local: true },
+      resolveSessionResources({ knowledgeBaseIds: [] }),
+    )).toMatchObject({ get_domain_knowledge_local: true });
   });
 
   it("clears one stored kind and returns a cleared scope to omitted", async () => {
@@ -187,9 +207,13 @@ describe("session resource scoping", () => {
     ) as { resources?: unknown };
     expect(metaCleared.resources).toBeUndefined();
 
-    // An explicit empty array is still a narrowing, not "inherit".
-    const none = await manager.updateSession(session.id, { resources: { skillIds: [] } });
-    expect(none?.resources?.skillIds).toEqual([]);
+    // An explicit empty array now means "all available", not "none".
+    const empty = await manager.updateSession(session.id, { resources: { skillIds: [] } });
+    expect(empty?.resources).toBeUndefined();
+    const metaEmpty = JSON.parse(
+      await readFile(join(dataRoot, ".bp", session.id, "meta.json"), "utf8"),
+    ) as { resources?: unknown };
+    expect(metaEmpty.resources).toBeUndefined();
   });
 
   it("narrows built-in switches but never overrides a global off", () => {

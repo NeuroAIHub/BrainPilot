@@ -40,12 +40,14 @@ export type SessionBuiltinToolId = z.infer<typeof SessionBuiltinToolIdSchema>;
 const ResourceIdSchema = z.string().trim().min(1).max(200);
 
 /**
- * Per-conversation resource scope. Omitted fields inherit the runtime default
- * (everything available); a present empty array means "none of this kind".
+ * Per-conversation resource scope. For the four scoped kinds an omitted field
+ * and an empty array both mean "everything available"; the runtime drops empty
+ * arrays when it parses this value. The schema still accepts them for older
+ * clients.
  *
  * `toolIds` addresses external MCP servers by their configured server name.
- * `builtinToolIds` narrows the built-in tool switches further (global settings
- * still win when a tool is off there).
+ * `builtinToolIds` is an explicit switch list: an empty array means all
+ * built-in tools off. It never turns a globally disabled tool back on.
  */
 export const SessionResourcesSchema = z.object({
   skillIds: z.array(ResourceIdSchema).max(500).optional(),
