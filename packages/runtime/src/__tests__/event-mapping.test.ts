@@ -518,9 +518,14 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       const sys = captured.filter((e) => e.type === "system_message") as Array<{
         level: string;
         message: string;
+        details?: string;
       }>;
-      expect(sys.some((s) => s.level === "info" && /压缩上下文/.test(s.message))).toBe(true);
-      expect(sys.some((s) => s.level === "info" && /压缩完成/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /正在整理前面的对话/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /已整理前面的对话/.test(s.message))).toBe(true);
+      for (const s of sys) {
+        expect(s.message).not.toMatch(/token|Agent|principal|上下文/);
+      }
+      expect(sys.some((s) => s.details?.includes("195,000") && s.details?.includes("24,000"))).toBe(true);
     });
 
     it("failure path → warning system_message with provider detail", async () => {
@@ -537,7 +542,7 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       const warn = captured.find(
         (e) => e.type === "system_message" && (e as { level?: string }).level === "warning",
       ) as { message: string; details?: string } | undefined;
-      expect(warn?.message).toMatch(/压缩失败/);
+      expect(warn?.message).toMatch(/没能整理完成/);
       expect(warn?.details).toContain("provider 429");
     });
   });

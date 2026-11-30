@@ -32,6 +32,7 @@ import type { EventBus } from "./event-bus.js";
 import { ev, newMessageId, newRunId } from "./events.js";
 import { normalizeAgentError, classifyAgentError, type AgentErrorKind } from "./agent-error.js";
 import { contextCompactionFailureCode } from "./context-compaction.js";
+import { compactionCopy } from "./compaction-copy.js";
 import {
   cloneAgentStats,
   emptyAgentStats,
@@ -780,8 +781,9 @@ export class MasAgent {
     // caller has it, else the normalized headline) so the delivery loop can pick
     // self-retry vs escalation.
     this._lastErrorKind = classifyAgentError(raw ?? message);
+    const displayName = this.name === "principal" ? "BrainPilot" : this.name;
     this.bus.emit(
-      ev.systemMessage(this.sessionId, "error", `⚠️ Agent ${this.name} 遇到错误: ${message}`, {
+      ev.systemMessage(this.sessionId, "error", `⚠️ ${displayName} 遇到错误: ${message}`, {
         agent: this.name,
         details,
         recoverable: this._lastErrorKind === "retryable",
@@ -813,10 +815,8 @@ export class MasAgent {
         const cs = e as Extract<PiAgentEvent, { type: "compaction_start" }>;
         const reason = normalizeCompactionReason(cs.reason);
         this.bus.emit(ev.compactionStart(ctx, reason));
-        this.emitCompactionSystemMessage(
-          "info",
-          `🗜️ Agent ${this.name} 正在压缩上下文 (${COMPACTION_REASON_LABEL[reason]})…`,
-        );
+        const copy = compactionCopy({ phase: "start", reason });
+        this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         return;
       }
 
@@ -838,7 +838,6 @@ export class MasAgent {
             firstKeptEntryId: r?.firstKeptEntryId,
           }),
         );
-        const label = COMPACTION_REASON_LABEL[reason];
         if (errorMessage) {
           if (!aborted) {
             const existingCode = contextCompactionFailureCode(errorMessage);
@@ -847,25 +846,36 @@ export class MasAgent {
               : "Context compaction failed: [CONTEXT_COMPACTION_SUMMARY_FAILED] "
                 + `Summary request failed: ${errorMessage.replace(/^Auto-compaction failed:\s*/i, "")}`;
           }
-          this.emitCompactionSystemMessage("warning", `⚠️ Agent ${this.name} 上下文压缩失败 (${label})`, errorMessage);
+          const copy = compactionCopy({
+            phase: "failed",
+            reason,
+            detail: errorMessage,
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         } else if (aborted) {
-          this.emitCompactionSystemMessage("info", `🛑 Agent ${this.name} 上下文压缩已中止`);
+          const copy = compactionCopy({ phase: "aborted", reason });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         } else if (typeof r?.summary === "string" && r.summary.trim() === "") {
           // Pi 1.7.0 accepts an empty summary on a normal stop and appends an
           // empty compaction checkpoint. Treat it as a failure instead of
           // silently dropping the conversation.
           this.pendingCompactionError =
             "Context compaction failed: [CONTEXT_COMPACTION_EMPTY_SUMMARY] Summary request returned an empty summary";
-          this.emitCompactionSystemMessage(
-            "warning", `⚠️ Agent ${this.name} 上下文压缩失败 (${label})`, "empty summary",
-          );
+          const copy = compactionCopy({
+            phase: "failed",
+            reason,
+            detail: "empty summary",
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         } else {
           this.pendingCompactionError = undefined;
-          const delta =
-            r?.tokensBefore !== undefined && r?.estimatedTokensAfter !== undefined
-              ? `：${r.tokensBefore.toLocaleString()} → ~${r.estimatedTokensAfter.toLocaleString()} tokens`
-              : "";
-          this.emitCompactionSystemMessage("info", `✅ Agent ${this.name} 上下文压缩完成 (${label})${delta}`);
+          const copy = compactionCopy({
+            phase: "end",
+            reason,
+            tokensBefore: r?.tokensBefore,
+            estimatedTokensAfter: r?.estimatedTokensAfter,
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         }
         return;
       }
@@ -1087,12 +1097,6 @@ type CompactionReason = "manual" | "threshold" | "overflow";
 function normalizeCompactionReason(r: unknown): CompactionReason {
   return r === "threshold" || r === "overflow" ? r : "manual";
 }
-const COMPACTION_REASON_LABEL: Record<CompactionReason, string> = {
-  manual: "手动",
-  threshold: "接近上下文上限",
-  overflow: "上下文溢出",
-};
-
 function safeStringify(v: unknown): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;

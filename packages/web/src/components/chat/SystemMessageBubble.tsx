@@ -3,6 +3,8 @@ import type { SystemMessageView } from "../../contracts/backend";
 import { classifyProviderFailure, providerFailureMessageKey } from "../../contexts/errorRecovery";
 import { useT } from "../../i18n/useT";
 import { workspaceRestorePresentation } from "./workspaceRestorePresentation";
+import { compactionPresentation } from "./compactionPresentation";
+import { displayAgentName } from "./agentName";
 
 export interface SystemMessageRecoveryProps {
   failedPrompt?: string;
@@ -45,10 +47,12 @@ export function SystemMessageBubble({
     level === "warning" ? "chat.system.warning" :
     "chat.system.info";
   const category = view.terminal ? classifyProviderFailure(view) : null;
+  const compaction = category ? null : compactionPresentation(view, t);
   const message = category
     ? t(providerFailureMessageKey(category))
-    : restorePresentation?.message ?? view.message;
-  const details = view.details ?? (category ? view.message : undefined);
+    : restorePresentation?.message ?? compaction?.message ?? view.message;
+  const details = compaction?.details ?? view.details ?? (category ? view.message : undefined);
+  const agentLabel = displayAgentName(view.agent, t);
   const canRetry = Boolean(
     category
     && category !== "context"
@@ -73,7 +77,7 @@ export function SystemMessageBubble({
       <div className="system-message__head">
         <Icon size={15} className="system-message__icon" aria-hidden="true" />
         <span className="system-message__label">{restorePresentation?.title ?? t(labelKey)}</span>
-        {view.agent ? <span className="system-message__agent">{view.agent}</span> : null}
+        {agentLabel ? <span className="system-message__agent">{agentLabel}</span> : null}
       </div>
       <p className="system-message__text">{message}</p>
       {category ? (

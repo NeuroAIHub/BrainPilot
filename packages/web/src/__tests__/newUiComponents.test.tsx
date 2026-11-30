@@ -38,6 +38,24 @@ describe("SystemMessageBubble — 4 levels", () => {
     expect(html).toContain('role="alert"');
   });
 
+  it("renders a friendly principal name and plain compaction copy", () => {
+    const html = renderToStaticMarkup(
+      <SystemMessageBubble
+        view={{
+          level: "info",
+          message: "✅ Agent principal 上下文压缩完成 (接近上下文上限)：25,857 → ~19,752 tokens",
+          agent: "principal",
+          recoverable: true,
+        }}
+      />,
+    );
+    expect(html).toContain("chat.agent.principal");
+    expect(html).toContain("chat.compaction.done");
+    expect(html).not.toContain("Agent principal");
+    expect(html).toContain("<details");
+    expect(html).toContain("25,857");
+  });
+
   it("renders an expandable details block when details present", () => {
     const html = renderToStaticMarkup(
       <SystemMessageBubble

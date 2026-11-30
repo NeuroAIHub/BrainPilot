@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { ChatMessage } from "../../contracts/backend";
 import { buildRenderItems } from "../../contexts/messageGroups";
 import { useT } from "../../i18n/useT";
+import { displayAgentName } from "./agentName";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
@@ -424,7 +425,9 @@ function MessageStreamImpl({
     }
 
     const isExpert = message.role === "assistant" && !!message.agent && message.agent !== "principal";
-    const displayName = message.agent || (message.role === "system" ? "system" : "principal");
+    const displayName = message.agent
+      ? displayAgentName(message.agent, t)
+      : (message.role === "system" ? "system" : displayAgentName("principal", t));
     const isLive = message.id === liveStreamingId;
     const timing = elapsedLabel(message);
     const hasContent = !!message.content.trim();
