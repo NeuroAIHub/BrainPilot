@@ -54,6 +54,15 @@ export function denySharedWriteReason(rawPath: string): string {
   return `shared root is read-only: ${rawPath}`;
 }
 
+/**
+ * True only for the ephemeral-write denial above. The user-facing bubble
+ * rewrites this one message (its body embeds a container path and English
+ * instructions); every other tool error keeps its original details.
+ */
+export function isDurableWriteDenial(reason: string): boolean {
+  return reason.trimStart().startsWith("Refusing write outside durable storage (");
+}
+
 export function denyPathEscapeReason(label: string, rawPath: string): string {
   return `path escapes ${label}: ${rawPath}`;
 }

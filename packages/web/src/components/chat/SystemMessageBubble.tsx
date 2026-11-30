@@ -56,8 +56,17 @@ export function SystemMessageBubble({
   const missingReason =
     (level === "warning" || level === "error" || level === "fatal")
     && !(baseMessage ?? "").trim();
-  const message = missingReason ? t("chat.system.noReason") : baseMessage;
-  const details = compaction?.details ?? view.details ?? (category ? view.message : undefined);
+  // Feedback 06 — write-denied gets product language instead of the runtime's
+  // English denial, which embeds a container path the user cannot use.
+  const writeDenied = view.code === "TOOL_WRITE_DENIED";
+  const message = writeDenied
+    ? t("chat.system.writeDenied")
+    : missingReason
+      ? t("chat.system.noReason")
+      : baseMessage;
+  const details = writeDenied
+    ? t("chat.system.writeDeniedDetails")
+    : compaction?.details ?? view.details ?? (category ? view.message : undefined);
   const agentLabel = displayAgentName(view.agent, t);
   const canRetry = Boolean(
     category

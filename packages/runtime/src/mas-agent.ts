@@ -50,6 +50,7 @@ import {
   domainResourceUsageOnStart,
   domainResourceUsageOnSuccess,
 } from "./domain-resources.js";
+import { isDurableWriteDenial } from "./managed-path-rewrite.js";
 
 export type AgentStatus = "idle" | "running" | "error" | "stopped";
 export type ToolInterruptResult = {
@@ -486,15 +487,23 @@ export class MasAgent {
       // Never put the raw tool error in the bubble body: it may contain a
       // provider JSON blob, an absolute path, or a stack trace. Keep it in the
       // expandable details, and give the user an action-shaped headline.
+      //
+      // The durable-storage denial is the one exception: its raw text is an
+      // English instruction with a container path the user cannot reach. Keep
+      // that exact text on the tool result (the model must retry against it)
+      // but hand the bubble a code + product-safe details instead.
+      const writeDenied = isDurableWriteDenial(resultStr);
       const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
-      const headline = timedOut
-        ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
-        : "这一步失败了，正在换方式";
+      const headline = writeDenied
+        ? "这个位置不能写。"
+        : timedOut
+          ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
+          : "这一步失败了，正在换方式";
       this.bus.emit(
         ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
-          details: resultStr,
-          code: timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
+          ...(writeDenied ? {} : { details: resultStr }),
+          code: writeDenied ? "TOOL_WRITE_DENIED" : timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
           recoverable: true,
         }),
       );
