@@ -4,7 +4,14 @@
  * The only production failures attributable to bash were 27 calls that omitted
  * `timeout`, 18 empty objects, and 4 values above the ceiling. The timeout is
  * optional again (default 120s), oversized values run at 300s with a
- * model-facing note, and genuinely invalid deadlines still fail before execute.
+ * model-facing note, and every other input keeps the pre-#24a behavior.
+ *
+ * Pi coerces schema values before `execute` (`validation.js:49-60`, coerce:
+ * true), so `"30"` used to become 30 and `true` used to become 1. The wrapper
+ * must not reject those raw shapes ahead of Pi. Explicit `null` is the one
+ * exception: while `timeout` was required a null was coerced to 0 and failed
+ * `minimum: 1`; now that it is optional Pi would drop the null as "omitted",
+ * so the wrapper rejects it to preserve the historical failure.
  */
 import { describe, expect, it, vi } from "vitest";
 import { runToolCall } from "@earendil-works/pi-agent-core";
@@ -87,25 +94,51 @@ describe("#24a bash timeout compatibility", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("rejects sub-second and non-numeric deadlines before execute", async () => {
+  // The exact table from the #24a regression: values Pi can coerce must keep
+  // executing with the coercion result, not be rejected before validation.
+  const coercible = [
+    { label: '"30"', timeout: "30", seconds: 30 },
+    { label: "true", timeout: true, seconds: 1 },
+    { label: "30.5", timeout: 30.5, seconds: 30.5 },
+  ] as const;
+
+  it.each(coercible)("keeps $label executing as $seconds seconds", async ({ timeout, seconds }) => {
+    const execute = vi.fn(async () => ({ content: [{ type: "text", text: "ran" }] }));
+    const wrapped = wrapCancellableBash(bashDefinition(execute), new Map());
+
+    const outcome = await run(wrapped as never, { command: "pwd", timeout });
+
+    expect(outcome.isError).toBe(false);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]![1]).toEqual({ command: "pwd", timeout: seconds });
+  });
+
+  const invalid = [
+    { label: '"abc"', timeout: "abc", error: /expected number, got string/ },
+    { label: "null", timeout: null, error: /at least 1 second/ },
+    { label: "0", timeout: 0, error: /expected >= 1/ },
+    { label: "-1", timeout: -1, error: /expected >= 1/ },
+    { label: "{}", timeout: {}, error: /expected number, got object/ },
+  ] as const;
+
+  it.each(invalid)("rejects $label before execute", async ({ timeout, error }) => {
     const execute = vi.fn(async () => ({ content: [] }));
     const wrapped = wrapCancellableBash(bashDefinition(execute), new Map());
 
-    for (const timeout of [0, -1, 0.5, "30", Number.NaN, Number.POSITIVE_INFINITY]) {
-      await expect(wrapped.execute("tc", { command: "pwd", timeout }, undefined))
-        .rejects.toThrow(/at least 1 second/);
-    }
+    const outcome = await run(wrapped as never, { command: "pwd", timeout });
+
+    expect(outcome.isError).toBe(true);
+    expect(text(outcome.result)).toMatch(error);
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("rejects raw non-numeric deadlines before Pi's schema coercion", async () => {
+  it("rejects numeric deadlines below one second when execute is called directly", async () => {
     const execute = vi.fn(async () => ({ content: [] }));
     const wrapped = wrapCancellableBash(bashDefinition(execute), new Map());
 
-    for (const timeout of ["30", true, null, {}]) {
-      const outcome = await run(wrapped as never, { command: "pwd", timeout });
-      expect(outcome.isError).toBe(true);
-      expect(text(outcome.result)).toMatch(/at least 1 second/);
+    for (const timeout of [0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(wrapped.execute("tc", { command: "pwd", timeout }, undefined))
+        .rejects.toThrow(/at least 1 second/);
     }
     expect(execute).not.toHaveBeenCalled();
   });

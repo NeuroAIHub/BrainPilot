@@ -346,7 +346,9 @@ function prependTimeoutLimitNote(result: unknown): unknown {
  * Preserve Pi's official Bash behavior while always bounding a foreground
  * command. `timeout` is optional here (the successful production traffic
  * overwhelmingly omits it); an omitted value means 120s and an oversized value
- * is clamped to 300s. Non-numeric or sub-second deadlines still fail.
+ * is clamped to 300s. Everything else keeps Pi's own coercion and validation:
+ * `"30"` and `true` are coerced by the schema as before, while a value that
+ * cannot become a number of at least 1s still fails.
  */
 export function wrapCancellableBash(
   officialBash: BashDefinition,
@@ -372,15 +374,18 @@ export function wrapCancellableBash(
       },
       required: required.filter((name) => name !== "timeout"),
     },
-    // Pi coerces schema values before `execute` ("30" -> 30, true -> 1,
-    // null -> omitted). Reject a raw non-number here so the documented
-    // "must be a number" contract is enforced before that coercion.
+    // Before #24a `timeout` was required, so Pi never treated an explicit null
+    // as "omitted": it coerced null to 0 and the `minimum: 1` check rejected it.
+    // Since the property is optional now, Pi would drop a null as if it were
+    // absent and the call would silently run with the 120s default. Reject only
+    // that historical edge here; every coercible value ("30" -> 30, true -> 1)
+    // still goes through Pi's own coercion and range validation.
     prepareArguments: (input: unknown) => {
-      if (input && typeof input === "object" && !Array.isArray(input)) {
-        const timeout = (input as Record<string, unknown>).timeout;
-        if (timeout !== undefined && typeof timeout !== "number") {
-          throw new Error("bash timeout must be a number of at least 1 second");
-        }
+      if (
+        input && typeof input === "object" && !Array.isArray(input)
+        && (input as Record<string, unknown>).timeout === null
+      ) {
+        throw new Error("bash timeout must be a number of at least 1 second");
       }
       return input;
     },

@@ -94,6 +94,9 @@ describe("cancellable Pi bash wrapper", () => {
       undefined,
     );
     await expect(wrapped.execute("zero", { command: "pwd", timeout: 0 }, undefined)).rejects.toThrow(/at least 1/i);
+    // Direct `execute` bypasses Pi's schema coercion, so a raw string is still
+    // rejected at this layer; the model-facing path is covered in
+    // tool-args-bash-timeout.test.ts ("30" coerces to 30).
     await expect(wrapped.execute("text", { command: "pwd", timeout: "30" }, undefined)).rejects.toThrow(/at least 1/i);
   });
 });
