@@ -1432,7 +1432,6 @@ export function FileSidebar({
                 <p className="file-sidebar__error-text">{formatSidebarError(error, t)}</p>
                 {error === t("files.error.notRunning") ? (
                   <>
-                    <p className="file-sidebar__error-hint">{t("files.error.notRunningHint")}</p>
                     <button
                       type="button"
                       className="file-sidebar__error-cta settings-button settings-button--ghost"

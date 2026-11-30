@@ -96,8 +96,7 @@ describe("error-case-01 duplicate send", () => {
     expect(events.filter((event) => event.type === "system_message" && (event.level === "error" || event.level === "fatal"))).toHaveLength(0);
 
     const label = messages["zh-CN"]["chat.queue.label"] ?? "";
-    expect(label).toContain("排队中");
-    expect(label).toMatch(/本轮|稍候|正在处理/);
+    expect(label).toBe("排队中");
 
     releases.get(session.id)?.();
   });

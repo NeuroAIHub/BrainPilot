@@ -28,7 +28,7 @@ const raw = [
 describe("error-case-04 no model service", () => {
   it("blocks send, shows the Add Provider CTA, and renders no setup path", () => {
     const normalized = normalizeAgentError(raw);
-    expect(normalized.message).toContain("还没有模型服务");
+    expect(normalized.message).toBe("未配置模型服务");
     expect(normalized.message).not.toMatch(/\/login|node_modules|\/root/);
 
     const notice = resolveComposerProviderNotice({
@@ -59,7 +59,7 @@ describe("error-case-04 no model service", () => {
     };
     expect(classifyProviderFailure(view)).toBe("noProvider");
     const { primary } = renderBubble(view, { onOpenProviderSettings: () => {} });
-    expect(primary).toContain("还没有模型服务");
-    expect(primary).toContain("去模型服务");
+    expect(primary).toContain("未配置模型服务");
+    expect(primary).toContain("模型服务");
   });
 });

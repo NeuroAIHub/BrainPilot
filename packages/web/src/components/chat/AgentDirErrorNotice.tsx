@@ -48,6 +48,8 @@ export function AgentDirErrorNotice({
       <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
       <span className="composer-notice__text">
         {t("chat.agentDir.unwritable", { path: info.path })}
+        <br />
+        <small>{t("chat.agentDir.hint")}</small>
         <details>
           <summary>{t("chat.system.details")}</summary>
           <code>{diagnostics}</code>

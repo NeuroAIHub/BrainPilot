@@ -112,12 +112,6 @@ export function GlobalOverview({
           </div>
         </dl>
       </DetailsSection>
-
-      <p className="agent-network__overview-tip">
-        {t("overview.tipPrefix")}
-        <strong>{t("network.tab.analytics")}</strong> / <strong>{t("network.tab.timeline")}</strong>
-        {t("overview.tipSuffix")}
-      </p>
     </div>
   );
 }

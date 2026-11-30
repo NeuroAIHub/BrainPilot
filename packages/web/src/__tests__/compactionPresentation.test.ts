@@ -17,7 +17,7 @@ describe("compaction presentation", () => {
       view("✅ Agent principal 上下文压缩完成 (接近上下文上限)：25,857 → ~19,752 tokens"),
       (key, vars) => translate("zh-CN", key, vars),
     );
-    expect(zh?.message).toBe("已整理前面的对话，可以继续了。");
+    expect(zh?.message).toBe("已整理，可继续");
     expect(zh?.message).not.toContain("Agent");
     expect(zh?.details).toContain("25,857");
     expect(zh?.details).toContain("19,752");
@@ -26,7 +26,7 @@ describe("compaction presentation", () => {
       view("🗜️ Agent principal 正在压缩上下文 (接近上下文上限)…"),
       (key, vars) => translate("en-US", key, vars),
     );
-    expect(en?.message).toBe("Tidying up the earlier conversation so we can keep going…");
+    expect(en?.message).toBe("Compacting…");
     expect(en?.message).not.toContain("Agent");
   });
 

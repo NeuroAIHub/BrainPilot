@@ -47,24 +47,18 @@ describe("resource page round 2 — the plugin grid is a stable two-column flow"
 });
 
 describe("resource page round 2 — one page title for every tab", () => {
-  it("keeps 资源 and the page subtitle, moving the dataset sentence to a small note below the tabs", () => {
+  it("keeps 资源 only: the page subtitle and dataset note are removed", () => {
     const datasets = resourceHeaderCopy("datasets");
     expect(datasets.titleKey).toBe("marketplace.title");
-    expect(datasets.subtitleKey).toBe("marketplace.subtitle");
-    expect(datasets.noteKey).toBe("datasets.librarySubtitle");
     expect(translate("zh-CN", datasets.titleKey)).toBe("资源");
-    expect(translate("zh-CN", datasets.subtitleKey)).toBe(
-      "挑你需要的装进来，研究时直接调用。",
-    );
-    expect(translate("zh-CN", datasets.noteKey!)).toBe(
-      "找数据、看大小，下载到本机就能用。",
-    );
-    expect(resourceHeaderCopy("plugins").noteKey).toBeNull();
+    expect(translate("zh-CN", datasets.subtitleKey)).toBe("");
+    expect(translate("zh-CN", datasets.noteKey!)).toBe("");
 
     const marketplace = source("../components/plugins/PluginMarketplace.tsx");
     expect(marketplace).toContain("t(header.titleKey)");
-    expect(marketplace).toContain("t(header.subtitleKey)");
-    expect(marketplace).toContain("plugin-market__tab-note");
+    expect(marketplace).not.toContain("t(header.subtitleKey)");
+    expect(marketplace).not.toContain("plugin-market__tab-note");
+    expect(marketplace).not.toContain("t(header.noteKey)");
     expect(marketplace).not.toContain("datasets.libraryTitle");
   });
 });

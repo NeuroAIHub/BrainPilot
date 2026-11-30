@@ -281,7 +281,7 @@ describe("round 2 — advanced information explains technical identifiers in Chi
     expect(advanced).toContain("local");
     expect(advanced).toContain("本机部署");
     expect(advanced).toContain("read:workspace");
-    expect(advanced).toContain("读取你工作区里的文件");
+    expect(advanced).toContain("读取工作区文件");
     expect(advanced).toContain("network");
     expect(advanced).toContain("访问网络");
   });
@@ -315,7 +315,8 @@ describe("round 2 — uninstall uses the same modal pattern as trust", () => {
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain("卸载插件");
     expect(html).toContain("脑影像查看器");
-    expect(html).toContain("已安装文件和本地启用状态");
+    expect(html).toContain("删除插件文件和启用状态");
+    expect(html).toContain("卸载后无法恢复");
     expect(html).toContain("取消");
     expect(html).toContain("卸载");
     expect(html).toContain("plugin-trust-dialog");
@@ -356,7 +357,7 @@ describe("round 2 — preview host, settings row and copy", () => {
     expect(en["files.preview.pluginLoading"]).toBe("Loading preview plugin...");
     expect(zh["files.preview.pluginReading"]).toContain("正在读取");
     expect(en["files.preview.pluginReading"]).toBe("Reading file...");
-    expect(zh["files.preview.pluginTimeout"]).toContain("未能及时就绪");
+    expect(zh["files.preview.pluginTimeout"]).toBe("预览插件超时");
     expect(en["files.preview.pluginFailed"]).toContain("failed to load");
     expect(zh["files.preview.pluginMissingMember"]).toContain("{member}");
     expect(zh["files.preview.pluginTooLarge"]).toContain("50 MiB");

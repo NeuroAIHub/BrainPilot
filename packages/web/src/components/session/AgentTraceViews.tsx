@@ -112,7 +112,6 @@ export function AgentsPanel() {
         <header className="workspace-panel__header">
           <div>
             <h2 id="agents-panel-heading">{t("trace.agents.title")}</h2>
-            <p className="workspace-panel__description">{t("trace.agents.desc")}</p>
           </div>
         </header>
 
@@ -359,7 +358,6 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
         <header className="workspace-panel__header trace-header">
           <div>
             <h2 id="trace-panel-heading">{t("trace.title")}</h2>
-            <p className="workspace-panel__description">{t("trace.desc")}</p>
           </div>
           <div className="trace-toolbar">
             <button

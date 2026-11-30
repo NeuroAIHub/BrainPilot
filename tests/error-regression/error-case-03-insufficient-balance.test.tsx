@@ -32,8 +32,8 @@ describe("error-case-03 insufficient balance", () => {
       onOpenProviderSettings: () => {},
     });
 
-    expect(primary).toContain("账户余额不足");
-    expect(primary).toContain("去模型服务");
+    expect(primary).toContain("余额不足");
+    expect(primary).toContain("模型服务");
     expect(primary).not.toContain('{"error"');
     expect(primary).not.toContain("req-balance");
   });

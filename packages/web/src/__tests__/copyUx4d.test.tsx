@@ -55,9 +55,8 @@ describe("copy-ux 4d — one user-facing term per concept", () => {
 });
 
 describe("copy-ux 4d — required plain-language replacements", () => {
-  it("D03 queue label explains what happens", () => {
-    expect(zh["chat.queue.label"]).toContain("排队中");
-    expect(zh["chat.queue.label"]).toContain("本轮结束后");
+  it("D03 queue label is a short status", () => {
+    expect(zh["chat.queue.label"]).toBe("排队中");
   });
 
   it("D05 attachment notice hides the internal directory", () => {
@@ -66,13 +65,13 @@ describe("copy-ux 4d — required plain-language replacements", () => {
   });
 
   it("D06 saved-model error avoids container/hot-reload jargon", () => {
-    expect(zh["chat.error.reloadConfig"]).toContain("重启工作环境");
+    expect(zh["chat.error.reloadConfig"]).toBe("重启后生效");
     expect(zh["chat.error.reloadConfig"]).not.toContain("容器");
     expect(zh["ctx.sandbox.reloadFailed"]).not.toContain("热更新");
   });
 
   it("D07 SSE parse error becomes an actionable connection message", () => {
-    expect(zh["ctx.sse.parseError"]).toBe("实时连接中断，正在自动重连");
+    expect(zh["ctx.sse.parseError"]).toBe("连接中断，正在重连");
     expect(en["ctx.sse.parseError"]).toMatch(/reconnect/i);
   });
 
@@ -85,15 +84,10 @@ describe("copy-ux 4d — required plain-language replacements", () => {
     expect(zh["network.detail.noMcpTools"]).toBe("没有接入外部工具");
   });
 
-  it("D13 profile copy uses 智能体 throughout", () => {
-    for (const key of [
-      "profile.principal.desc",
-      "profile.librarian.desc",
-      "profile.trace.desc",
-      "profile.default.role",
-      "profile.default.desc",
-    ]) {
-      expect(zh[key]).toContain("智能体");
+  it("D13 profile copy names the agent without the English word", () => {
+    expect(zh["profile.default.desc"]).toContain("智能体");
+    for (const key of ["profile.principal.desc", "profile.librarian.desc", "profile.trace.desc"]) {
+      expect(zh[key]).not.toMatch(/Agent/);
     }
   });
 
@@ -117,7 +111,7 @@ describe("copy-ux 4d — required plain-language replacements", () => {
   });
 
   it("D21 plugin trust warning speaks about the user's computer", () => {
-    expect(zh["marketplace.executionTrustConfirm"]).toContain("在你的电脑上运行代码");
+    expect(zh["marketplace.executionTrustConfirm"]).toContain("在本机运行代码");
     expect(zh["marketplace.executionTrustConfirm"]).not.toContain("宿主进程");
   });
 
@@ -129,12 +123,12 @@ describe("copy-ux 4d — required plain-language replacements", () => {
   });
 
   it("D27 search failure reassures the user and offers diagnostics", () => {
-    expect(zh["search.error.reassurance"]).toContain("不影响你的数据");
-    expect(zh["search.copyDiagnostics"]).toBe("复制诊断信息");
+    expect(zh["search.error.reassurance"]).toBe("不影响已有数据");
+    expect(zh["search.copyDiagnostics"]).toBe("复制诊断");
   });
 
   it("D28 untitled sessions are named without a hash", () => {
-    expect(zh["shell.untitledSession"]).toBe("未命名会话");
+    expect(zh["shell.untitledSession"]).toBe("未命名对话");
     expect(zh["shell.sessionCreated"]).toContain("创建于");
   });
 
@@ -149,11 +143,12 @@ describe("copy-ux 4d — required plain-language replacements", () => {
       expect(zh[key]).toBe("描述你的研究问题…");
     }
     expect(zh["chat.mention.hint"]).toContain("@");
-    expect(zh["chat.mention.hint"]).toContain("外部工具");
+    expect(zh["chat.mention.hint"]).toContain("工具或文件");
   });
 
-  it("D02 the process step is labelled as a tip, not a checklist item", () => {
-    expect(zh["chat.onboarding.tip"]).toBe("提示");
+  it("D02 the explanatory tip is removed from the first screen", () => {
+    expect(zh["chat.onboarding.tip"]).toBe("");
+    expect(zh["chat.onboarding.step.track"]).toBe("");
   });
 });
 
@@ -201,7 +196,7 @@ describe("copy-ux 4d — component contracts", () => {
     expect(text).not.toContain(".tech`");
   });
 
-  it("D02 renders the third item as a tip rather than a numbered step", () => {
+  it("D02 hides the card once every step is done", () => {
     const html = renderToStaticMarkup(
       <OnboardingCard
         steps={[true, true, false]}
@@ -211,9 +206,7 @@ describe("copy-ux 4d — component contracts", () => {
         t={(key) => zh[key] ?? key}
       />,
     );
-    expect(html).toContain("onboarding-card__tip");
-    expect(html).toContain("提示");
-    expect(html).not.toContain("onboarding-card__step--static");
+    expect(html).toBe("");
   });
 
   it("D28 detects synthesized placeholder titles", () => {

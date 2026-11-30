@@ -32,12 +32,14 @@ describe("system_message mapping", () => {
       level: "fatal",
       message: "m",
       details: "stacktrace",
+      hint: "provider said no",
       agent: "librarian",
       recoverable: true,
       terminal: true,
     } as WebSocketEvent);
     expect(v.recoverable).toBe(true);
     expect(v.details).toBe("stacktrace");
+    expect(v.hint).toBe("provider said no");
     expect(v.agent).toBe("librarian");
     expect(v.terminal).toBe(true);
   });

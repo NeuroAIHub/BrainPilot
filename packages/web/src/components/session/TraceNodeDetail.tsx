@@ -143,7 +143,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           </span>
         ) : null}
       </div>
-      {node.confidence ? <p className="trace-detail__confidence-hint">{t("trace.node.confidenceHint")}</p> : null}
       <p>{nodeSummary}</p>
       {node.errorMessage ? (
         <section className="trace-detail__section trace-detail__section--error">
@@ -289,7 +288,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
       </DetailsSection>
       ) : null}
       <DetailsSection key={`${node.id}:technical`} summary={t("trace.details.technical")}>
-        <p className="trace-detail__technical-hint">{t("trace.node.technicalHint")}</p>
         <dl className="trace-detail__technical">
           <div>
             <dt>{t("trace.technical.nodeId")}</dt>

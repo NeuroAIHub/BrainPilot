@@ -1067,7 +1067,6 @@ export function AgentDetail({
 
       {/* ---- Display options — one disclosure for per-agent and global rules ---- */}
       <DetailsSection className="agent-network__display-options" summary={t("network.detail.displayOptions")}>
-        <p className="agent-network__detail-text">{t("network.detail.displayOptionsHint")}</p>
         <section className="agent-network__detail-section">
           <h4><Filter size={13} /> {t("network.detail.displayFilters")}</h4>
           <FilterChipBar agentName={agent.name} filter={filter} onChange={onFilterChange} />
@@ -1081,7 +1080,6 @@ export function AgentDetail({
           />
         </section>
         <DetailsSection className="agent-network__filter-tech" summary={t("network.detail.techDetails")}>
-          <p className="agent-network__detail-text">{t("network.detail.techHint")}</p>
           <ul className="agent-network__filter-tech-list">
             {messageFilters.map((rule) => (
               <li key={rule.id}>
@@ -1385,7 +1383,7 @@ function GlobalFilterList({
   return (
     <ul className="global-filter-list" role="group" aria-label={t("network.detail.globalFilters")}>
       {rules.map((rule) => {
-        const { label, description } = localized(rule);
+        const { label } = localized(rule);
         const showCount = rule.id === HIDE_NON_FATAL_AGENT_ERRORS && rule.enabled && hiddenErrorsCount > 0;
         return (
           <li className="global-filter-list__item" key={rule.id}>
@@ -1407,7 +1405,6 @@ function GlobalFilterList({
                 ) : null}
               </span>
             </label>
-            <p className="global-filter-list__description">{description}</p>
           </li>
         );
       })}

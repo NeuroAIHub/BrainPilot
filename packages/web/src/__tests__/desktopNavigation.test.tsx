@@ -92,7 +92,7 @@ describe("ResourcesUnavailablePage", () => {
       expect(text).not.toContain("即将");
     }
     // ...and it says what is actually true of this deployment.
-    expect(en["marketplace.unavailable.description"]).toContain("switched off");
+    expect(en["marketplace.unavailable.description"]).toContain("disabled");
   });
 });
 

@@ -39,33 +39,33 @@ export function compactionCopy(input: CompactionCopyInput): CompactionCopy {
     case "start":
       return {
         level: "info",
-        message: "正在整理前面的对话，以便继续…",
-        details: `触发方式：${reason}。`,
+        message: "整理对话中…",
+        details: `触发方式：${reason}`,
       };
     case "aborted":
       return {
         level: "info",
-        message: "已停止整理前面的对话。",
-        details: `触发方式：${reason}。`,
+        message: "已停止整理",
+        details: `触发方式：${reason}`,
       };
     case "failed": {
       const detail = input.detail?.trim();
       return {
         level: "warning",
-        message: "前面的对话暂时没能整理完成，可以重试或新开一段对话。",
-        details: [`触发方式：${reason}。`, detail].filter(Boolean).join("\n"),
+        message: "整理失败",
+        details: [`触发方式：${reason}`, detail].filter(Boolean).join("\n"),
       };
     }
     case "end": {
       const before = formatTokens(input.tokensBefore);
       const after = formatTokens(input.estimatedTokensAfter);
       const counts = before && after
-        ? `整理前约 ${before} tokens，整理后约 ${after} tokens。`
-        : "前面的对话已整理。";
+        ? `整理前约 ${before} tokens，整理后约 ${after} tokens`
+        : "对话已整理";
       return {
         level: "info",
-        message: "已整理前面的对话，可以继续了。",
-        details: `${counts}\n触发方式：${reason}。`,
+        message: "已整理，可继续",
+        details: `${counts}\n触发方式：${reason}`,
       };
     }
   }

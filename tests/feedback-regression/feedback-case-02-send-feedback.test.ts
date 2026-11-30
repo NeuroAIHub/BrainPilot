@@ -42,10 +42,10 @@ describe("feedback-case-02 send feedback", () => {
     expect(lines).toEqual([
       { id: "blocked", tone: "hint", messageKey: "chat.status.preparing" },
     ]);
-    expect(hintText(lines)).toMatch(/正在(准备发送|处理)/);
+    expect(hintText(lines)).toBe("发送中…");
 
     const toast = runningToastLabel(["principal"]);
-    expect(translate("zh-CN", toast.key, toast.vars)).toContain("正在工作");
+    expect(translate("zh-CN", toast.key, toast.vars)).toContain("工作中");
   });
 
   it("still shows a waiting line after 15 seconds with no model event", () => {
@@ -57,9 +57,8 @@ describe("feedback-case-02 send feedback", () => {
       awaitingFirstEvent: true,
       silentForMs: 0,
     });
-    expect(hintText(justSent)).toContain("已发送");
-    expect(hintText(justSent)).toContain("等模型回应");
-    expect(hintText(justSent)).not.toContain("模型还没回应");
+    expect(hintText(justSent)).toBe("等待响应…");
+    expect(hintText(justSent)).not.toContain("响应较慢");
 
     const silent = resolveComposerStatus({
       ...base,
@@ -67,8 +66,6 @@ describe("feedback-case-02 send feedback", () => {
       awaitingFirstEvent: true,
       silentForMs: 15_000,
     });
-    expect(hintText(silent)).toContain("模型还没回应");
-    expect(hintText(silent)).toContain("还在等");
-    expect(hintText(silent)).toContain("可以先停下");
+    expect(hintText(silent)).toBe("响应较慢…");
   });
 });

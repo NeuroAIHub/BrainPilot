@@ -80,7 +80,7 @@ describe("feedback-case-04 reopen after backend restart", () => {
         updateRequired={false}
       />,
     );
-    expect(html).toContain("无法加载该对话的历史记录");
+    expect(html).toContain("历史加载失败");
     expect(html).toContain("重试");
   });
 });

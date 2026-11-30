@@ -45,7 +45,7 @@ describe("mock error controls", () => {
     const card = events.find((event) => event.type === "system_message");
     expect(card).toBeDefined();
     expect(card?.code).toBe("TOOL_WRITE_DENIED");
-    expect(card?.message).toBe("这个位置不能写。");
+    expect(card?.message).toBe("无法写入此位置");
     expect(card?.details).toBeUndefined();
 
     // The tool result the model would retry against is still the exact denial.

@@ -10,10 +10,8 @@ describe("round-2 copy consistency", () => {
   it("uses 过程/Process for the trace-updated notice in both locales", () => {
     expect(zh["shell.view.trace"]).toBe("过程");
     expect(en["shell.view.trace"]).toBe("Process");
-    expect(zh["shell.view.traceUpdated"]).toBe("过程有新更新");
-    expect(en["shell.view.traceUpdated"]).toBe("Process has new updates");
-    expect(zh["shell.view.traceUpdated"]).toBe(`${zh["shell.view.trace"]}有新更新`);
-    expect(en["shell.view.traceUpdated"]).toBe(`${en["shell.view.trace"]} has new updates`);
+    expect(zh["shell.view.traceUpdated"]).toBe("过程已更新");
+    expect(en["shell.view.traceUpdated"]).toBe("Process updated");
     expect(zh["shell.view.traceUpdated"]).not.toContain("轨迹");
     expect(en["shell.view.traceUpdated"]).not.toContain("Trace");
   });

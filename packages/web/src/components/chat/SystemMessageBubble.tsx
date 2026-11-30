@@ -49,9 +49,18 @@ export function SystemMessageBubble({
     "chat.system.info";
   const category = view.terminal ? classifyProviderFailure(view) : null;
   const compaction = category ? null : compactionPresentation(view, t);
+  // Provider 400/5xx responses keep their short status headline. A generic
+  // "run failed" title would hide the one fact the user can act on; the
+  // provider's own reason renders as a one-line hint below it.
+  const providerHeadline = /请求被拒绝（\d{3}）/.exec(view.message ?? "")?.[0] ?? null;
+  const showProviderHint = Boolean(
+    view.hint && providerHeadline && (category === null || category === "unknown"),
+  );
   const baseMessage = category
-    ? t(providerFailureMessageKey(category))
-    : restorePresentation?.message ?? compaction?.message ?? view.message;
+    ? category === "unknown" && providerHeadline
+      ? providerHeadline
+      : t(providerFailureMessageKey(category))
+    : providerHeadline ?? restorePresentation?.message ?? compaction?.message ?? view.message;
   // Feedback 07 — a failed/blocked step must say why. Some events carry no
   // reason at all; an icon plus "错误" alone is not an explanation.
   const missingReason =
@@ -107,6 +116,10 @@ export function SystemMessageBubble({
         {agentLabel ? <span className="system-message__agent">{agentLabel}</span> : null}
       </div>
       <p className="system-message__text">{message}</p>
+      {showProviderHint ? <p className="system-message__hint">{view.hint}</p> : null}
+      {writeDenied ? (
+        <p className="system-message__hint">{t("chat.system.writeDeniedHint")}</p>
+      ) : null}
       {category ? (
         <div className="system-message__actions" aria-label={t("chat.errorRecovery.actions")}>
           {canRetry ? (

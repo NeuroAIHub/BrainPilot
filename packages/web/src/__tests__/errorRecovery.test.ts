@@ -48,7 +48,8 @@ describe("provider failure classification (#485)", () => {
       const action = messages[locale]["chat.errorRecovery.newChat"] ?? "";
       expect(copy).not.toMatch(/token|compaction|summary|摘要/i);
       expect(action).not.toMatch(/token|compaction|summary|摘要/i);
-      expect(copy.length).toBeGreaterThan(10);
+      expect(copy).toBe(locale === "zh-CN" ? "对话过长，无法继续" : "Conversation too long to continue");
+      expect(action).toBe(locale === "zh-CN" ? "新建对话" : "New conversation");
     }
   });
 });

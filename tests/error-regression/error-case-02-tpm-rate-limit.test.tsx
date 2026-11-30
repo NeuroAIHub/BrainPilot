@@ -33,7 +33,7 @@ describe("error-case-02 TPM rate limit", () => {
       onRetry: () => {},
     });
 
-    expect(primary).toContain("请求太频繁");
+    expect(primary).toContain("请求过于频繁");
     expect(primary).toContain(messages["zh-CN"]["chat.errorRecovery.retry"]);
     expect(primary).not.toContain('{"error"');
     expect(primary).not.toContain("request_id");

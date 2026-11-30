@@ -237,6 +237,7 @@ export const ev = {
     opts?: {
       agent?: string;
       details?: string;
+      hint?: string;
       recoverable?: boolean;
       terminal?: boolean;
       id?: string;
@@ -258,6 +259,7 @@ export const ev = {
       level,
       message,
       details: opts?.details,
+      ...(opts?.hint ? { hint: opts.hint } : {}),
       timestamp: ts(),
       recoverable: opts?.recoverable ?? true,
       ...(opts?.terminal ? { terminal: true } : {}),

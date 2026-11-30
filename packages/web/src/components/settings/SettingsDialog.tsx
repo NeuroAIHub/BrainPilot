@@ -712,7 +712,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "account" ? (
               <section className="settings-section">
                 <h3 className="settings-section__title"><UserRound size={20} aria-hidden="true" />{t("settings.account.title")}</h3>
-                <p>{t("settings.account.desc")}</p>
                 <dl className="settings-kv">
                   <div>
                     <dt>{t("settings.account.username")}</dt>
@@ -736,7 +735,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 <div className="settings-section__header">
                   <div>
                     <h3 className="settings-section__title" ref={providersHeadingRef}><SlidersHorizontal size={20} aria-hidden="true" />{t("settings.providers.title")}</h3>
-                    <p>{t("settings.providers.desc")}</p>
                   </div>
                   <div className="provider-header-actions">
                     {/* The empty state owns its own add button; showing both at
@@ -872,7 +870,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                       <div className="settings-empty">
                         <SlidersHorizontal size={32} aria-hidden="true" />
                         <strong>{t("settings.providers.empty")}</strong>
-                        <p>{t("settings.providers.emptyHint")}</p>
                         <button className="settings-button" onClick={openProviderForm} type="button">
                           <Plus size={16} aria-hidden="true" />
                           {t("settings.providers.add")}
@@ -910,7 +907,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 <div className="settings-section__header">
                   <div>
                     <h3 className="settings-section__title"><Wrench size={20} aria-hidden="true" />{t("settings.tools.title")}</h3>
-                    <p>{t("settings.tools.desc")}</p>
                   </div>
                 </div>
 
@@ -933,7 +929,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                     <div className="settings-empty">
                       <Plug size={32} aria-hidden="true" />
                       <strong>{t("settings.mcp.empty")}</strong>
-                      <p>{t("settings.mcp.emptyHint")}</p>
                       <button className="settings-button" onClick={openMcpForm} type="button">
                         <Plus size={16} aria-hidden="true" />
                         {t("settings.mcp.addServer")}
@@ -1001,14 +996,13 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "plugins" ? (
               <section className="settings-section">
                 <div className="settings-section__header">
-                  <div><h3 className="settings-section__title"><Package size={20} aria-hidden="true" />{t("settings.plugins.title")}</h3><p>{t("settings.plugins.description")}</p></div>
+                  <div><h3 className="settings-section__title"><Package size={20} aria-hidden="true" />{t("settings.plugins.title")}</h3></div>
                 </div>
                 {renderResourceState(pluginResource, "settings.plugins.loadFailed", () => reloadPlugins(), rememberPluginRetryFocus)}
                 {isConfirmedEmpty(pluginResource) ? (
                   <div className="settings-empty">
                     <Package size={32} aria-hidden="true" />
                     <strong>{t("settings.plugins.empty")}</strong>
-                    <p>{t("settings.plugins.emptyHint")}</p>
                     <button className="settings-button settings-button--ghost" onClick={() => openPluginResources()} type="button"><ArrowUpRight size={16} aria-hidden="true" />{t("marketplace.openResources")}</button>
                   </div>
                 ) : installedPlugins.length > 0 ? (
@@ -1051,7 +1045,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "preferences" ? (
               <section className="settings-section">
                 <h3 className="settings-section__title"><Settings size={20} aria-hidden="true" />{t("settings.prefs.title")}</h3>
-                <p>{t("settings.prefs.desc")}</p>
 
                 <div className="settings-group">
                   <h4 className="settings-group__title">{t("settings.prefs.groupAppearance")}</h4>

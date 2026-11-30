@@ -138,22 +138,21 @@ describe("onboarding card accessibility and labels", () => {
 
   it("gives the close control an accessible label in en-US", () => {
     expect(renderCard([false, false, false], "en-US"))
-      .toContain('aria-label="Dismiss getting-started guide"');
+      .toContain('aria-label="Dismiss guide"');
   });
 
-  it("marks completed steps with a check and screen-reader text", () => {
-    const html = renderCard([true, true, false]);
-    expect(html).toContain("onboarding-card__step--done");
-    expect((html.match(/onboarding-card__check/g) ?? []).length).toBe(2);
-    expect((html.match(/已完成/g) ?? []).length).toBe(2);
+  it("hides completed steps and the whole card once everything is done", () => {
+    const oneDone = renderCard([true, false, false]);
+    expect(oneDone).not.toContain("添加模型");
+    expect(oneDone).toContain("提问或选示例");
+    expect(renderCard([true, true, false])).toBe("");
   });
 
-  it("renders the process explanation as a tip, not a checklist step", () => {
+  it("renders no explanatory tip", () => {
     const html = renderCard();
-    expect(html).toContain("onboarding-card__tip");
-    expect(html).toContain("提示");
-    expect(html).not.toContain("onboarding-card__step--static");
-    expect((html.match(/<button/g) ?? []).length).toBe(3); // two actionable steps + close
+    expect(html).not.toContain("onboarding-card__tip");
+    expect(html).not.toContain("提示");
+    expect((html.match(/<button/g) ?? []).length).toBe(3); // two steps + close
   });
 });
 
@@ -176,12 +175,12 @@ describe("onboarding i18n keys", () => {
   });
 
   it("keeps the agreed terminology", () => {
-    expect(zh["chat.onboarding.step.addProvider"]).toContain("模型服务");
+    expect(zh["chat.onboarding.step.addProvider"]).toBe("添加模型");
     expect(zh["chat.onboarding.step.start"]).toContain("示例");
-    expect(zh["chat.onboarding.step.track"]).toContain("过程");
-    expect(zh["chat.onboarding.tip"]).toBe("提示");
-    expect(en["chat.onboarding.step.addProvider"]).toContain("model service");
+    expect(zh["chat.onboarding.step.track"]).toBe("");
+    expect(zh["chat.onboarding.tip"]).toBe("");
+    expect(en["chat.onboarding.step.addProvider"]).toBe("Add model");
     expect(en["chat.onboarding.step.start"]).toContain("example");
-    expect(en["chat.onboarding.step.track"]).toContain("Process");
+    expect(en["chat.onboarding.step.track"]).toBe("");
   });
 });

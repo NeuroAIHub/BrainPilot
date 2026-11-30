@@ -1360,9 +1360,6 @@ export function KnowledgeBasePanel() {
             <Database size={20} aria-hidden />
             {t("settings.kb.title")}
           </h3>
-          <p>
-            {t("settings.kb.guide.intro")}
-          </p>
         </div>
       </div>
 
@@ -1372,7 +1369,6 @@ export function KnowledgeBasePanel() {
         <div className="kb-guide__card kb-guide__card--files">
           <div className="kb-guide__card-copy">
             <strong>{t("settings.kb.guide.addTitle")}</strong>
-            <span>{t("settings.kb.guide.addHint")}</span>
           </div>
           <input
             ref={pdfInputRef}
@@ -1426,7 +1422,6 @@ export function KnowledgeBasePanel() {
             <HardDriveDownload size={20} aria-hidden />
             <div className="kb-guide__card-copy">
               <strong>{t("settings.kb.guide.setupTitle")}</strong>
-              <span>{t("settings.kb.guide.setupEstimate")}</span>
             </div>
             <button className="settings-button" type="button" onClick={() => void startFullSetup()} disabled={guidedBusy || activeJob !== null}>
               {envBusy || modelBusy ? <Loader2 size={14} className="spin" aria-hidden /> : <Wrench size={14} aria-hidden />}
@@ -1439,7 +1434,6 @@ export function KnowledgeBasePanel() {
           <div className="kb-guide__card kb-guide__card--prepare">
             <div className="kb-guide__card-copy">
               <strong>{t("settings.kb.guide.buildTitle")}</strong>
-              <span>{t("settings.kb.guide.buildHint")}</span>
             </div>
             {needsOcrPreset ? (
               <label className="settings-field kb-guide__field">
@@ -1486,7 +1480,6 @@ export function KnowledgeBasePanel() {
             <Check size={18} aria-hidden />
             <div>
               <strong>{t("settings.kb.guide.readyTitle")}</strong>
-              <p>{t("settings.kb.guide.readyHint")}</p>
             </div>
           </div>
         ) : null}
@@ -1652,7 +1645,6 @@ export function KnowledgeBasePanel() {
                   {`bash ${env.kbRoot}/scripts/setup_env.sh
 ${env.kbRoot}/.venv/bin/python ${env.kbRoot}/scripts/setup_models.py`}
                 </pre>
-                <p className="kb-env__note">{t("settings.kb.env.venvHint")}</p>
               </details> : null}
             </div>
           ) : (

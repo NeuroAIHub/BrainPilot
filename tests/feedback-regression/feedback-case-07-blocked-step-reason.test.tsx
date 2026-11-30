@@ -75,17 +75,17 @@ describe("feedback-case-07 blocked step reason", () => {
   });
 
   it.each(["warning", "error", "fatal"] as const)(
-    "shows 没有记录原因 on a %s card when the failure event carries no reason",
+    "shows 未记录原因 on a %s card when the failure event carries no reason",
     (level) => {
       const html = renderToStaticMarkup(<SystemMessageBubble view={view({ level, message: "" })} />);
-      expect(text(html)).toContain("没有记录原因");
+      expect(text(html)).toContain("未记录原因");
       expect(text(html)).toContain(t(`chat.system.${level}`));
     },
   );
 
-  it("shows 没有记录原因 when the reason is only whitespace", () => {
+  it("shows 未记录原因 when the reason is only whitespace", () => {
     const html = renderToStaticMarkup(<SystemMessageBubble view={view({ message: "   \n " })} />);
-    expect(text(html)).toContain("没有记录原因");
+    expect(text(html)).toContain("未记录原因");
   });
 
   it("labels a blocked subagent in Chinese and shows its reason inline", () => {
@@ -106,7 +106,7 @@ describe("feedback-case-07 blocked step reason", () => {
     const body = text(html);
     expect(body).toContain("受阻");
     expect(body).toContain("缺少必需的输入文件。");
-    expect(body).toContain("没有记录原因");
+    expect(body).toContain("未记录原因");
     expect(body).not.toMatch(/\bblocked\b/);
     // The reason is visible in the row, not only in a hover title.
     expect(html).not.toContain('title="缺少必需的输入文件。"');

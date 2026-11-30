@@ -90,6 +90,65 @@ describe("SystemMessageBubble — 4 levels", () => {
     expect(html).not.toContain("reports/result.md");
   });
 
+  it("shows a provider rejection headline plus the provider reason as a hint", () => {
+    const html = renderToStaticMarkup(
+      <SystemMessageBubble
+        view={{
+          level: "error",
+          message: "⚠️ BrainPilot 遇到错误: 请求被拒绝（400）",
+          details: '400 {"error":{"message":"invalid tool name"}}',
+          hint: "invalid tool name",
+          recoverable: true,
+          terminal: true,
+        }}
+      />,
+    );
+    expect(html).toContain("请求被拒绝（400）");
+    expect(html).toContain("invalid tool name");
+    expect(html).not.toContain("chat.errorRecovery.unknown");
+    expect(html).toContain("system-message__hint");
+  });
+
+  it("does not render the hint line when no non-JSON reason was extracted", () => {
+    const html = renderToStaticMarkup(
+      <SystemMessageBubble
+        view={{
+          level: "error",
+          message: "⚠️ BrainPilot 遇到错误: 请求被拒绝（400）",
+          details: '400 {"error":{"message":"{\\"nested\\":true}"}}',
+          recoverable: true,
+          terminal: true,
+        }}
+      />,
+    );
+    expect(html).toContain("请求被拒绝（400）");
+    expect(html).not.toContain("system-message__hint");
+  });
+
+  it("keeps the dedicated balance, rate-limit and no-provider cards unchanged", () => {
+    const cases = [
+      { details: '402 {"error":{"message":"Insufficient Balance"}}', key: "chat.errorRecovery.balance" },
+      { details: '429 {"error":{"message":"rate limited"}}', key: "chat.errorRecovery.rateLimit" },
+      { details: "no model service configured", key: "chat.errorRecovery.noProvider" },
+    ];
+    for (const { details, key } of cases) {
+      const html = renderToStaticMarkup(
+        <SystemMessageBubble
+          view={{
+            level: "error",
+            message: "⚠️ BrainPilot 遇到错误: 请求被拒绝（400）",
+            details,
+            hint: "should not render",
+            recoverable: true,
+            terminal: true,
+          }}
+        />,
+      );
+      expect(html).toContain(key);
+      expect(html).not.toContain("should not render");
+    }
+  });
+
   it("renders localized retry/edit actions for a terminal rate-limit failure", () => {
     const html = renderToStaticMarkup(
       <SystemMessageBubble

@@ -72,8 +72,7 @@ const TOOL_INTERRUPT_TIMEOUT_MS = 10_000;
 const OUTPUT_LIMIT_ERROR_CODE = "OUTPUT_LIMIT_EXCEEDED";
 const OUTPUT_LIMIT_ERROR_MESSAGE =
   "Model reached the maximum output token limit after one recovery attempt.";
-export const REQUEST_TIMEOUT_MESSAGE =
-  "这次等太久了（请求超时）。可以重试，或先停下。";
+export const REQUEST_TIMEOUT_MESSAGE = "请求超时";
 const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
 /**
  * How long one provider turn may stay completely silent before BrainPilot
@@ -123,8 +122,7 @@ function resolvePromptIdleTimeoutMs(explicit: number | undefined): number {
   return parsed;
 }
 
-export const OUTPUT_TOOL_SKIPPED_MESSAGE =
-  "有一步因为输出太长被跳过（输出过长），这一轮会继续。";
+export const OUTPUT_TOOL_SKIPPED_MESSAGE = "输出过长，已跳过一步";
 const OUTPUT_LIMIT_RECOVERY_PROMPT =
   "[SYSTEM-MESSAGE:output_limit_recovery] The previous response hit the output token limit. " +
   "Any final tool call truncated by that limit did not execute. Do not repeat operations that already have " +
@@ -495,10 +493,10 @@ export class MasAgent {
       const writeDenied = isDurableWriteDenial(resultStr);
       const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
       const headline = writeDenied
-        ? "这个位置不能写。"
+        ? "无法写入此位置"
         : timedOut
-          ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
-          : "这一步失败了，正在换方式";
+          ? `${toolName === "bash" ? "命令超时" : "步骤超时"}（已有输出已保留）`
+          : "步骤失败，改用其他方式";
       this.bus.emit(
         ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
@@ -585,8 +583,8 @@ export class MasAgent {
         this.pendingFollowUps = this.pendingFollowUps.filter((item) => item.id !== messageId);
       }
       const raw = (err as Error)?.message ?? String(err);
-      const { message, details } = normalizeAgentError(raw);
-      this.recordError(message, details, raw);
+      const { message, details, hint } = normalizeAgentError(raw);
+      this.recordError(message, details, raw, hint);
       this.bus.emit(
         ev.runError(
           { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId },
@@ -771,8 +769,8 @@ export class MasAgent {
       } else if (this.pendingProviderError) {
         const raw = this.pendingProviderError;
         this.pendingProviderError = undefined;
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -828,8 +826,8 @@ export class MasAgent {
         // issue #45: never surface raw SDK guidance (/login, node_modules paths)
         // — normalize to a product message / redact local paths before it hits
         // the event stream, events.jsonl, and lastError.
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -956,7 +954,7 @@ export class MasAgent {
     );
   }
 
-  private recordError(message: string, details?: string, raw?: string): void {
+  private recordError(message: string, details?: string, raw?: string, hint?: string): void {
     const prev = this.lastError?.consecutiveCount ?? 0;
     this.lastError = { message, timestamp: new Date().toISOString(), consecutiveCount: prev + 1 };
     // #97: classify from the rawest signal we have (raw provider blob when the
@@ -968,6 +966,7 @@ export class MasAgent {
       ev.systemMessage(this.sessionId, "error", `⚠️ ${displayName} 遇到错误: ${message}`, {
         agent: this.name,
         details,
+        hint,
         recoverable: this._lastErrorKind === "retryable",
         terminal: this.currentErrorTerminal,
         id: `run-error:${this.sessionId}:${this.currentRunId ?? "unknown"}:${this.name}`,

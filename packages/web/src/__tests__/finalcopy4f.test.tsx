@@ -72,21 +72,23 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — no user-facing eng
 });
 
 describe("final-copy 4f — required researcher-facing wording", () => {
-  it("Zh restart hint names BrainPilot instead of the backend", () => {
-    expect(zh["settings.builtinTools.restartHint"]).toContain("BrainPilot");
+  it("Zh restart hint is short and avoids the backend", () => {
+    expect(zh["settings.builtinTools.restartHint"]).toBe("新对话生效，当前对话需重启应用");
     expect(zh["settings.builtinTools.restartHint"]).not.toContain("后端");
   });
 
-  it("En restart hint names BrainPilot instead of the backend", () => {
-    expect(en["settings.builtinTools.restartHint"]).toContain("BrainPilot");
+  it("En restart hint is short and avoids the backend", () => {
+    expect(en["settings.builtinTools.restartHint"]).toBe(
+      "Applies to new chats; current chats need an app restart",
+    );
     expect(en["settings.builtinTools.restartHint"]).not.toMatch(/\bbackend\b/i);
   });
 
-  it("uses 可信度 / Confidence and a one-line explanation", () => {
+  it("uses 可信度 / Confidence without a second explanatory line", () => {
     expect(zh["trace.node.confidence"]).toBe("可信度：{level}");
     expect(en["trace.node.confidence"]).toContain("Confidence");
-    expect(zh["trace.node.confidenceHint"]).toContain("多可靠");
-    expect(en["trace.node.confidenceHint"]).toMatch(/reliable/i);
+    expect(zh["trace.node.confidenceHint"]).toBe("");
+    expect(en["trace.node.confidenceHint"]).toBe("");
   });
 });
 
@@ -94,7 +96,7 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — rendered surfaces 
   it("renders the settings tools body without engineering words", () => {
     locale.current = loc;
     const text = userFacingText(renderToStaticMarkup(<BuiltinToolsSection />));
-    expect(text).toContain("BrainPilot");
+    expect(text).toContain(loc === "zh-CN" ? "按关键词查找研究技能" : "Find research skills by keyword");
     expect(text).not.toMatch(/后端|\bbackend\b/i);
   });
 
@@ -110,10 +112,10 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — rendered surfaces 
     const text = userFacingText(html);
     if (loc === "zh-CN") {
       expect(text).toContain("可信度：高");
-      expect(text).toContain("表示这一步的结论有多可靠");
+      expect(text).not.toContain("表示这一步的结论有多可靠");
     } else {
       expect(text).toContain("Confidence: High");
-      expect(text).toMatch(/how reliable/i);
+      expect(text).not.toMatch(/how reliable/i);
     }
     expect(text).not.toMatch(/系统把握|System confidence/i);
   });

@@ -31,6 +31,7 @@ import { recoverFailedSubmission } from "./composerRecovery";
 import { ComposerSendButton } from "./ComposerSendButton";
 import { ComposerSendTools } from "./ComposerSendTools";
 import { SessionResourcesControl, SessionToolTogglesControl } from "./SessionQuickControls";
+import { ResourceChip } from "./ResourceChip";
 import {
   emptyResourceSelection,
   resourcesForRequest,
@@ -316,7 +317,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const uploading = uploadState != null || queuedUploadCount > 0;
   const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
-  const resourceCatalog = useSessionResourcesCatalog();
+  // The runtime MCP probe runs only while the resource popover is open.
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const resourceCatalog = useSessionResourcesCatalog(undefined, resourcesOpen);
   const [resourceSelection, setResourceSelection] = useState<SessionResourceSelection>(emptyResourceSelection);
   const [resourcesDirty, setResourcesDirty] = useState(false);
   const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
@@ -1514,17 +1517,12 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                 className={`composer__resource-chips ${resourceChipsExpanded ? "is-expanded" : ""}`}
               >
                 {resourceChipView.visible.map((chip) => (
-                  <span className="composer__resource-chip" key={chip.key}>
-                    <span className="composer__chip-name">{chip.name}</span>
-                    <button
-                      aria-label={t("chat.resources.remove", { name: chip.name })}
-                      className="composer__chip-remove"
-                      onClick={() => removeResourceChip(chip.tab, chip.id)}
-                      type="button"
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
+                  <ResourceChip
+                    chip={chip}
+                    key={chip.key}
+                    onRemove={() => removeResourceChip(chip.tab, chip.id)}
+                    t={t}
+                  />
                 ))}
               </div>
               {resourceChipView.hidden > 0 ? (
@@ -1635,6 +1633,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               </IconButton>
               <SessionResourcesControl
                 catalog={resourceCatalog}
+                onOpenChange={setResourcesOpen}
+                onOpenSettings={onOpenSettings
+                  ? (trigger) => onOpenSettings("mcp", trigger)
+                  : undefined}
                 onSelectionChange={persistResourceSelection}
                 selection={resourceSelection}
               />

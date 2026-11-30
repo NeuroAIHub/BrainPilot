@@ -1928,7 +1928,7 @@ export class SessionManager {
     // flag alone isn't surfaced by the web, so also emit a system message.
     if (this.memWatchdog?.isOverSoftLimit()) {
       entry.bus.emit(
-        ev.systemMessage(sessionId, "warning", "内存接近上限,暂不接受新任务,请稍后重试。", {
+        ev.systemMessage(sessionId, "warning", "内存接近上限,暂不接受新任务,请稍后重试", {
           agent: agentName,
           recoverable: true,
         }),
@@ -2239,7 +2239,7 @@ export class SessionManager {
       // closes the orphan later if storage remains unavailable.
       entry.bus.emit(event);
       entry.bus.emit(
-        ev.systemMessage(entry.id, "error", "ask_user 终态写入失败，已在内存中取消。", {
+        ev.systemMessage(entry.id, "error", "ask_user 终态写入失败，已在内存中取消", {
           agent: input.agent,
           recoverable: true,
         }),
@@ -2397,7 +2397,7 @@ export class SessionManager {
       // Deterministic UI/runtime acknowledgement — no model/provider run (#327).
       // Stable `id` so history rehydrate + SSE ring replay coalesce to one bubble (#330).
       entry.bus.emit(
-        ev.systemMessage(sessionId, "info", "⏹️ 用户已中断当前任务，任务投递已暂停，正在等候进一步指示。", {
+        ev.systemMessage(sessionId, "info", "⏹️ 用户已中断当前任务，任务投递已暂停，正在等候进一步指示", {
           agent: "principal",
           recoverable: true,
           id: interruptEventId,
@@ -2509,7 +2509,7 @@ export class SessionManager {
         "warning",
         `⚠️ 工具 ${toolName} 返回结果过大 ` +
           `(原始约 ${estimated} tokens / ${formatBytes(Buffer.byteLength(fullText))})，` +
-          `已截断至约 ${estimateTokens(truncatedText)} tokens。` +
+          `已截断至约 ${estimateTokens(truncatedText)} tokens，` +
           `完整结果已保存至 workspace/${relPath}`,
         { recoverable: true },
       ),
@@ -3361,7 +3361,7 @@ export class SessionManager {
         entry.bus.emit(ev.systemMessage(
           entry.id,
           "error",
-          `Agent "${name}" 未产生可确认的运行结果，已保留任务事件并暂停投递。`,
+          `Agent "${name}" 未产生可确认的运行结果，已保留任务事件并暂停投递`,
           { agent: name, recoverable: true, terminal: true },
         ));
         return;
@@ -3470,7 +3470,7 @@ export class SessionManager {
     entry.bus.emit(ev.systemMessage(
       entry.id,
       "error",
-      `Monitor "${batch.description}" ${reason}，已停止该 Monitor 并丢弃 ${discarded} 个待投递批次。`,
+      `Monitor "${batch.description}" ${reason}，已停止该 Monitor 并丢弃 ${discarded} 个待投递批次`,
       {
         agent: name,
         details: agent.state().lastError?.message,
@@ -3522,8 +3522,8 @@ export class SessionManager {
         entry.id,
         "error",
         kind === "fatal"
-          ? `专家 "${name}" 发生无法自动恢复的错误，已通知任务派遣者。`
-          : `专家 "${name}" 连续 ${count} 次执行失败，已通知任务派遣者。`,
+          ? `专家 "${name}" 发生无法自动恢复的错误，已通知任务派遣者`
+          : `专家 "${name}" 连续 ${count} 次执行失败，已通知任务派遣者`,
         { agent: name, details: headline, recoverable: true, terminal: true },
       ),
     );
@@ -3557,7 +3557,7 @@ export class SessionManager {
       ev.systemMessage(
         entry.id,
         "error",
-        `Agent "${name}" 无法处理待投递任务事件，已暂停自动投递；下一条用户消息将恢复。`,
+        `Agent "${name}" 无法处理待投递任务事件，已暂停自动投递；下一条用户消息将恢复`,
         {
           agent: name,
           details: agent.state().lastError?.message,
@@ -3990,7 +3990,7 @@ export class SessionManager {
    */
   private onMemoryThrottle(snap: { rss: number; limitBytes: number }): void {
     const mb = (n: number) => Math.round(n / (1024 * 1024));
-    const msg = `内存使用接近容器上限 (${mb(snap.rss)}MB / ${mb(snap.limitBytes)}MB),正在限流,暂不接受新任务。`;
+    const msg = `内存使用接近容器上限 (${mb(snap.rss)}MB / ${mb(snap.limitBytes)}MB),正在限流,暂不接受新任务`;
     for (const [id, entry] of this.sessions) {
       entry.bus.emit(ev.systemMessage(id, "warning", msg, { recoverable: true }));
     }

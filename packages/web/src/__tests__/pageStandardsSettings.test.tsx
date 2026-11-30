@@ -162,17 +162,15 @@ describe.each(["zh-CN", "en-US"] as const)("Settings page standard (%s)", (loc) 
     expect(en["settings.kb.desc"]).not.toMatch(/RAG|KnowledgeBase\/source\/pdf/);
   });
 
-  it("asks people to reopen BrainPilot instead of restarting a backend", () => {
+  it("keeps the restart scope short and free of backend wording", () => {
     for (const dict of [settingsBundle["zh-CN"], settingsBundle["en-US"]]) {
       const hint = dict["settings.builtinTools.restartHint"] ?? "";
-      expect(hint).not.toMatch(/后端|\bbackend\b|重启|restart/i);
+      expect(hint).not.toMatch(/后端|\bbackend\b/i);
     }
-    expect(settingsBundle["zh-CN"]["settings.builtinTools.restartHint"]).toContain(
-      "重新打开 BrainPilot",
+    expect(settingsBundle["zh-CN"]["settings.builtinTools.restartHint"]).toBe(
+      "新对话生效，当前对话需重启应用",
     );
-    expect(settingsBundle["en-US"]["settings.builtinTools.restartHint"]).toMatch(
-      /reopen BrainPilot/i,
-    );
+    expect(settingsBundle["en-US"]["settings.builtinTools.restartHint"]).toMatch(/new chats/i);
   });
 });
 

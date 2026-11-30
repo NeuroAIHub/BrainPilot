@@ -101,7 +101,7 @@ export function DatasetEmptyState({
     <div className="plugin-market__empty">
       <Database size={32} aria-hidden="true" />
       <strong>{title}</strong>
-      <p>{hint}</p>
+      {hint ? <p>{hint}</p> : null}
       {showReset ? (
         <button className="plugin-card__button" onClick={onReset} type="button">
           <FilterX size={16} aria-hidden="true" />
@@ -365,7 +365,6 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
             <h3>{t("datasets.requirementsTitle")}</h3>
             <p>{!checkedRequirements ? t("datasets.checkingTools") : checkedRequirements.error ? errorMessage(checkedRequirements.error) : checkedRequirements.missing.length ? t("datasets.missingTools", { tools: checkedRequirements.missing.join(", ") }) : t("datasets.toolsReady")}</p>
             {checkedRequirements?.missing.length ? <>
-              <p>{t("datasets.installToolsHint")}</p>
               {checkedRequirements.tools.includes("datalad") ? <a href="https://handbook.datalad.org/en/latest/intro/installation.html" target="_blank" rel="noreferrer">{t("datasets.installHelp")} (DataLad / git-annex)</a> : <a href={selected.homepage} target="_blank" rel="noreferrer">{t("datasets.providerInstructions")}</a>}
             </> : null}
             <button className="plugin-card__button plugin-card__button--ghost" type="button" onClick={() => setRequirementsRefresh((value) => value + 1)} disabled={!checkedRequirements}><RefreshCw size={16} aria-hidden="true" />{t("datasets.recheckTools")}</button>
@@ -373,7 +372,7 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
           <div className="plugin-detail__warning"><AlertTriangle size={16} /><span>{chinese ? selected.accessNoteZh ?? selected.accessNote : selected.accessNote}</span></div>
           {selected.checksumUrl ? <a href={selected.checksumUrl} rel="noreferrer" target="_blank">{t("datasets.checksums")} <ExternalLink size={12} /></a> : null}
           {selected.citation ? <section><h3>{t("datasets.citation")}</h3><p>{selected.citation}</p></section> : null}
-          {selected.downloadCommand ? <details><summary>{t("datasets.downloadCommand")}</summary><p>{t("datasets.commandHint")}</p><code className="dataset-download-command">{selected.downloadCommand}</code></details> : null}
+          {selected.downloadCommand ? <details><summary>{t("datasets.downloadCommand")}</summary><code className="dataset-download-command">{selected.downloadCommand}</code></details> : null}
           {selected.credentialFields?.length ? <section className="dataset-credentials"><h3>{t("datasets.credentials")}</h3><p>{t("datasets.credentialsHint")}</p>{selected.credentialFields.map((field) => <label key={field.id}><span>{field.label}{field.required ? " *" : ""}</span><input autoComplete="off" onChange={(event) => setCredentials((current) => ({ ...current, [field.id]: event.target.value }))} type={field.secret ? "password" : "text"} value={credentials[field.id] ?? ""} />{field.help ? <small>{field.help}</small> : null}</label>)}</section> : null}
           {selectedJob ? <section><h3>{t("datasets.downloadStatus")}</h3><p className={`plugin-card__state ${statusClass(selectedJob.status)}`}><StatusIcon status={statusIconKind(selectedJob.status)} />{t(`datasets.job.${selectedJob.status}`)}</p>{selectedJob.bytesDownloaded !== undefined ? <p>{formatBytes(selectedJob.bytesDownloaded)}{selectedJob.totalBytes ? ` / ${formatBytes(selectedJob.totalBytes)}` : ""}</p> : null}{selectedJob.error ? <p className="dataset-job-error">{errorMessage(selectedJob.error)}</p> : null}<p>{selectedJob.targetDir}</p>{datasetActions(selectedJob)}<button className="plugin-card__button plugin-card__button--ghost" onClick={() => void copyPath(selectedJob)} type="button"><Copy size={16} aria-hidden="true" />{t(copied === selectedJob.id ? "datasets.copied" : "datasets.copyPath")}</button></section> : null}
         </div>
