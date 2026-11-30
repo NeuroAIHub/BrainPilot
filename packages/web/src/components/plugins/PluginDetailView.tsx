@@ -90,17 +90,17 @@ export function PluginDetailView({
         <header className="plugin-detail__header">
           <div className="plugin-card__icon plugin-card__icon--plugins"><Icon size={24} /></div>
           <div>
-            <span>{t(statusLabelKey(status))}</span>
+            <span className="plugin-detail__subtitle">
+              {t(statusLabelKey(status))}
+              {entry.verified ? <> · <ShieldCheck aria-hidden="true" size={12} />{t("marketplace.verified")}</> : null}
+              {entry.status === "test" ? <> · {t("marketplace.testPlugin")}</> : null}
+            </span>
             <h2 id="plugin-detail-title">{name}</h2>
             {compatibility?.declared ? (
               <span className="plugin-detail__compat">
                 {t("marketplace.requiresBrainPilot", { range: compatibility.requiredRange ?? "?" })}
               </span>
             ) : null}
-          </div>
-          <div className="plugin-detail__badges">
-            {entry.status === "test" ? <span className="plugin-detail__test">{t("marketplace.testPlugin")}</span> : null}
-            {entry.verified ? <span className="plugin-detail__verified"><ShieldCheck size={15} />{t("marketplace.verified")}</span> : null}
           </div>
           <button className="plugin-detail__close" onClick={onClose} title={t("marketplace.close")} type="button"><X size={17} /><span className="sr-only">{t("marketplace.close")}</span></button>
         </header>
