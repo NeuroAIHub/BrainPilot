@@ -12,13 +12,17 @@ import { SettingsSectionState } from "../settings/SettingsSectionState";
 import { PluginCardView } from "./PluginCardView";
 import { PluginDetailView } from "./PluginDetailView";
 import { PluginTrustDialog } from "./PluginTrustDialog";
+import { PluginUninstallDialog } from "./PluginUninstallDialog";
 import { pluginCapabilityIcon } from "./pluginIcons";
 import {
   PLUGIN_CAPABILITY_FILTERS,
   capabilityLabelKey,
+  enabledPluginCount,
   findPluginTrustReturnFocus,
+  findPluginUninstallReturnFocus,
   matchesPluginCapability,
   pluginDisplayName,
+  pluginRuntimeFailed,
   pluginSearchText,
   shouldConfirmEnable,
   sortPluginEntries,
@@ -137,6 +141,7 @@ interface MarketplaceProps {
 
 type Failure = { detail: string; messageKey: string };
 type TrustPrompt = { entry: MarketplaceEntry; trigger: HTMLElement | null };
+type UninstallPrompt = { entry: MarketplaceEntry; trigger: HTMLElement | null };
 
 export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDataset }: MarketplaceProps = {}) {
   const t = useT();
@@ -173,12 +178,16 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const [restartError, setRestartError] = useState<string | null>(null);
   const [mcpStatus, setMcpStatus] = useState<McpRuntimeStatus | null>(null);
   const [trustPrompt, setTrustPrompt] = useState<TrustPrompt | null>(null);
+  const [uninstallPrompt, setUninstallPrompt] = useState<UninstallPrompt | null>(null);
   const restartDialogRef = useRef<HTMLElement>(null);
   const restartDismissRef = useRef<HTMLButtonElement>(null);
   const restartReturnFocusRef = useRef<HTMLElement | null>(null);
   const trustDialogRef = useRef<HTMLElement>(null);
   const trustCancelRef = useRef<HTMLButtonElement>(null);
   const trustReturnFocusRef = useRef<HTMLElement | null>(null);
+  const uninstallDialogRef = useRef<HTMLElement>(null);
+  const uninstallCancelRef = useRef<HTMLButtonElement>(null);
+  const uninstallReturnFocusRef = useRef<HTMLElement | null>(null);
   const marketplaceSurfaceRef = useRef<HTMLDivElement>(null);
   const restartingRef = useRef(false);
   const noticeTimerRef = useRef<number | null>(null);
@@ -297,7 +306,40 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     };
   }, [closeTrustPrompt, trustPrompt]);
 
-  const overlayOpen = Boolean(restartPrompt || trustPrompt);
+  const closeUninstallPrompt = useCallback(() => setUninstallPrompt(null), []);
+
+  useEffect(() => {
+    if (!uninstallPrompt) return;
+    uninstallReturnFocusRef.current = uninstallPrompt.trigger
+      ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const focusTimer = window.setTimeout(() => uninstallCancelRef.current?.focus(), 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const dialog = uninstallDialogRef.current;
+      if (dialog && trapFocusKeyDown(dialog, event)) return;
+      if (trustDialogKeyAction(event.key) === "close") {
+        // Keep Escape from also closing the detail dialog underneath.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeUninstallPrompt();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      const target = uninstallReturnFocusRef.current;
+      const pluginId = uninstallPrompt.entry.manifest.id;
+      window.setTimeout(() => {
+        findPluginUninstallReturnFocus(
+          target,
+          pluginId,
+          Array.from(document.querySelectorAll<HTMLElement>("[data-plugin-uninstall-trigger-id], [data-plugin-toggle-id]")),
+        )?.focus();
+      }, 0);
+    };
+  }, [closeUninstallPrompt, uninstallPrompt]);
+
+  const overlayOpen = Boolean(restartPrompt || trustPrompt || uninstallPrompt);
   const detailDialogRef = useMarketplaceDialog(selectedPluginId, closePluginDetails, overlayOpen);
 
   useEffect(() => {
@@ -321,7 +363,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     });
     return sortPluginEntries(entries);
   }, [category, capabilityFilter, installationFilter, installedById, marketplace, query, updatesById]);
-  const enabledCount = installed.filter((entry) => entry.enabled).length;
+  const enabledCount = enabledPluginCount(installed, (pluginId) => pluginRuntimeFailed(mcpStatus, pluginId));
   const selectedEntry = marketplace.find((entry) => entry.manifest.id === selectedPluginId) ?? null;
   const selectedInstalled = selectedEntry ? installedById.get(selectedEntry.manifest.id) : undefined;
   const selectedUpdate = selectedEntry ? updatesById.get(selectedEntry.manifest.id) : undefined;
@@ -460,8 +502,20 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     }
   };
 
+  const requestUninstall = (trigger: HTMLElement, id: string) => {
+    const entry = marketplace.find((candidate) => candidate.manifest.id === id);
+    if (!entry) return;
+    setUninstallPrompt({ entry, trigger });
+  };
+
+  const confirmUninstall = () => {
+    const prompt = uninstallPrompt;
+    if (!prompt) return;
+    setUninstallPrompt(null);
+    void uninstall(prompt.entry.manifest.id);
+  };
+
   const uninstall = async (id: string) => {
-    if (!window.confirm(t("marketplace.uninstallConfirm"))) return;
     setBusyPluginId(id);
     setFailure(null);
     try {
@@ -629,7 +683,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
           onInstall={(id) => void install(id)}
           onRollback={(id) => void rollback(id)}
           onToggle={requestToggle}
-          onUninstall={(id) => void uninstall(id)}
+          onUninstall={requestUninstall}
           onUpdate={(id) => void update(id)}
           t={t}
           update={selectedUpdate ?? null}
@@ -644,6 +698,18 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
           locale={language}
           onCancel={closeTrustPrompt}
           onConfirm={confirmTrust}
+          t={t}
+        />
+      ) : null}
+
+      {uninstallPrompt ? (
+        <PluginUninstallDialog
+          cancelRef={uninstallCancelRef}
+          dialogRef={uninstallDialogRef}
+          entry={uninstallPrompt.entry}
+          locale={language}
+          onCancel={closeUninstallPrompt}
+          onConfirm={confirmUninstall}
           t={t}
         />
       ) : null}

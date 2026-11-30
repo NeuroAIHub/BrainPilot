@@ -9,8 +9,10 @@ import {
   permissionKeys,
   pluginCapabilityTags,
   pluginDisplayName,
+  pluginEnvironmentLabelKey,
   pluginPrimaryAction,
   pluginPurpose,
+  pluginRuntimeRequirements,
   pluginTasks,
   shouldConfirmEnable,
   statusLabelKey,
@@ -36,7 +38,7 @@ interface PluginDetailViewProps {
   onClose: () => void;
   onInstall: (id: string) => void;
   onUpdate: (id: string) => void;
-  onUninstall: (id: string) => void;
+  onUninstall: (trigger: HTMLElement, id: string) => void;
   onRollback: (id: string) => void;
   onToggle: (trigger: HTMLElement, id: string, enabled: boolean) => void;
   dialogRef?: RefObject<HTMLElement>;
@@ -77,7 +79,7 @@ export function PluginDetailView({
   const repositoryUrl = entry.repositoryUrl ?? entry.homepage;
   const unsupported = installed?.unsupported ?? entry.unsupported ?? [];
   const executesLocalCode = installed?.executesLocalCode ?? shouldConfirmEnable(entry);
-  const requirements = entry.requirements ?? [];
+  const requirements = pluginRuntimeRequirements(entry, locale);
   const environments = entry.manifest.environments ?? [];
   const compatibility = installed?.compatibility ?? entry.compatibility;
   const actionDisabled = busy || (incompatible && action === "enable") || (action === "install" && !entry.latestCompatibleVersion);
@@ -90,6 +92,11 @@ export function PluginDetailView({
           <div>
             <span>{t(statusLabelKey(status))}</span>
             <h2 id="plugin-detail-title">{name}</h2>
+            {compatibility?.declared ? (
+              <span className="plugin-detail__compat">
+                {t("marketplace.requiresBrainPilot", { range: compatibility.requiredRange ?? "?" })}
+              </span>
+            ) : null}
           </div>
           <div className="plugin-detail__badges">
             {entry.status === "test" ? <span className="plugin-detail__test">{t("marketplace.testPlugin")}</span> : null}
@@ -164,21 +171,48 @@ export function PluginDetailView({
             {environments.length || requirements.length || compatibility?.issues.length ? (
               <section className="plugin-detail__runtime">
                 <h4>{t("marketplace.details.runtime")}</h4>
-                {environments.length ? <div className="plugin-detail__chips">{environments.map((item) => <span key={item}>{item}</span>)}</div> : null}
+                {environments.length ? (
+                  <div className="plugin-detail__chips">
+                    {environments.map((item) => {
+                      const labelKey = pluginEnvironmentLabelKey(item);
+                      return (
+                        <span key={item}>
+                          {labelKey ? t("marketplace.details.permissionMeaning", { code: item, meaning: t(labelKey) }) : item}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {requirements.length ? <ul>{requirements.map((item) => <li key={item}>{item}</li>)}</ul> : null}
                 {compatibility?.issues.length ? <ul>{compatibility.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : null}
               </section>
             ) : null}
             {permissions.length ? (
-              <div className="plugin-detail__chips" aria-label={t("marketplace.details.permissions")}>{permissions.map((item) => <span key={item}>{item}</span>)}</div>
+              <div className="plugin-detail__chips" aria-label={t("marketplace.details.permissions")}>
+                {permissions.map((item) => {
+                  const label = permissionKeys([item])[0]!;
+                  return (
+                    <span key={item}>
+                      {isKnownPermissionKey(label)
+                        ? t("marketplace.details.permissionMeaning", { code: item, meaning: t(label) })
+                        : item}
+                    </span>
+                  );
+                })}
+              </div>
             ) : null}
-            {update?.releaseNotes ? <section><h4>{t("marketplace.details.releaseNotes")}</h4><p>{update.releaseNotes}</p></section> : null}
+            {update?.releaseNotes ? (
+              <section>
+                <h4>{t("marketplace.details.releaseNotes")}</h4>
+                <p>{update.releaseNotes}<small className="plugin-detail__original">{t("marketplace.details.originalText")}</small></p>
+              </section>
+            ) : null}
             {entry.releases?.length ? (
               <div className="plugin-detail__releases">
                 {entry.releases.map((release) => (
                   <article key={release.version}>
                     <div><strong>v{release.version}</strong><time dateTime={release.publishedAt}>{release.publishedAt ? new Date(release.publishedAt).toLocaleDateString() : ""}</time></div>
-                    <p>{release.releaseNotes}</p>
+                    <p>{release.releaseNotes}<small className="plugin-detail__original">{t("marketplace.details.originalText")}</small></p>
                   </article>
                 ))}
               </div>
@@ -186,7 +220,17 @@ export function PluginDetailView({
           </details>
         </div>
         <footer className="plugin-detail__actions">
-          {installed ? <button className="plugin-card__button plugin-card__button--danger" disabled={busy} onClick={() => onUninstall(entry.manifest.id)} type="button">{t("marketplace.uninstall")}</button> : null}
+          {installed ? (
+            <button
+              className="plugin-card__button plugin-card__button--danger"
+              data-plugin-uninstall-trigger-id={entry.manifest.id}
+              disabled={busy}
+              onClick={(event) => onUninstall(event.currentTarget, entry.manifest.id)}
+              type="button"
+            >
+              {t("marketplace.uninstall")}
+            </button>
+          ) : null}
           <button
             aria-label={action === "enabled" ? t("marketplace.primary.disableHint") : undefined}
             aria-pressed={action === "enabled" ? true : undefined}

@@ -4,11 +4,25 @@ import {
   isPreviewPluginMessage,
   type PreviewHostToPluginMessage,
 } from "@brainpilot/plugin-sdk/preview";
+import { useT } from "../../i18n/useT";
 import { api } from "../../utils/api";
 import type { EnabledPreviewer } from "./previewerRegistry";
 
 const MAX_RANGE_BYTES = 8 * 1024 * 1024;
 const MAX_WHOLE_FILE_BYTES = 50 * 1024 * 1024;
+
+type PreviewFailure = {
+  key: string;
+  vars?: Record<string, string | number>;
+  /** Raw provider/plugin detail, shown only as a tooltip. */
+  detail?: string;
+};
+
+class PreviewCopyError extends Error {
+  constructor(readonly failure: PreviewFailure) {
+    super(failure.detail ?? failure.key);
+  }
+}
 
 export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRendered }: {
   previewer: EnabledPreviewer;
@@ -18,12 +32,13 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
   size: number;
   onRendered?: () => void;
 }) {
+  const t = useT();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const tokenRef = useRef(crypto.randomUUID());
   const onRenderedRef = useRef(onRendered);
   onRenderedRef.current = onRendered;
-  const [status, setStatus] = useState("Loading plugin…");
-  const [error, setError] = useState<string | null>(null);
+  const [statusKey, setStatusKey] = useState<string | null>("files.preview.pluginLoading");
+  const [failure, setFailure] = useState<PreviewFailure | null>(null);
   const [height, setHeight] = useState(480);
 
   useEffect(() => {
@@ -34,10 +49,13 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
       iframeRef.current?.contentWindow?.postMessage(message, "*", transfer);
     };
     const fail = (cause: unknown) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
+      if (cancelled) return;
+      setFailure(cause instanceof PreviewCopyError
+        ? cause.failure
+        : { key: "files.preview.pluginFailed", detail: cause instanceof Error ? cause.message : String(cause) });
     };
     const timeout = window.setTimeout(() => {
-      if (!delivered && !cancelled) setError("Plugin did not become ready in time.");
+      if (!delivered && !cancelled) setFailure({ key: "files.preview.pluginTimeout" });
     }, 10_000);
 
     const openRangePreview = async () => {
@@ -63,13 +81,18 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
       const missingRequired = (rule?.required ?? []).find((suffix) =>
         resolved.some(({ candidate, info }) => candidate.path.toLowerCase().endsWith(suffix.toLowerCase()) && info === null),
       );
-      if (missingRequired) throw new Error(`Required dataset member is missing: ${missingRequired}`);
+      if (missingRequired) {
+        throw new PreviewCopyError({
+          key: "files.preview.pluginMissingMember",
+          vars: { member: missingRequired },
+        });
+      }
       const members = resolved.filter((item) => item.info !== null).map(({ candidate, info }) => {
         handles.set(candidate.handle, candidate.path);
         return { name: candidate.name, size: info!.totalSize, handle: candidate.handle };
       });
       const primary = members.find((member) => member.handle === "primary");
-      if (!primary) throw new Error("The selected preview file is unavailable.");
+      if (!primary) throw new PreviewCopyError({ key: "files.preview.pluginUnavailable" });
       const buffer = new ArrayBuffer(0);
       const message: PreviewHostToPluginMessage = {
         type: "preview/open",
@@ -84,7 +107,7 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
     };
 
     const openWholePreview = async () => {
-      if (size > MAX_WHOLE_FILE_BYTES) throw new Error("This whole-file preview exceeds the 50 MiB host limit.");
+      if (size > MAX_WHOLE_FILE_BYTES) throw new PreviewCopyError({ key: "files.preview.pluginTooLarge" });
       const blob = await api.sandbox.readRawFile(sandboxId, path);
       const buffer = await blob.arrayBuffer();
       const message: PreviewHostToPluginMessage = {
@@ -119,15 +142,17 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
           });
         return;
       }
-      if (message.type === "preview/error") setError(message.message);
+      if (message.type === "preview/error") {
+        setFailure({ key: "files.preview.pluginFailed", detail: message.message });
+      }
       if (message.type === "preview/rendered") {
-        setStatus("");
+        setStatusKey(null);
         onRenderedRef.current?.();
       }
       if (message.type === "preview/resize") setHeight(Math.max(240, Math.min(1600, message.height)));
       if (message.type !== "preview/ready" || delivered) return;
       delivered = true;
-      setStatus("Reading file…");
+      setStatusKey("files.preview.pluginReading");
       void (previewer.previewer.delivery === "range" ? openRangePreview() : openWholePreview()).catch(fail);
     };
 
@@ -153,8 +178,10 @@ export function PluginPreviewHost({ previewer, sandboxId, path, name, size, onRe
 
   return (
     <div className="plugin-preview-host">
-      {error ? <p className="file-preview__notice">{error}</p> : null}
-      {!error && status ? <p className="file-preview__notice">{status}</p> : null}
+      {failure ? (
+        <p className="file-preview__notice" title={failure.detail}>{t(failure.key, failure.vars)}</p>
+      ) : null}
+      {!failure && statusKey ? <p className="file-preview__notice">{t(statusKey)}</p> : null}
       <iframe
         ref={iframeRef}
         sandbox="allow-scripts"

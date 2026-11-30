@@ -132,6 +132,41 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   },
 };
 
+/**
+ * Runtime requirements are publisher copy in the manifest/release metadata.
+ * The four built-ins get a Chinese rendering keyed by id and by the exact
+ * original sentence; anything else (or any new sentence) falls back to the
+ * original so an unknown plugin is never given invented instructions.
+ */
+const PLUGIN_REQUIREMENT_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "org.brainpilot.monitor": {
+    "Local deployment": "在本机运行",
+    "Linux or macOS (Windows experimental)": "支持 Linux 或 macOS（Windows 为实验性支持）",
+    "Background process permission": "需要后台运行权限",
+  },
+  "org.brainpilot.nifti-viewer": {
+    "Local deployment": "在本机运行",
+  },
+  "org.brainpilot.playwright-mcp": {
+    "Local deployment": "在本机运行",
+    "Node.js 18+ and npx": "需要 Node.js 18+ 和 npx",
+    "Downloads the pinned npm package on first use": "首次使用时会下载固定版本的 npm 包",
+    "A Chrome/Chromium executable or BRAINPILOT_PLAYWRIGHT_EXECUTABLE_PATH":
+      "需要 Chrome/Chromium 可执行文件，或设置环境变量 BRAINPILOT_PLAYWRIGHT_EXECUTABLE_PATH",
+  },
+  "external.superpowers": {
+    "Local deployment": "在本机运行",
+    "Runs a trusted Pi TypeScript extension": "会运行受信任的 Pi TypeScript 扩展",
+    "Git; Bash and Node.js are used by optional workflows": "部分工作流会用到 Git、Bash 和 Node.js",
+  },
+};
+
+const ENVIRONMENT_LABEL_KEYS: Readonly<Record<string, string>> = {
+  local: "marketplace.environment.local",
+  cloud: "marketplace.environment.cloud",
+  browser: "marketplace.environment.browser",
+};
+
 const PERMISSION_KEYS: Record<string, string> = {
   "read:workspace": "marketplace.permission.readWorkspace",
   "read:data": "marketplace.permission.readData",
@@ -161,6 +196,28 @@ export function pluginPurpose(entry: ManifestCarrier, locale: Locale): string {
 
 export function pluginTasks(entry: ManifestCarrier, locale: Locale): string[] {
   return pluginOverride(manifestOf(entry).id, locale)?.tasks ?? [];
+}
+
+/** Chinese runtime requirement by plugin id; unknown ids/sentences fall back. */
+export function pluginRequirementText(
+  entry: ManifestCarrier,
+  requirement: string,
+  locale: Locale,
+): string {
+  if (locale !== "zh-CN") return requirement;
+  return PLUGIN_REQUIREMENT_OVERRIDES[manifestOf(entry).id]?.[requirement] ?? requirement;
+}
+
+export function pluginRuntimeRequirements(
+  entry: ManifestCarrier & Pick<MarketplaceEntry, "requirements">,
+  locale: Locale,
+): string[] {
+  return (entry.requirements ?? []).map((requirement) => pluginRequirementText(entry, requirement, locale));
+}
+
+/** Plain-language key for an environment code; unknown codes render verbatim. */
+export function pluginEnvironmentLabelKey(environment: string): string | undefined {
+  return ENVIRONMENT_LABEL_KEYS[environment];
 }
 
 /** Capabilities a card may advertise. Never includes internal protocol names. */
@@ -201,25 +258,50 @@ function compatibilityOf(
  * The one status both the catalogue and Settings read. Update availability is
  * deliberately an action ("更新"), not a state, so installing an update never
  * makes Settings and the catalogue disagree about whether the plugin is on.
+ * The summary counter below also calls this path: a plugin is counted as
+ * enabled only when this function renders "enabled" for it in the same
+ * installed snapshot.
  */
+function statusForInstalled(
+  installed: Pick<InstalledPlugin, "enabled" | "compatibility"> | undefined,
+  fallbackCompatibility: Pick<MarketplaceEntry, "compatibility">["compatibility"],
+  runtimeFailed: boolean,
+): PluginViewStatus {
+  if (!installed) return "not-installed";
+  if ((installed.compatibility ?? fallbackCompatibility)?.compatible === false) return "incompatible";
+  if (installed.enabled && runtimeFailed) return "runtime-failed";
+  return installed.enabled ? "enabled" : "disabled";
+}
+
 export function pluginViewStatus(
   entry: Pick<MarketplaceEntry, "compatibility">,
   installed: Pick<InstalledPlugin, "enabled" | "compatibility"> | undefined,
   runtime?: { state: "ready" | "degraded" | "failed" } | null,
 ): PluginViewStatus {
-  if (!installed) return "not-installed";
-  if (compatibilityOf(entry, installed)?.compatible === false) return "incompatible";
-  if (installed.enabled && runtime?.state === "failed") return "runtime-failed";
-  return installed.enabled ? "enabled" : "disabled";
+  return statusForInstalled(
+    installed,
+    compatibilityOf(entry, installed),
+    runtime?.state === "failed",
+  );
 }
 
 export function installedPluginViewStatus(
   plugin: Pick<InstalledPlugin, "enabled" | "compatibility">,
   runtimeFailed = false,
 ): PluginViewStatus {
-  if (plugin.compatibility?.compatible === false) return "incompatible";
-  if (plugin.enabled && runtimeFailed) return "runtime-failed";
-  return plugin.enabled ? "enabled" : "disabled";
+  return statusForInstalled(plugin, plugin.compatibility, runtimeFailed);
+}
+
+/**
+ * Summary counter over the same installed snapshot that feeds the cards and
+ * Settings. A compatible, running, enabled plugin is the only state counted.
+ */
+export function enabledPluginCount(
+  installed: readonly Pick<InstalledPlugin, "manifest" | "enabled" | "compatibility">[],
+  runtimeFailed: (pluginId: string) => boolean = () => false,
+): number {
+  return installed.filter((plugin) =>
+    installedPluginViewStatus(plugin, runtimeFailed(plugin.manifest.id)) === "enabled").length;
 }
 
 /** True when every observed server for this plugin failed to start. */
@@ -323,4 +405,16 @@ export function findPluginTrustReturnFocus(
 ): HTMLElement | null {
   if (trigger?.isConnected && trigger.tabIndex >= 0) return trigger;
   return candidates.find((candidate) => candidate.dataset.pluginTrustTriggerId === pluginId) ?? null;
+}
+
+/** Focus target after the uninstall layer closes (button may be removed by then). */
+export function findPluginUninstallReturnFocus(
+  trigger: HTMLElement | null,
+  pluginId: string,
+  candidates: HTMLElement[],
+): HTMLElement | null {
+  if (trigger?.isConnected && trigger.tabIndex >= 0) return trigger;
+  return candidates.find((candidate) => candidate.dataset.pluginUninstallTriggerId === pluginId)
+    ?? candidates.find((candidate) => candidate.dataset.pluginToggleId === pluginId)
+    ?? null;
 }

@@ -11969,6 +11969,8 @@ button.onboarding-card__step:focus-visible {
 .plugin-detail__header > div:nth-child(2) { min-width: 0; }
 .plugin-detail__header > div:nth-child(2) span { color: var(--color-text-subtle); font-size: 11px; }
 .plugin-detail__header h2 { overflow: hidden; margin: 3px 0 0; font-size: 19px; font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
+.plugin-detail__compat { display: block; margin-top: 4px; font-size: 10px; }
+.plugin-detail__original { margin-left: 5px; font-size: 10px; }
 
 .plugin-detail__verified {
   display: inline-flex;

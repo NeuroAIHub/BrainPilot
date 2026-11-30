@@ -991,7 +991,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                         <article className="settings-list-item" key={plugin.manifest.id}>
                           <div>
                             <strong>{pluginDisplayName(plugin, preferences.language)}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}</strong>
-                            <span>{t(statusLabelKey(status))}{plugin.compatibility.declared ? ` · ${t("marketplace.requiresBrainPilot", { range: plugin.compatibility.requiredRange ?? "?" })}` : ""}</span>
+                            <span>{t(statusLabelKey(status))}</span>
                             <small>{plugin.publisher} · v{plugin.activeVersion}</small>
                           </div>
                           <div className="settings-list-item__actions">
