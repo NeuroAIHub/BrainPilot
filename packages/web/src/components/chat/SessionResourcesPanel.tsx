@@ -5,6 +5,7 @@ import {
   filterResourceItems,
   isSelected,
   selectedResourceCount,
+  toolFailureReason,
 } from "./sessionResources";
 
 type Translator = (key: string, vars?: Record<string, string | number>) => string;
@@ -35,6 +36,7 @@ export function SessionResourcesPanel({
   onToggle,
   onClear,
   onClose,
+  onOpenSettings,
   t,
 }: {
   tab: SessionResourceTab;
@@ -46,6 +48,8 @@ export function SessionResourcesPanel({
   onToggle: (tab: SessionResourceTab, id: string, checked: boolean) => void;
   onClear: () => void;
   onClose: () => void;
+  /** Jump to Settings → Tools; the failed-row action needs a host callback. */
+  onOpenSettings?: (trigger?: HTMLElement) => void;
   t: Translator;
 }) {
   const items = filterResourceItems(catalogItemsForTab(catalog, tab), query);
@@ -110,9 +114,12 @@ export function SessionResourcesPanel({
         ) : items.map((item) => {
           const checked = isSelected(selection, tab, item.id);
           const disabled = item.disabled === true || tab === "datasets";
+          const failureReason = item.runtimeState === "failed"
+            ? toolFailureReason(item.runtimeError, t)
+            : null;
           return (
             <label
-              className={`session-resource-row ${disabled ? "is-disabled" : ""}`}
+              className={`session-resource-row ${disabled ? "is-disabled" : ""} ${item.runtimeState === "failed" ? "is-failed" : ""}`}
               key={item.id}
               role="listitem"
             >
@@ -125,12 +132,39 @@ export function SessionResourcesPanel({
               />
               <span className="session-resource-row__text">
                 <span className="session-resource-row__name">{item.name}</span>
-                <small>{item.description}</small>
+                {failureReason !== null ? (
+                  <small
+                    className="session-resource-row__failure"
+                    title={t("chat.resources.tool.failedWithReason", { reason: failureReason })}
+                  >
+                    <span aria-hidden="true" className="session-resource-row__status-dot is-failed" />
+                    {t("chat.resources.tool.failed")}
+                    <span className="session-resource-row__failure-reason">{failureReason}</span>
+                  </small>
+                ) : item.runtimeState === "connecting" ? (
+                  <small className="session-resource-row__connecting">{t("chat.resources.tool.connecting")}</small>
+                ) : (
+                  <small>{item.description}</small>
+                )}
               </span>
               <span className={`session-resource-row__source ${item.source === "installed" ? "is-installed" : ""}`}>
                 {t(item.source === "installed" ? "chat.resources.source.installed" : "chat.resources.source.builtin")}
               </span>
-              {disabled ? (
+              {item.runtimeState === "failed" ? (
+                onOpenSettings ? (
+                  <button
+                    className="session-resource-row__settings"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onOpenSettings(event.currentTarget);
+                    }}
+                    type="button"
+                  >
+                    {t("chat.resources.tool.openSettings")}
+                  </button>
+                ) : null
+              ) : disabled ? (
                 <span className="session-resource-row__unsupported">
                   {item.disabledReason ?? t("chat.resources.unsupported")}
                 </span>

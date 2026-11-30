@@ -12783,6 +12783,20 @@ button.onboarding-card__step:focus-visible {
   opacity: 1;
 }
 
+.composer__chip-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  cursor: help;
+}
+
+.composer__chip-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-danger);
+}
+
 .composer__resource-expand,
 .composer-quick-link {
   flex: none;
@@ -12959,6 +12973,11 @@ button.onboarding-card__step:focus-visible {
   opacity: 0.62;
 }
 
+/* Keep the failure reason legible: the row is disabled, not de-emphasized. */
+.session-resource-row.is-failed {
+  opacity: 1;
+}
+
 .session-resource-row input {
   flex: none;
   width: 14px;
@@ -13017,6 +13036,48 @@ button.onboarding-card__step:focus-visible {
 .session-resource-row__check {
   flex: none;
   color: var(--color-text-muted);
+}
+
+.session-resource-row__failure {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-danger);
+}
+
+.session-resource-row__failure-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-resource-row__status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.session-resource-row__connecting {
+  color: var(--color-text-subtle);
+}
+
+.session-resource-row__settings {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.session-resource-row__settings:hover,
+.session-resource-row__settings:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
 }
 
 .session-resources-empty {

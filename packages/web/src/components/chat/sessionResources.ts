@@ -4,6 +4,7 @@
  * selection toggles, and the built-in tool narrowing that the runtime enforces.
  */
 import type {
+  McpServerEntry,
   Session,
   SessionBuiltinToolId,
   SessionResources,
@@ -11,6 +12,20 @@ import type {
 } from "../../contracts/backend";
 
 export type SessionResourceTab = "skills" | "knowledgeBases" | "datasets" | "tools";
+
+/** Lifecycle of the runtime probe behind the external-tool rows. */
+export type ToolRuntimePhase = "idle" | "loading" | "ready" | "unavailable";
+
+export interface ToolRuntimeServer {
+  state: "ready" | "failed";
+  error?: string;
+}
+
+export interface ToolRuntimeStatus {
+  phase: ToolRuntimePhase;
+  /** Keyed by configured server name; only `ready`/`failed` rows matter. */
+  servers?: Record<string, ToolRuntimeServer>;
+}
 
 export interface SessionResourceItem {
   id: string;
@@ -21,6 +36,14 @@ export interface SessionResourceItem {
   disabled?: boolean;
   /** Shown next to a disabled row, e.g. "暂不支持按对话选择". */
   disabledReason?: string;
+  /**
+   * External tools only: runtime observation of this server. `failed` rows can
+   * still be selected already; they stay in the composer chips with a status
+   * dot so the user sees why the tool stopped working.
+   */
+  runtimeState?: "failed" | "connecting";
+  /** Raw runtime error, translated to a short reason at render time. */
+  runtimeError?: string;
 }
 
 export interface SessionResourceCatalog {
@@ -50,6 +73,64 @@ export const EMPTY_RESOURCE_CATALOG: SessionResourceCatalog = {
   loading: false,
   errors: {},
 };
+
+/**
+ * Project saved MCP configuration plus the runtime's observed state into the
+ * picker rows. A failed server stays in the list but cannot be selected; a
+ * connecting server is temporarily locked. An unavailable status probe (or a
+ * server the probe did not report) leaves the row untouched so a status outage
+ * never disables every tool.
+ */
+export function mcpResourceItems(
+  entries: McpServerEntry[],
+  runtime: ToolRuntimeStatus = { phase: "idle" },
+): SessionResourceItem[] {
+  return entries.map((entry) => {
+    const address = entry.type === "stdio" ? entry.command : entry.url;
+    const item: SessionResourceItem = {
+      id: entry.name,
+      name: entry.name,
+      description: [entry.type ?? "stdio", address].filter(Boolean).join(" · ") || "外部工具",
+      source: "installed",
+    };
+    if (runtime.phase === "loading") {
+      return { ...item, disabled: true, runtimeState: "connecting" };
+    }
+    if (runtime.phase !== "ready") return item;
+    const observed = runtime.servers?.[entry.name];
+    if (observed?.state === "failed") {
+      return { ...item, disabled: true, runtimeState: "failed", runtimeError: observed.error };
+    }
+    return item;
+  });
+}
+
+export type ToolFailureReasonKey = "refused" | "timeout" | "missing" | "auth";
+
+/**
+ * Keep the cause user-readable: the four common transport failures become one
+ * short phrase each, while anything else falls back to the first line of the
+ * runtime error (never a stack trace).
+ */
+export function toolFailureReasonKey(error: string | undefined): ToolFailureReasonKey | null {
+  const text = error ?? "";
+  if (/ENOENT|command not found|no such file/i.test(text)) return "missing";
+  if (/ECONNREFUSED|connection refused/i.test(text)) return "refused";
+  if (/ETIMEDOUT|timed out|timeout/i.test(text)) return "timeout";
+  if (/(?:\b401\b|\b403\b|unauthori[sz]ed|forbidden|auth(?:entication)? failed|invalid (?:api )?key)/i.test(text)) return "auth";
+  return null;
+}
+
+export function toolFailureReason(
+  error: string | undefined,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const key = toolFailureReasonKey(error);
+  if (key) return t(`chat.resources.tool.reason.${key}`);
+  const firstLine = (error ?? "").split(/\r?\n/, 1)[0].trim();
+  if (!firstLine) return t("chat.resources.tool.reason.unknown");
+  return firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine;
+}
 
 export function emptyResourceSelection(): SessionResourceSelection {
   return { skillIds: [], knowledgeBaseIds: [], datasetIds: [], toolIds: [] };
@@ -125,14 +206,38 @@ export function selectedResourceCount(selection: SessionResourceSelection): numb
 export function selectedResourceChips(
   selection: SessionResourceSelection,
   catalog: SessionResourceCatalog,
-): Array<{ key: string; id: string; name: string; tab: SessionResourceTab }> {
-  const out: Array<{ key: string; id: string; name: string; tab: SessionResourceTab }> = [];
+): Array<{
+  key: string;
+  id: string;
+  name: string;
+  tab: SessionResourceTab;
+  runtimeState?: "failed";
+  runtimeError?: string;
+}> {
+  const out: Array<{
+    key: string;
+    id: string;
+    name: string;
+    tab: SessionResourceTab;
+    runtimeState?: "failed";
+    runtimeError?: string;
+  }> = [];
   for (const tab of ["skills", "knowledgeBases", "datasets", "tools"] as const) {
     const items = catalogForTab(catalog, tab);
     for (const id of idsForTab(selection, tab)) {
       const item = items.find((entry) => entry.id === id);
-      if (item?.disabled) continue;
-      out.push({ key: `${tab}:${id}`, id, name: item?.name ?? id, tab });
+      // Datasets are never selectable. A tool that was selected before it
+      // failed stays visible so its chip can carry the failure dot.
+      if (item?.disabled && !item.runtimeState) continue;
+      out.push({
+        key: `${tab}:${id}`,
+        id,
+        name: item?.name ?? id,
+        tab,
+        ...(item?.runtimeState === "failed"
+          ? { runtimeState: "failed" as const, runtimeError: item.runtimeError }
+          : {}),
+      });
     }
   }
   return out;
@@ -142,7 +247,12 @@ export function selectedResourceChips(
 export const MAX_VISIBLE_RESOURCE_CHIPS = 6;
 
 function availableIds(items: SessionResourceItem[]): string[] {
-  return items.filter((item) => !item.disabled).map((item) => item.id);
+  // A runtime-disabled tool still belongs to the configured set: a legacy
+  // session that stored every id should keep "all available" semantics when
+  // one server fails, instead of turning into a wall of chips.
+  return items
+    .filter((item) => !item.disabled || item.runtimeState !== undefined)
+    .map((item) => item.id);
 }
 
 function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
