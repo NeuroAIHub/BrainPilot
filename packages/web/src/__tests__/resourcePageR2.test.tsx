@@ -54,10 +54,10 @@ describe("resource page round 2 — one page title for every tab", () => {
     expect(datasets.noteKey).toBe("datasets.librarySubtitle");
     expect(translate("zh-CN", datasets.titleKey)).toBe("资源");
     expect(translate("zh-CN", datasets.subtitleKey)).toBe(
-      "安装研究技能、知识资源和功能扩展，按需组合你的 BrainPilot。",
+      "挑你需要的装进来，研究时直接调用。",
     );
     expect(translate("zh-CN", datasets.noteKey!)).toBe(
-      "发现研究数据、比较适用范围，并管理本机下载。",
+      "找数据、看大小，下载到本机就能用。",
     );
     expect(resourceHeaderCopy("plugins").noteKey).toBeNull();
 

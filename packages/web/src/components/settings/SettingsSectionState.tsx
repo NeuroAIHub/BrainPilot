@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AlertTriangle, Loader2, Package, RefreshCw } from "lucide-react";
 import { tg } from "../../i18n/translate";
 
 /**
@@ -36,7 +37,15 @@ export function SettingsSectionState({
       className={`settings-section-state ${pending ? "is-loading" : status === "empty" ? "is-empty" : "is-error"}`}
       role={status === "error" ? "alert" : "status"}
     >
-      {icon ? <span aria-hidden="true" className="settings-section-state__icon">{icon}</span> : null}
+      {icon || status === "empty" ? (
+        <span aria-hidden="true" className="settings-section-state__icon">
+          {icon ?? <Package size={32} aria-hidden="true" />}
+        </span>
+      ) : status === "error" ? (
+        <AlertTriangle size={20} aria-hidden="true" />
+      ) : (
+        <Loader2 className="spin" size={20} aria-hidden="true" />
+      )}
       <span>{message}</span>
       <button
         className="settings-button settings-button--ghost"
@@ -49,6 +58,7 @@ export function SettingsSectionState({
           onRetry();
         }}
       >
+        <RefreshCw aria-hidden="true" className={pending ? "spin" : undefined} size={16} />
         {retryLabel}
       </button>
       {detail ? (

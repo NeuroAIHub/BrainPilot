@@ -1,4 +1,5 @@
 import { DetailsSection } from "../primitives/DetailsSection";
+import { StatusIcon, type StatusIconKind } from "../primitives/StatusIcon";
 import { AlertTriangle, ArrowRight, Box, Clock3, FileText, GitBranch, Timer, Wrench } from "lucide-react";
 import { TraceDependency, TraceGraph, TraceNode } from "../../contracts/backend";
 import { TranslateVars } from "../../i18n/translate";
@@ -126,6 +127,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
         <GitBranch size={17} />
         <h3 title={isSessionStart ? undefined : node.title}>{nodeTitle}</h3>
         <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
+          <StatusIcon status={normalizeStatus(node.status) as StatusIconKind} />
           {statusLabel}
         </span>
       </div>

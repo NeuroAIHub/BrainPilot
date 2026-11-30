@@ -1357,7 +1357,7 @@ export function KnowledgeBasePanel() {
       <div className="settings-section__header">
         <div>
           <h3 className="kb-panel__title">
-            <Database size={18} aria-hidden />
+            <Database size={20} aria-hidden />
             {t("settings.kb.title")}
           </h3>
           <p>
@@ -1541,7 +1541,7 @@ export function KnowledgeBasePanel() {
                 disabled={probeBusy || envBusy || modelBusy}
                 title={t("settings.kb.env.recheck")}
               >
-                <RefreshCw size={12} aria-hidden className={probeBusy ? "spin" : undefined} />
+                <RefreshCw size={16} aria-hidden className={probeBusy ? "spin" : undefined} />
                 {probeBusy ? t("settings.kb.env.checking") : t("settings.kb.env.recheck")}
               </button>
             </div>

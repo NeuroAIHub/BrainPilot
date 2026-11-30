@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowUpCircle, CheckCircle2, Download, Loader2, Power, ShieldCheck } from "lucide-react";
 import type { InstalledPlugin, MarketplaceEntry } from "@brainpilot/plugin-sdk";
 import type { Locale } from "../../i18n/types";
 import type { TranslateVars } from "../../i18n/translate";
@@ -122,7 +122,7 @@ export function PluginCardView({
             title={action === "enabled" ? t("marketplace.primary.disableHint") : undefined}
             type="button"
           >
-            {busy ? <Loader2 className="is-spinning" size={14} /> : action === "enabled" ? <CheckCircle2 size={14} /> : null}
+            {busy ? <Loader2 className="is-spinning" size={16} /> : action === "enabled" ? <CheckCircle2 size={16} /> : action === "install" ? <Download size={16} /> : action === "update" ? <ArrowUpCircle size={16} /> : <Power size={16} />}
             {t(primaryActionLabelKey(action))}
           </button>
         </div>

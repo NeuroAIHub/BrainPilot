@@ -1,4 +1,4 @@
-import { Check, MessageCircle, PenLine, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, MessageCircle, PenLine, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Session } from "../../contracts/backend";
 import type { SessionsListStatus } from "../../contexts/sessionSelection";
@@ -199,6 +199,7 @@ export function SessionList({
       {hasLoadError ? (
         <div className="composer-notice sidebar-list-error" role="alert" data-testid="session-list-error">
           <span className="composer-notice__text">
+            <AlertTriangle size={16} aria-hidden="true" />
             {t(hasRows ? "sidebar.list.refreshFailed" : "sidebar.list.unavailable")}
             {loadError ? (
               <details>
@@ -217,6 +218,7 @@ export function SessionList({
               data-testid="session-list-retry"
               onClick={() => { if (!isPending) onRetry(); }}
             >
+              <RefreshCw size={16} aria-hidden="true" />
               {t(isPending ? "sidebar.list.retrying" : "sidebar.list.retry")}
             </button>
           ) : null}

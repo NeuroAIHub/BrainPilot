@@ -1078,6 +1078,9 @@ button {
 
 .agent-card__status,
 .trace-detail__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   color: var(--color-text-muted);
@@ -2409,8 +2412,22 @@ button {
   color: var(--color-text);
 }
 
-.composer-notice__cta {
+.sidebar-list-error .composer-notice__text {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.sidebar-list-error .composer-notice__text > svg {
   flex: none;
+  margin-top: 2px;
+}
+
+.composer-notice__cta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
   padding: 5px 9px;
   border: none;
   border-radius: 999px;
@@ -6616,6 +6633,10 @@ button.onboarding-card__step:focus-visible {
 
 .settings-button,
 .settings-list-item__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 34px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -7048,6 +7069,23 @@ button.onboarding-card__step:focus-visible {
 }
 
 /* ── Settings: empty states, preference groups, toggle rows ─────── */
+
+.settings-section__title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-section__title svg {
+  flex: none;
+}
+
+.settings-plugin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 
 .settings-empty {
   display: grid;
@@ -12050,7 +12088,6 @@ button.onboarding-card__step:focus-visible {
 .dataset-row__size { color: var(--color-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dataset-row__local { display: inline-flex; align-items: center; gap: 5px; color: var(--color-text-subtle); font-size: 11px; white-space: nowrap; }
 .dataset-row__local.is-local { color: var(--color-success); }
-.dataset-row__local.is-local::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .dataset-row__action { justify-self: end; min-width: 92px; }
 .dataset-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 20px 0 10px; }
 .dataset-toolbar label { display: grid; min-width: 0; gap: 6px; color: var(--color-text-muted); font-size: 12px; }
@@ -12437,7 +12474,7 @@ button.onboarding-card__step:focus-visible {
 .kb-log-controls > input { flex: 1 1 180px; min-width: 0; padding: 9px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text); background: var(--color-surface); }
 .kb-log-controls label, .plugin-installation-filter label { display: flex; align-items: center; gap: 8px; }
 .plugin-installation-filter select { padding: 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text); background: var(--color-surface); }
-.trace-fit-button { border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 7px 10px; color: var(--color-text); background: var(--color-surface); font-size: 12px; cursor: pointer; }
+.trace-fit-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 7px 10px; color: var(--color-text); background: var(--color-surface); font-size: 12px; cursor: pointer; }
 .trace-fit-button:disabled { opacity: .5; cursor: default; }
 .dataset-compare-bar { position: fixed; z-index: 80; bottom: 18px; right: 24px; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 48px); padding: 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-lg); font-size: 12px; }
 .dataset-compare-bar > span { max-width: 350px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -12562,6 +12599,10 @@ button.onboarding-card__step:focus-visible {
 
 .agent-network__empty-action,
 .trace-empty__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   margin-top: 4px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);

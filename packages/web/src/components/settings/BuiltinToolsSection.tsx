@@ -17,7 +17,7 @@
  * `settings.builtinTools.restartHint`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Wrench } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
 import { SettingsSectionState } from "./SettingsSectionState";
@@ -98,7 +98,7 @@ export function BuiltinToolsSection() {
 
   return (
     <div className="settings-subsection">
-      <h4>{t("settings.builtinTools.title")}</h4>
+      <h4 className="settings-section__title"><Wrench size={20} aria-hidden="true" />{t("settings.builtinTools.title")}</h4>
 
       {loadStatus !== "ready" ? (
         <SettingsSectionState

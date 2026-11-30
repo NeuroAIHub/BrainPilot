@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Package, RefreshCw } from "lucide-react";
+import { ArrowRight, BookOpen, Database, Loader2, Package, Puzzle, RefreshCw, Sparkles } from "lucide-react";
 import type { MarketplaceEntry as MarketplaceSdkEntry, PluginMarketCapability, PluginSourceFormat } from "@brainpilot/plugin-sdk";
 import { useT } from "../../i18n/useT";
 import { usePreferences } from "../../contexts/PreferencesContext";
@@ -625,6 +625,15 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
                   role="tab"
                   type="button"
                 >
+                  {(() => {
+                    const TabIcon = {
+                      skills: Sparkles,
+                      knowledge: BookOpen,
+                      datasets: Database,
+                      plugins: Puzzle,
+                    }[item];
+                    return <TabIcon size={16} aria-hidden="true" />;
+                  })()}
                   <span>{t(`marketplace.category.${item}`)}</span>
                   <small>{item === "datasets"
                     ? datasetCountFailed ? "—" : datasetCount === null ? "…" : datasetCount
@@ -697,7 +706,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         {!loading && !failure && visible.length === 0 ? (
           <SettingsSectionState
             status="empty"
-            icon={<Package size={18} />}
+            icon={<Package size={32} />}
             message={emptyMessage}
             retryLabel={catalogEmpty ? t("marketplace.refresh") : t("datasets.resetFilters")}
             onRetry={() => { if (catalogEmpty) void load(); else resetFilters(); }}
@@ -779,9 +788,9 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
             </div>
             {restartError ? <div className="plugin-restart-dialog__error">{restartError}</div> : null}
             <div className="plugin-restart-dialog__actions">
-              <button ref={restartDismissRef} className="plugin-card__button plugin-card__button--ghost" disabled={restarting} onClick={closeRestartPrompt} type="button">{t("marketplace.restart.later")}</button>
+              <button ref={restartDismissRef} className="plugin-card__button plugin-card__button--ghost" disabled={restarting} onClick={closeRestartPrompt} type="button"><ArrowRight size={16} aria-hidden="true" />{t("marketplace.restart.later")}</button>
               <button className="plugin-card__button" disabled={restarting} onClick={() => void restartRuntime()} type="button">
-                {restarting ? <Loader2 className="is-spinning" size={14} /> : null}{t(restarting ? "marketplace.restart.restarting" : "marketplace.restart.now")}
+                {restarting ? <Loader2 className="is-spinning" size={16} /> : <RefreshCw size={16} aria-hidden="true" />}{t(restarting ? "marketplace.restart.restarting" : "marketplace.restart.now")}
               </button>
             </div>
           </section>

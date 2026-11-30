@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ShieldCheck, X } from "lucide-react";
 import type { MarketplaceEntry } from "@brainpilot/plugin-sdk";
 import type { Locale } from "../../i18n/types";
 import type { TranslateVars } from "../../i18n/translate";
@@ -69,10 +69,10 @@ export function PluginTrustDialog({
         </div>
         <footer className="plugin-detail__actions">
           <button ref={cancelRef} className="plugin-card__button plugin-card__button--ghost" onClick={onCancel} type="button">
-            {t("marketplace.trust.cancel")}
+            <X size={16} aria-hidden="true" />{t("marketplace.trust.cancel")}
           </button>
           <button className="plugin-card__button" onClick={onConfirm} type="button">
-            {t("marketplace.trust.confirm")}
+            <ShieldCheck size={16} aria-hidden="true" />{t("marketplace.trust.confirm")}
           </button>
         </footer>
       </section>
