@@ -59,6 +59,7 @@ interface MessageStreamProps {
   onEditMessage?: (prompt: string) => void;
   onChangeModel?: (prompt?: string) => void;
   onOpenProviderSettings?: () => void;
+  onNewChat?: (prompt?: string) => void;
   recoveryBusy?: boolean;
   /**
    * Names of agents whose run is currently active (RUN_STARTED..RUN_FINISHED).
@@ -112,6 +113,7 @@ function MessageStreamImpl({
   onEditMessage,
   onChangeModel,
   onOpenProviderSettings,
+  onNewChat,
   recoveryBusy = false,
   runningAgents,
   groupExpertActivity = false,
@@ -364,6 +366,7 @@ function MessageStreamImpl({
           onEdit={onEditMessage}
           onChangeModel={onChangeModel}
           onOpenProviderSettings={onOpenProviderSettings}
+          onNewChat={onNewChat}
         />
       );
     }

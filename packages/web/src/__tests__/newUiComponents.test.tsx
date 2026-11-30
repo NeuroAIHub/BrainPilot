@@ -108,6 +108,34 @@ describe("SystemMessageBubble — 4 levels", () => {
     expect(html).toContain("chat.errorRecovery.providerSettings");
     expect(html).not.toContain("chat.errorRecovery.retry");
   });
+
+  it("offers a new conversation for a terminal context-compaction failure", () => {
+    const html = renderToStaticMarkup(
+      <SystemMessageBubble
+        view={{
+          level: "error",
+          message: "Context compaction failed [CONTEXT_COMPACTION_NO_CUT_POINT]: no cut point",
+          details: "Context compaction failed [CONTEXT_COMPACTION_NO_CUT_POINT]: no cut point",
+          recoverable: true,
+          terminal: true,
+          code: "CONTEXT_COMPACTION_NO_CUT_POINT",
+        }}
+        failedPrompt="the long failed prompt"
+        onRetry={() => {}}
+        onEdit={() => {}}
+        onChangeModel={() => {}}
+        onNewChat={() => {}}
+      />,
+    );
+    expect(html).toContain("chat.errorRecovery.context");
+    expect(html).toContain("chat.errorRecovery.newChat");
+    expect(html).not.toContain("chat.errorRecovery.retry");
+    expect(html).not.toContain("chat.errorRecovery.edit");
+    expect(html).not.toContain("chat.errorRecovery.changeModel");
+    // Technical cause stays folded under "details".
+    expect(html).toContain("CONTEXT_COMPACTION_NO_CUT_POINT");
+    expect(html.indexOf("CONTEXT_COMPACTION_NO_CUT_POINT")).toBeGreaterThan(html.indexOf("<details"));
+  });
 });
 
 describe("AskUserCard — structure", () => {

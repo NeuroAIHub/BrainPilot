@@ -6,6 +6,7 @@ export type ProviderFailureCategory =
   | "rateLimit"
   | "timeout"
   | "network"
+  | "context"
   | "unknown";
 
 function failureText(view: SystemMessageView): string {
@@ -15,6 +16,13 @@ function failureText(view: SystemMessageView): string {
 /** Classify terminal provider/run failures into product-level recovery paths. */
 export function classifyProviderFailure(view: SystemMessageView): ProviderFailureCategory {
   const text = failureText(view);
+  // Context budget failures are not provider/auth/network failures. Retrying
+  // the same overfull conversation fails again; the recovery path is a new
+  // conversation. Prefer the structured run-error code when present.
+  if (
+    view.code?.startsWith("CONTEXT_COMPACTION_")
+    || /context compaction failed|no usable summary|context window/.test(text)
+  ) return "context";
   if (
     /\b(401|403)\b|invalid api key|api key.*(?:missing|invalid)|no api key|no provider|unauthor|forbidden|authentication|permission denied/.test(text)
   ) return "auth";
@@ -35,6 +43,7 @@ export function providerFailureMessageKey(category: ProviderFailureCategory):
   | "chat.errorRecovery.rateLimit"
   | "chat.errorRecovery.timeout"
   | "chat.errorRecovery.network"
+  | "chat.errorRecovery.context"
   | "chat.errorRecovery.unknown" {
   return `chat.errorRecovery.${category}`;
 }

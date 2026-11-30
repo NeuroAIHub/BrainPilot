@@ -1,4 +1,4 @@
-import { AlertTriangle, Info, OctagonAlert, Pencil, RefreshCw, Settings2, SlidersHorizontal, XCircle } from "lucide-react";
+import { AlertTriangle, Info, MessageSquarePlus, OctagonAlert, Pencil, RefreshCw, Settings2, SlidersHorizontal, XCircle } from "lucide-react";
 import type { SystemMessageView } from "../../contracts/backend";
 import { classifyProviderFailure, providerFailureMessageKey } from "../../contexts/errorRecovery";
 import { useT } from "../../i18n/useT";
@@ -11,6 +11,8 @@ export interface SystemMessageRecoveryProps {
   onEdit?: (prompt: string) => void;
   onChangeModel?: (prompt?: string) => void;
   onOpenProviderSettings?: () => void;
+  /** Start a fresh conversation (optionally carrying the failed prompt). */
+  onNewChat?: (prompt?: string) => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export function SystemMessageBubble({
   onEdit,
   onChangeModel,
   onOpenProviderSettings,
+  onNewChat,
 }: { view: SystemMessageView } & SystemMessageRecoveryProps) {
   const t = useT();
   const level = view.level;
@@ -48,15 +51,17 @@ export function SystemMessageBubble({
   const details = view.details ?? (category ? view.message : undefined);
   const canRetry = Boolean(
     category
+    && category !== "context"
     && view.recoverable
     && category !== "auth"
     && category !== "model"
     && failedPrompt
     && onRetry,
   );
-  const canEdit = Boolean(category && failedPrompt && onEdit);
+  const canEdit = Boolean(category && category !== "context" && failedPrompt && onEdit);
   const canChangeModel = category === "model" && Boolean(onChangeModel);
   const canOpenSettings = category === "auth" && Boolean(onOpenProviderSettings);
+  const canStartNewChat = category === "context" && Boolean(onNewChat);
 
   return (
     <div
@@ -83,6 +88,12 @@ export function SystemMessageBubble({
             <button disabled={busy} onClick={() => onEdit?.(failedPrompt!)} type="button">
               <Pencil aria-hidden="true" size={13} />
               <span>{t("chat.errorRecovery.edit")}</span>
+            </button>
+          ) : null}
+          {canStartNewChat ? (
+            <button disabled={busy} onClick={() => onNewChat?.(failedPrompt)} type="button">
+              <MessageSquarePlus aria-hidden="true" size={13} />
+              <span>{t("chat.errorRecovery.newChat")}</span>
             </button>
           ) : null}
           {canChangeModel ? (

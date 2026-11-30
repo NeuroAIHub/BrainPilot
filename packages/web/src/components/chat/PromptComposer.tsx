@@ -1064,6 +1064,22 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     requestAnimationFrame(() => requestAnimationFrame(openModelPicker));
   };
 
+  /**
+   * Context-budget failures cannot be retried in the same conversation. Reuse
+   * the existing draft path (no new backend call): start an empty conversation
+   * and keep the failed prompt in the composer so it is not retyped.
+   */
+  const startNewChatForFailedPrompt = (prompt?: string) => {
+    if (prompt && !writeRecoveryDraft(
+      draftStore,
+      DRAFT_SESSION_ID,
+      prompt,
+      () => window.confirm(t("chat.errorRecovery.replaceDraft")),
+    )) return;
+    startDraftSession();
+    requestAnimationFrame(focusComposerAtEnd);
+  };
+
   const statusLines = resolveComposerStatus({
     runError: error,
     operationError: composerError,
@@ -1183,6 +1199,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
             onEditMessage={editFailedPrompt}
             onChangeModel={changeModelForFailedPrompt}
             onOpenProviderSettings={onOpenProviderSettings}
+            onNewChat={startNewChatForFailedPrompt}
             recoveryBusy={recoveryBusy}
             workspaceFileSessionId={currentSession?.id}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
