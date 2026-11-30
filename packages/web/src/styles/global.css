@@ -11598,6 +11598,13 @@ button.onboarding-card__step:focus-visible {
   margin-bottom: 14px;
 }
 
+.plugin-market__tab-note {
+  margin: -4px 0 14px;
+  color: var(--color-text-subtle);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .plugin-market__categories { display: flex; align-items: center; gap: 22px; }
 
 .plugin-market__categories button {
@@ -11847,29 +11854,10 @@ button.onboarding-card__step:focus-visible {
 
 .plugin-market__grid > .plugin-card { min-height: 200px; }
 
-/* A lone card at the end of a row fills the row instead of leaving empty
-   card-sized holes; it uses a horizontal layout so the extra width stays useful. */
-.plugin-market__grid > .plugin-card:last-child:nth-child(3n+1) {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-areas:
-    "head meta"
-    "description meta"
-    "capabilities meta";
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
-  align-items: start;
-  column-gap: 24px;
-  row-gap: 9px;
-}
-
-.plugin-market__grid > .plugin-card:last-child:nth-child(3n+1) .plugin-card__head { grid-area: head; }
-.plugin-market__grid > .plugin-card:last-child:nth-child(3n+1) .plugin-card__description { grid-area: description; }
-.plugin-market__grid > .plugin-card:last-child:nth-child(3n+1) .plugin-card__capabilities { grid-area: capabilities; }
-.plugin-market__grid > .plugin-card:last-child:nth-child(3n+1) .plugin-card__meta { grid-area: meta; align-self: center; }
-
 .plugin-market__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(2, minmax(360px, 1fr));
+  grid-auto-rows: 1fr;
   align-items: stretch;
   gap: 14px;
 }
@@ -12064,8 +12052,6 @@ button.onboarding-card__step:focus-visible {
 .dataset-row__local.is-local { color: var(--color-success); }
 .dataset-row__local.is-local::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .dataset-row__action { justify-self: end; min-width: 92px; }
-.dataset-downloads__toggle { gap: 6px; }
-.dataset-downloads__toggle span { color: var(--color-text-subtle); font-variant-numeric: tabular-nums; }
 .dataset-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 20px 0 10px; }
 .dataset-toolbar label { display: grid; min-width: 0; gap: 6px; color: var(--color-text-muted); font-size: 12px; }
 .dataset-toolbar select { min-width: 0; width: 100%; min-height: 38px; max-width: 100%; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); padding: 7px 30px 7px 10px; font: inherit; }
@@ -12360,24 +12346,8 @@ button.onboarding-card__step:focus-visible {
 .is-spinning { animation: plugin-market-spin 0.8s linear infinite; }
 @keyframes plugin-market-spin { to { transform: rotate(360deg); } }
 
-@media (min-width: 761px) and (max-width: 1100px) {
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-areas:
-      "head meta"
-      "description meta"
-      "capabilities meta";
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
-    align-items: start;
-    column-gap: 24px;
-    row-gap: 9px;
-  }
-
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) .plugin-card__head { grid-area: head; }
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) .plugin-card__description { grid-area: description; }
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) .plugin-card__capabilities { grid-area: capabilities; }
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) .plugin-card__meta { grid-area: meta; align-self: center; }
+@media (max-width: 1100px) {
+  .plugin-market__grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -12395,14 +12365,11 @@ button.onboarding-card__step:focus-visible {
   .plugin-market__segmented { flex: 1 1 auto; }
   .plugin-market__segmented button { flex: 1; }
   .plugin-market__grid { grid-template-columns: 1fr; }
-  .plugin-market__grid > .plugin-card:last-child:nth-child(3n+1),
-  .plugin-market__grid > .plugin-card:last-child:nth-child(2n+1) { display: flex; grid-column: auto; }
   .dataset-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
   .dataset-row__size { grid-column: 1; grid-row: 2; }
   .dataset-row__local { grid-column: 2; grid-row: 2; justify-self: end; }
   .dataset-row__action { grid-column: 2; grid-row: 1; }
   .dataset-row__identity { grid-column: 1; grid-row: 1; }
-  .dataset-downloads__toggle { width: 100%; }
   .plugin-detail-layer { padding: 12px; }
   .plugin-detail { max-height: calc(100vh - 24px); border-radius: var(--radius-lg); }
   .plugin-detail__header { grid-template-columns: auto minmax(0, 1fr) auto; padding: 14px; }

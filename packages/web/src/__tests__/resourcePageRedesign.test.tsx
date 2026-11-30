@@ -251,11 +251,13 @@ describe("resource page 13a — empty tabs stay visible, greyed out and skipped"
   });
 });
 
-describe("resource page 13a — equal-height 320px card grid", () => {
-  it("uses auto-fill minmax(320px, 1fr) and stretches every card in a row", () => {
+describe("resource page 13a/r2 — equal-height two-column card grid", () => {
+  it("uses two minmax(360px, 1fr) columns, stretches every card and retires the 320px auto-fill grid", () => {
     const css = source("../styles/global.css");
-    expect(css).toContain("repeat(auto-fill, minmax(320px, 1fr))");
+    expect(css).toContain("grid-template-columns: repeat(2, minmax(360px, 1fr))");
+    expect(css).toContain("grid-auto-rows: 1fr");
     expect(css).toContain("align-items: stretch");
+    expect(css).not.toContain("repeat(auto-fill, minmax(320px, 1fr))");
     expect(css).not.toContain("repeat(auto-fill, minmax(300px, 1fr))");
   });
 });

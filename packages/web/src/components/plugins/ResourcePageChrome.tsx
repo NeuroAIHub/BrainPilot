@@ -11,11 +11,29 @@ import { pluginCapabilityIcon } from "./pluginIcons";
 type Translator = (key: string, vars?: TranslateVars) => string;
 
 export type ResourceInstallationFilter = "all" | "installed" | "updates";
+export type ResourceInstallationFilterVariant = "plugins" | "datasets";
 export const RESOURCE_INSTALLATION_FILTERS: readonly ResourceInstallationFilter[] = [
   "all",
   "installed",
   "updates",
 ];
+export const RESOURCE_DATASET_INSTALLATION_FILTERS: readonly ResourceInstallationFilter[] = [
+  "all",
+  "installed",
+];
+
+/** Every tab shares one page title; only the dataset tab adds a short note. */
+export function resourceHeaderCopy(category: string): {
+  titleKey: string;
+  subtitleKey: string;
+  noteKey: string | null;
+} {
+  return {
+    titleKey: "marketplace.title",
+    subtitleKey: "marketplace.subtitle",
+    noteKey: category === "datasets" ? "datasets.librarySubtitle" : null,
+  };
+}
 
 /** A failure is always an em dash, never a misleading zero. */
 export function summaryCountText(value: number | null, failed: boolean): string {
@@ -131,22 +149,34 @@ export function InstallationSegmented({
   t,
   updatesDisabled = false,
   updatesTitle,
+  variant = "plugins",
 }: {
   value: ResourceInstallationFilter;
   onChange: (value: ResourceInstallationFilter) => void;
   t: Translator;
   updatesDisabled?: boolean;
   updatesTitle?: string;
+  variant?: ResourceInstallationFilterVariant;
 }) {
+  const items =
+    variant === "datasets"
+      ? RESOURCE_DATASET_INSTALLATION_FILTERS
+      : RESOURCE_INSTALLATION_FILTERS;
   const labelKey = (item: ResourceInstallationFilter) =>
     item === "all"
       ? "marketplace.filterAll"
       : item === "installed"
-        ? "marketplace.filterInstalled"
+        ? variant === "datasets"
+          ? "datasets.filterDownloaded"
+          : "marketplace.filterInstalled"
         : "marketplace.filterUpdates";
+  const label =
+    variant === "datasets"
+      ? t("datasets.downloadFilter")
+      : t("marketplace.installationFilter");
   return (
-    <div className="plugin-market__segmented" role="group" aria-label={t("marketplace.installationFilter")}>
-      {RESOURCE_INSTALLATION_FILTERS.map((item) => (
+    <div className="plugin-market__segmented" role="group" aria-label={label}>
+      {items.map((item) => (
         <button
           aria-pressed={value === item}
           className={value === item ? "is-active" : ""}

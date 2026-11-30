@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Copy, Database, Download, ExternalLink, HardDrive, Loader2, X } from "lucide-react";
+import { AlertTriangle, Copy, Database, Download, ExternalLink, Loader2, X } from "lucide-react";
 import { useMarketplaceDialog } from "./useMarketplaceDialog";
 import { useT } from "../../i18n/useT";
 import { usePreferences } from "../../contexts/PreferencesContext";
@@ -108,6 +108,7 @@ export function DatasetRow({
     : active
       ? t("datasets.downloadingShort")
       : t("datasets.downloadShort");
+  const downloadActionDisabled = (!local && !entry.downloadAvailable) || (busy && !local);
   return (
     <article className="dataset-row" role="listitem">
       <div className="dataset-row__identity">
@@ -118,9 +119,9 @@ export function DatasetRow({
       <span className={`dataset-row__local ${local ? "is-local" : ""}`}>{state}</span>
       <button
         aria-pressed={local ? true : undefined}
-        className={`plugin-card__button dataset-row__action ${local ? "plugin-card__button--state" : ""}`}
+        className={`plugin-card__button plugin-card__button--ghost dataset-row__action ${local ? "plugin-card__button--state" : ""}`}
         data-dataset-action={entry.id}
-        disabled={busy && !local}
+        disabled={downloadActionDisabled}
         onClick={onAction}
         title={local ? t("datasets.openDownloaded") : undefined}
         type="button"
@@ -269,13 +270,9 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
         <InstallationSegmented
           onChange={setInstallationFilter}
           t={t}
-          updatesDisabled
-          updatesTitle={t("datasets.noUpdates")}
           value={installationFilter}
+          variant="datasets"
         />
-        <button className="plugin-card__button plugin-card__button--ghost dataset-downloads__toggle" aria-expanded={showJobs} onClick={() => setShowJobs((value) => !value)} type="button">
-          <HardDrive size={15} />{t("datasets.myDownloads")} <span>{activeCount || jobs.length}</span>
-        </button>
       </div>
     </div>
     {error && !selected ? <div role="alert" className="plugin-market__notice plugin-market__notice--error"><span>{errorMessage(error)}</span><button onClick={() => void load()} type="button">{t("marketplace.retry")}</button></div> : null}
