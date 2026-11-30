@@ -15,6 +15,10 @@
  *     text is the real durable-storage denial (including the container path).
  *   - contains "[[fail-no-reason]]": emits a failed system message with an
  *     empty body, exercising the UI's 「没有记录原因」 fallback.
+ *   - contains "[[slow:N]]": stays completely silent for N seconds (no events
+ *     at all, so the UI still shows "waiting for the model"), then streams the
+ *     normal reply. Stopping during the silence cancels the timer and ends the
+ *     prompt with no events.
  */
 import type { IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
 import type { ThinkingLevel } from "@brainpilot/protocol";
@@ -24,6 +28,8 @@ import { denyEphemeralWriteReason } from "./managed-path-rewrite.js";
 /** Mock-only prompt controls. Recognized by MockAgentSession (BP_MOCK=1) only. */
 export const MOCK_WRITE_DENIED_CONTROL = "[[write-denied]]";
 export const MOCK_FAIL_NO_REASON_CONTROL = "[[fail-no-reason]]";
+/** `[[slow:N]]` — N seconds of complete event silence before the reply. */
+export const MOCK_SLOW_CONTROL_RE = /\[\[slow:(\d+(?:\.\d+)?)\]\]/;
 const MOCK_DENIED_WRITE_PATH = "/root/.bp-root/workspaces/mock-session/report.md";
 
 export interface MockSessionConfig {
@@ -43,6 +49,8 @@ export class MockAgentSession implements IAgentSession {
   private aborted = false;
   private disposed = false;
   private processing = false;
+  private sleepTimer: ReturnType<typeof setTimeout> | undefined;
+  private sleepResolve: (() => void) | undefined;
 
   constructor(private readonly cfg: MockSessionConfig) {
     this.sessionId = cfg.sessionId;
@@ -87,6 +95,15 @@ export class MockAgentSession implements IAgentSession {
   }
 
   private async runPrompt(text: string): Promise<void> {
+    // `[[slow:N]]` must delay the FIRST event, not just the text: the UI's
+    // "waiting for the model" state ends on the first event of the run.
+    const slow = MOCK_SLOW_CONTROL_RE.exec(text);
+    if (slow) {
+      const seconds = Number(slow[1]);
+      if (Number.isFinite(seconds) && seconds > 0) await this.sleep(seconds * 1000);
+      if (this.aborted || this.disposed) return;
+    }
+
     this.emit({ type: "agent_start" });
     this.emit({ type: "turn_start" });
 
@@ -228,11 +245,34 @@ export class MockAgentSession implements IAgentSession {
 
   async abort(): Promise<void> {
     this.aborted = true;
+    this.cancelSleep();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.cancelSleep();
     this.listeners.clear();
+  }
+
+  /** Sleep without emitting anything; abort() resolves it immediately. */
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      this.sleepResolve = resolve;
+      this.sleepTimer = setTimeout(() => {
+        this.sleepTimer = undefined;
+        this.sleepResolve = undefined;
+        resolve();
+      }, ms);
+    });
+  }
+
+  private cancelSleep(): void {
+    if (this.sleepTimer) {
+      clearTimeout(this.sleepTimer);
+      this.sleepTimer = undefined;
+    }
+    this.sleepResolve?.();
+    this.sleepResolve = undefined;
   }
 }
 

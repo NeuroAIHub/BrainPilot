@@ -3,9 +3,8 @@
  * and recipes rely on: python, pip, xxd, rg.
  *
  * This is a static assertion over the image definition; no Docker is run.
- * Current behavior: `python3`, `python3-pip`, `ripgrep` (rg) are installed, but
- * there is no `python` alias and `xxd` is never installed (it lives in
- * vim-common / xxd on Debian). Those two are recorded as `it.fails`.
+ * `python3`, `python3-pip`, `ripgrep` (rg) and now `python-is-python3` (python
+ * alias) + `xxd` are installed in the cpu/gpu shared python baseline.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -30,13 +29,13 @@ describe("feedback-case-09 sandbox base commands", () => {
     expect(gpuBase).toContain("_python-base.sh");
   });
 
-  it.fails("provides a `python` command (alias to python3)", () => {
+  it("provides a `python` command (alias to python3)", () => {
     expect(imageDefinition).toMatch(
       /(python-is-python3|ln\s+-s[^\n]*python3[^\n]*\/usr\/bin\/python\b|update-alternatives[^\n]*\bpython\b)/,
     );
   });
 
-  it.fails("provides the `xxd` command", () => {
+  it("provides the `xxd` command", () => {
     expect(imageDefinition).toMatch(/\bxxd\b/);
   });
 });

@@ -57,7 +57,9 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const {
     createAgentSession,
     createBashToolDefinition,
+    createEditToolDefinition,
     createGrepToolDefinition,
+    createWriteToolDefinition,
     defineTool,
     SessionManager,
     SettingsManager,
@@ -80,10 +82,18 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   const cancellableBash = wrapCancellableBash(officialBash, bashControllers);
   const officialGrep = createGrepToolDefinition(params.cwd);
   const fallbackGrep = wrapGrepWithFallback(officialGrep, params.cwd);
+  // #24a: accept the argument shapes models actually emit without weakening
+  // validation. Both wrappers use Pi's own `prepareArguments` hook, which runs
+  // before schema validation, so a call that is already correct reaches the
+  // official tool definition byte-for-byte unchanged.
+  const compatibleEdit = wrapEditArgumentCompatibility(createEditToolDefinition(params.cwd));
+  const compatibleWrite = wrapWriteArgumentCompatibility(createWriteToolDefinition(params.cwd));
   const customTools = [
     ...params.systemTools.map((t) => adaptTool(defineTool, t)),
     ...(params.allowedToolNames.includes("bash") ? [cancellableBash] : []),
+    ...(params.allowedToolNames.includes("edit") ? [compatibleEdit] : []),
     ...(params.allowedToolNames.includes("grep") ? [fallbackGrep] : []),
+    ...(params.allowedToolNames.includes("write") ? [compatibleWrite] : []),
   ];
 
   // Target a custom Anthropic-compatible gateway. A per-session providerConfig
@@ -240,9 +250,106 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
 };
 
 type BashDefinition = ReturnType<PiSdk["createBashToolDefinition"]>;
-const MAX_FOREGROUND_BASH_TIMEOUT_SECONDS = 300;
 
-/** Preserve Pi's official Bash behavior while requiring a bounded foreground command. */
+export const DEFAULT_FOREGROUND_BASH_TIMEOUT_SECONDS = 120;
+export const MAX_FOREGROUND_BASH_TIMEOUT_SECONDS = 300;
+const BASH_TIMEOUT_LIMIT_NOTE =
+  "Timeout exceeded the maximum (300 seconds); the command was executed with a 300 second deadline.";
+
+/**
+ * Pi's `prepareArguments` hook runs once, before schema validation. Chaining it
+ * keeps every official compatibility shim (for example edit's legacy
+ * top-level oldText/newText form) while adding only the transformations that
+ * production data justifies. Returning the original reference when nothing
+ * changes keeps correctly-shaped calls byte-for-byte identical downstream.
+ */
+interface PreparableToolDefinition {
+  prepareArguments?: (args: unknown) => unknown;
+  [key: string]: unknown;
+}
+
+function withPreparedArguments<T extends PreparableToolDefinition>(
+  definition: T,
+  normalize: (args: unknown) => unknown,
+): T {
+  const prepare = definition.prepareArguments;
+  return {
+    ...definition,
+    prepareArguments: (args: unknown) => normalize(prepare ? prepare(args) : args),
+  } as T;
+}
+
+/**
+ * Some models put the shared target path inside every `edits[]` entry instead
+ * of at the top level. Lift it only when the intent is unambiguous: no
+ * top-level path, a non-empty edits array, and the same string path on every
+ * entry. Mixed or conflicting paths keep the original validation error.
+ */
+function liftEditPathArgument(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const args = input as Record<string, unknown>;
+  if (args.path !== undefined) return args;
+  const edits = args.edits;
+  if (!Array.isArray(edits) || edits.length === 0) return args;
+  const paths: string[] = [];
+  for (const edit of edits) {
+    if (!edit || typeof edit !== "object" || Array.isArray(edit)) return args;
+    const path = (edit as Record<string, unknown>).path;
+    if (typeof path !== "string") return args;
+    paths.push(path);
+  }
+  const path = paths[0];
+  if (path === undefined || paths.some((candidate) => candidate !== path)) return args;
+  const strippedEdits = edits.map((edit) => {
+    const { path: _path, ...rest } = edit as Record<string, unknown>;
+    return rest;
+  });
+  return { ...args, path, edits: strippedEdits };
+}
+
+/** Accept only the `file_path` spelling; a real `path` always wins. */
+function aliasWriteFilePathArgument(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const args = input as Record<string, unknown>;
+  if (args.path !== undefined) return args;
+  const filePath = args.file_path;
+  if (typeof filePath !== "string") return args;
+  const { file_path: _filePath, ...rest } = args;
+  return { ...rest, path: filePath };
+}
+
+export function wrapEditArgumentCompatibility<T extends PreparableToolDefinition>(definition: T): T {
+  return withPreparedArguments(definition, liftEditPathArgument);
+}
+
+export function wrapWriteArgumentCompatibility<T extends PreparableToolDefinition>(definition: T): T {
+  return withPreparedArguments(definition, aliasWriteFilePathArgument);
+}
+
+function prependTimeoutLimitNote(result: unknown): unknown {
+  if (typeof result === "string") return `${BASH_TIMEOUT_LIMIT_NOTE}\n${result}`;
+  if (!result || typeof result !== "object") return result;
+  const record = result as Record<string, unknown>;
+  if (Array.isArray(record.content)) {
+    return {
+      ...record,
+      content: [{ type: "text", text: BASH_TIMEOUT_LIMIT_NOTE }, ...record.content],
+    };
+  }
+  if (typeof record.content === "string") {
+    return { ...record, content: `${BASH_TIMEOUT_LIMIT_NOTE}\n${record.content}` };
+  }
+  return result;
+}
+
+/**
+ * Preserve Pi's official Bash behavior while always bounding a foreground
+ * command. `timeout` is optional here (the successful production traffic
+ * overwhelmingly omits it); an omitted value means 120s and an oversized value
+ * is clamped to 300s. Everything else keeps Pi's own coercion and validation:
+ * `"30"` and `true` are coerced by the schema as before, while a value that
+ * cannot become a number of at least 1s still fails.
+ */
 export function wrapCancellableBash(
   officialBash: BashDefinition,
   controllers: Map<string, AbortController>,
@@ -261,11 +368,26 @@ export function wrapCancellableBash(
         timeout: {
           type: "number",
           minimum: 1,
-          maximum: MAX_FOREGROUND_BASH_TIMEOUT_SECONDS,
-          description: "Required foreground command deadline in seconds (maximum 300).",
+          description:
+            "Optional foreground command deadline in seconds (default 120, maximum 300; values above 300 run as 300).",
         },
       },
-      required: [...new Set([...required, "timeout"])],
+      required: required.filter((name) => name !== "timeout"),
+    },
+    // Before #24a `timeout` was required, so Pi never treated an explicit null
+    // as "omitted": it coerced null to 0 and the `minimum: 1` check rejected it.
+    // Since the property is optional now, Pi would drop a null as if it were
+    // absent and the call would silently run with the 120s default. Reject only
+    // that historical edge here; every coercible value ("30" -> 30, true -> 1)
+    // still goes through Pi's own coercion and range validation.
+    prepareArguments: (input: unknown) => {
+      if (
+        input && typeof input === "object" && !Array.isArray(input)
+        && (input as Record<string, unknown>).timeout === null
+      ) {
+        throw new Error("bash timeout must be a number of at least 1 second");
+      }
+      return input;
     },
     async execute(
       toolCallId: string,
@@ -274,24 +396,31 @@ export function wrapCancellableBash(
       onUpdate?: (update: unknown) => void,
       context?: unknown,
     ): Promise<unknown> {
-      if (args.timeout === undefined) {
-        throw new Error("bash timeout is required; provide a deadline between 1 and 300 seconds");
-      }
+      const requestedTimeout = args.timeout;
+      const timeout = requestedTimeout === undefined
+        ? DEFAULT_FOREGROUND_BASH_TIMEOUT_SECONDS
+        : requestedTimeout;
       if (
-        typeof args.timeout !== "number"
-        || !Number.isFinite(args.timeout)
-        || args.timeout < 1
-        || args.timeout > MAX_FOREGROUND_BASH_TIMEOUT_SECONDS
+        typeof timeout !== "number"
+        || !Number.isFinite(timeout)
+        || timeout < 1
       ) {
-        throw new Error("bash timeout must be between 1 and 300 seconds");
+        throw new Error("bash timeout must be a number of at least 1 second");
       }
+      const exceededMaximum = timeout > MAX_FOREGROUND_BASH_TIMEOUT_SECONDS;
+      const effectiveArgs = exceededMaximum
+        ? { ...args, timeout: MAX_FOREGROUND_BASH_TIMEOUT_SECONDS }
+        : timeout === requestedTimeout
+          ? args
+          : { ...args, timeout };
       const controller = new AbortController();
       controllers.set(toolCallId, controller);
       try {
         const signal = runSignal
           ? AbortSignal.any([runSignal, controller.signal])
           : controller.signal;
-        return await officialBash.execute(toolCallId, args, signal, onUpdate, context);
+        const result = await officialBash.execute(toolCallId, effectiveArgs, signal, onUpdate, context);
+        return exceededMaximum ? prependTimeoutLimitNote(result) : result;
       } catch (error) {
         const raw = error instanceof Error ? error.message.trim() : String(error).trim();
         if (controller.signal.aborted && !runSignal?.aborted) {
@@ -561,6 +690,20 @@ async function fallbackGrepSearch(
   return { content: [{ type: "text", text: matches.join("\n") }] };
 }
 
+interface PiToolDefinition {
+  name: string;
+  parameters?: Record<string, unknown>;
+  prepareArguments?: (args: unknown) => unknown;
+  execute(
+    toolCallId: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    onUpdate?: (update: unknown) => void,
+    context?: unknown,
+  ): Promise<unknown>;
+  [key: string]: unknown;
+}
+
 interface PiSdk {
   estimateTokens(message: unknown): number;
   createBashToolDefinition(
@@ -577,6 +720,8 @@ interface PiSdk {
     ): Promise<unknown>;
     [key: string]: unknown;
   };
+  createEditToolDefinition(cwd: string): PiToolDefinition;
+  createWriteToolDefinition(cwd: string): PiToolDefinition;
   createGrepToolDefinition(cwd: string): {
     name: string;
     execute(
