@@ -20,6 +20,7 @@ import { EventBus } from "../../packages/runtime/src/event-bus";
 import { MasAgent } from "../../packages/runtime/src/mas-agent";
 import { applyManagedPathToolCall } from "../../packages/runtime/src/managed-path-rewrite";
 import type { SystemMessageView } from "../../packages/web/src/contracts/backend";
+import { toSystemMessageView } from "../../packages/web/src/contexts/newUiEvents";
 import { SystemMessageBubble } from "../../packages/web/src/components/chat/SystemMessageBubble";
 
 const DENIED_PATH = "/root/.bp-root/workspaces/s1/report.md";
@@ -100,7 +101,39 @@ describe("feedback-case-06 write outside durable storage", () => {
     expect(primary).toContain("当前会话");
     expect(primary).toContain("长期资料库");
     expect(html).not.toContain("/root/.bp-root");
-    expect(html).toContain("写入位置不在当前会话可保存的范围内");
+    // Feedback 22c — the main line already says everything; no expandable
+    // "技术详情" duplicate, and no leftover English deny text.
+    expect(html).not.toContain("<details");
+    expect(html).not.toContain("技术详情");
+    expect(html).not.toContain("Refusing write");
+  });
+
+  it("renders a pre-fix TOOL_FAILED event exactly like the new format", async () => {
+    const captured = await runAgent(MODEL_FACING_REASON);
+    const newView = captured.find((event) => event.type === "system_message") as unknown as SystemMessageView;
+    expect(newView.code).toBe("TOOL_WRITE_DENIED");
+
+    // What a conversation saved before the fix actually contains: the generic
+    // headline plus the raw English denial (with its container path) in
+    // details. No disk migration — replay classifies it by the shared prefix.
+    const oldView = toSystemMessageView({
+      type: "system_message",
+      session_id: "write-denied",
+      level: "warning",
+      message: "这一步失败了，正在换方式",
+      details: MODEL_FACING_REASON,
+      code: "TOOL_FAILED",
+      agent: "Engineer",
+      recoverable: true,
+    } as never);
+
+    const newHtml = renderToStaticMarkup(<SystemMessageBubble view={newView} />);
+    const oldHtml = renderToStaticMarkup(<SystemMessageBubble view={oldView} />);
+    expect(oldHtml).toBe(newHtml);
+    expect(oldHtml).toContain("这个位置不能写");
+    expect(oldHtml).not.toContain("/root/.bp-root");
+    expect(oldHtml).not.toContain("Refusing write");
+    expect(oldHtml).not.toContain("<details");
   });
 
   it("leaves the model-facing tool result byte-identical", async () => {
@@ -131,5 +164,8 @@ describe("feedback-case-06 write outside durable storage", () => {
     const html = renderToStaticMarkup(<SystemMessageBubble view={view} />);
     expect(html).toContain("ZeroDivisionError: division by zero");
     expect(html).toContain("/root/.bp-root/workspaces/s1/run.py");
+    // Feedback 22c — ordinary failures keep their expandable details.
+    expect(html).toContain("<details");
+    expect(html).toContain("技术详情");
   });
 });

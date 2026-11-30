@@ -1,4 +1,5 @@
 import { AlertTriangle, Info, MessageSquarePlus, OctagonAlert, Pencil, RefreshCw, Settings2, SlidersHorizontal, XCircle } from "lucide-react";
+import { isDurableWriteDenialText } from "@brainpilot/protocol";
 import type { SystemMessageView } from "../../contracts/backend";
 import { classifyProviderFailure, providerFailureMessageKey } from "../../contexts/errorRecovery";
 import { useT } from "../../i18n/useT";
@@ -57,15 +58,21 @@ export function SystemMessageBubble({
     (level === "warning" || level === "error" || level === "fatal")
     && !(baseMessage ?? "").trim();
   // Feedback 06 — write-denied gets product language instead of the runtime's
-  // English denial, which embeds a container path the user cannot use.
-  const writeDenied = view.code === "TOOL_WRITE_DENIED";
+  // English denial, which embeds a container path the user cannot use. Events
+  // persisted before that code existed still say TOOL_FAILED, so history replay
+  // recognizes the same denial text through the shared protocol predicate.
+  // The card is fully explained by its main line; it has no expandable details.
+  const writeDenied = !category && (
+    view.code === "TOOL_WRITE_DENIED"
+    || (view.code === "TOOL_FAILED" && isDurableWriteDenialText(view.details))
+  );
   const message = writeDenied
     ? t("chat.system.writeDenied")
     : missingReason
       ? t("chat.system.noReason")
       : baseMessage;
   const details = writeDenied
-    ? t("chat.system.writeDeniedDetails")
+    ? undefined
     : compaction?.details ?? view.details ?? (category ? view.message : undefined);
   const agentLabel = displayAgentName(view.agent, t);
   const canRetry = Boolean(

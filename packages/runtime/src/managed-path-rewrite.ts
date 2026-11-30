@@ -10,6 +10,10 @@
  * channels agree. Wired through the managed-path-guard Pi extension.
  */
 import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
+import {
+  DURABLE_WRITE_DENIAL_PREFIX,
+  isDurableWriteDenialText,
+} from "@brainpilot/protocol";
 
 export interface ManagedPathRoots {
   /** Session workspace (agent cwd): `<dataRoot>/workspaces/<sid>/`. */
@@ -43,7 +47,7 @@ const ATTACHMENTS_DEFAULT = ".attachments";
 /** Stable deny message when a write/edit targets non-durable storage. */
 export function denyEphemeralWriteReason(rawPath: string): string {
   return (
-    `Refusing write outside durable storage (${rawPath}). ` +
+    `${DURABLE_WRITE_DENIAL_PREFIX}${rawPath}). ` +
     `Use a relative path (cwd is the session workspace) or the persistent library path. ` +
     `Absolute /workspace is rewritten to the session workspace; other container paths ` +
     `are not persisted across sandbox recycle.`
@@ -60,7 +64,7 @@ export function denySharedWriteReason(rawPath: string): string {
  * instructions); every other tool error keeps its original details.
  */
 export function isDurableWriteDenial(reason: string): boolean {
-  return reason.trimStart().startsWith("Refusing write outside durable storage (");
+  return isDurableWriteDenialText(reason);
 }
 
 export function denyPathEscapeReason(label: string, rawPath: string): string {

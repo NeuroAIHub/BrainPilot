@@ -502,7 +502,13 @@ export class MasAgent {
       this.bus.emit(
         ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
-          ...(writeDenied ? {} : { details: resultStr }),
+          ...(writeDenied
+            ? {
+                // Stable identity so history + SSE replay coalesce into one
+                // card instead of stacking duplicates after a refresh.
+                id: `tool-write-denied:${this.sessionId}:${toolCallId}`,
+              }
+            : { details: resultStr }),
           code: writeDenied ? "TOOL_WRITE_DENIED" : timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
           recoverable: true,
         }),
@@ -1228,6 +1234,31 @@ export class MasAgent {
           this.pendingProviderError = r.finalError ?? this.pendingProviderError ?? "retry exhausted";
         }
         this.emitStateUpdate();
+        return;
+      }
+
+      case "mock_system_message": {
+        // Test-only fixture emitted by MockAgentSession (BP_MOCK=1). A real Pi
+        // session never emits this; it lets the mock reproduce a failure card
+        // whose body is genuinely empty (feedback 07 fallback).
+        const m = e as { level?: unknown; message?: unknown; code?: unknown };
+        const level =
+          m.level === "warning" || m.level === "error" || m.level === "fatal"
+            ? m.level
+            : "error";
+        this.bus.emit(
+          ev.systemMessage(
+            this.sessionId,
+            level,
+            typeof m.message === "string" ? m.message : "",
+            {
+              agent: this.name,
+              id: `mock-system:${this.sessionId}:${this.currentRunId ?? "unknown"}:${typeof m.code === "string" ? m.code : "mock"}`,
+              ...(typeof m.code === "string" ? { code: m.code } : {}),
+              recoverable: true,
+            },
+          ),
+        );
         return;
       }
 
