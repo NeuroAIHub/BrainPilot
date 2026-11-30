@@ -200,4 +200,5 @@ runtime session-resources + backend skills -> 2 files, 8 tests, 0 failed
 
 ## 提交
 
-- 本地提交：见 `git log -1 --format=%H`（本报告随提交一起落盘，结尾 `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`）。
+- 实现提交：`1c37ed3c1348d62d86a96c66c3d60d35b69e0741`（`feat(web): add in-conversation resource picker and quick controls`）。
+- 本报告哈希回填为第二个本地提交；`git log -2` 可看到两条，均未推送。
