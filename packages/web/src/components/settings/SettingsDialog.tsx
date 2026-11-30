@@ -40,6 +40,8 @@ import {
 import { listFocusable, resolveEscapeLayer, trapFocusKeyDown } from "./settingsModalStack";
 import { groupProviders, providerActionPermissions, providerApiLabel, shouldConfirmProviderRemoval } from "./providerSettingsView";
 import { isConfirmedEmpty, resourceItems, type SettingsResource } from "./settingsResources";
+import { installedPluginViewStatus, pluginDisplayName, statusLabelKey } from "../plugins/pluginCatalog";
+import { updateMarketplaceLocation } from "../shell/workspaceNavigation";
 import { useSettingsResources } from "./useSettingsResources";
 import { SettingsSectionState } from "./SettingsSectionState";
 
@@ -616,6 +618,11 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
    * section heading as the landing spot; `useRetryFocus` moves focus there
    * after React has committed the new DOM (never at click time).
    */
+  const openPluginResources = (pluginId?: string) => {
+    onClose();
+    updateMarketplaceLocation({ plugin: pluginId ?? null });
+  };
+
   const renderResourceState = <T,>(
     resource: SettingsResource<T[]>,
     failedCopyKey: string,
@@ -960,30 +967,28 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 </div>
                 {renderResourceState(pluginResource, "settings.plugins.loadFailed", () => reloadPlugins(), rememberPluginRetryFocus)}
                 {isConfirmedEmpty(pluginResource) ? (
-                  <div className="settings-empty"><Package size={22} /><strong>{t("settings.plugins.empty")}</strong><p>{t("settings.plugins.emptyHint")}</p></div>
+                  <div className="settings-empty">
+                    <Package size={22} />
+                    <strong>{t("settings.plugins.empty")}</strong>
+                    <button className="settings-button settings-button--ghost" onClick={() => openPluginResources()} type="button">{t("marketplace.openResources")}</button>
+                  </div>
                 ) : installedPlugins.length > 0 ? (
                   <div className="settings-list">
-                    {installedPlugins.map((plugin) => (
-                      <article className="settings-list-item" key={plugin.manifest.id}>
-                        <div>
-                          <strong>{plugin.manifest.displayName}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}{!plugin.compatibility.compatible ? ` · ${t("marketplace.incompatible")}` : ""}</strong>
-                          <span>{plugin.manifest.description} · {plugin.publisher} · v{plugin.activeVersion}</span>
-                          <small>{plugin.compatibility.declared ? t("marketplace.requiresBrainPilot", { range: plugin.compatibility.requiredRange ?? "?" }) : t("marketplace.compatibilityUndeclared")}</small>
-                        </div>
-                        <div className="settings-list-item__actions">
-                          <button
-                            disabled={!plugin.compatibility.compatible && !plugin.enabled}
-                            onClick={() => void api.plugins
-                              .setEnabled(plugin.manifest.id, !plugin.enabled)
-                              .then(() => reloadPlugins())
-                              .catch((reason) => setSectionError("plugins", errorMessage(reason, t("settings.plugins.toggleFailed"))))}
-                            type="button"
-                          >
-                            {t(plugin.enabled ? "marketplace.disable" : "marketplace.enable")}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                    {installedPlugins.map((plugin) => {
+                      const status = installedPluginViewStatus(plugin);
+                      return (
+                        <article className="settings-list-item" key={plugin.manifest.id}>
+                          <div>
+                            <strong>{pluginDisplayName(plugin, preferences.language)}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}</strong>
+                            <span>{t(statusLabelKey(status))}{plugin.compatibility.declared ? ` · ${t("marketplace.requiresBrainPilot", { range: plugin.compatibility.requiredRange ?? "?" })}` : ""}</span>
+                            <small>{plugin.publisher} · v{plugin.activeVersion}</small>
+                          </div>
+                          <div className="settings-list-item__actions">
+                            <button onClick={() => openPluginResources(plugin.manifest.id)} type="button">{t("marketplace.manage")}</button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : null}
               </section>

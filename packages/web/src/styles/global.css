@@ -11684,6 +11684,8 @@ button.onboarding-card__step:focus-visible {
   color: var(--color-text);
 }
 
+.plugin-market__grid > .plugin-card { min-height: 200px; }
+
 .plugin-market__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -12056,6 +12058,27 @@ button.onboarding-card__step:focus-visible {
 .plugin-detail__disclosure[open] summary { margin-bottom: 12px; color: var(--color-text); }
 .plugin-detail__disclosure--warning summary { color: #9a620e; }
 .plugin-detail__body ul { margin: 0; padding-left: 18px; color: var(--color-text-muted); font-size: 11px; line-height: 1.6; }
+
+/* Plugin page 6a: one status strip, capability tags with glyphs, trust dialog. */
+.plugin-market__capability-filters { display: grid; gap: 6px; margin: -4px 0 10px; }
+.plugin-market__capability-filters > span { font-size: 10px; }
+.plugin-market__capability-filters .plugin-market__source-filters { margin: 0; }
+.plugin-market__source-filters button { display: inline-flex; align-items: center; gap: 4px; }
+.plugin-market__install-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 14px; }
+.plugin-market__install-filters > span { margin-left: auto; font-size: 10px; }
+.plugin-card__capability { display: inline-flex; align-items: center; gap: 4px; }
+.plugin-card__meta .plugin-card__actions { min-height: 28px; }
+.plugin-card__button--state { padding: 0 10px; }
+.plugin-detail__tasks, .plugin-detail__permissions { display: grid; gap: 5px; }
+.plugin-detail__runtime { display: grid; gap: 8px; }
+.plugin-detail__runtime h4, .plugin-detail__body section h4 { margin: 0; font-size: 11px; }
+.plugin-detail__rollback { display: flex; justify-content: flex-start; }
+.plugin-trust-layer { z-index: 100; }
+.plugin-trust-dialog { width: min(520px, 100%); max-height: min(620px, calc(100vh - 48px)); }
+.plugin-trust-dialog .plugin-detail__header { grid-template-columns: auto minmax(0, 1fr); }
+.plugin-trust-dialog .plugin-detail__actions { justify-content: flex-end; gap: 8px; }
+.plugin-market__enable-notice { margin: 0 0 12px; }
+.settings-section-state__icon { display: inline-flex; flex: 0 0 auto; align-items: center; }
 
 .plugin-detail__releases {
   display: grid;

@@ -1,39 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  Database,
-  ExternalLink,
-  LayoutDashboard,
-  Loader2,
-  Package,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Workflow,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Loader2, Package, RefreshCw, Search } from "lucide-react";
 import type { MarketplaceEntry as MarketplaceSdkEntry, PluginMarketCapability, PluginSourceFormat } from "@brainpilot/plugin-sdk";
 import { useT } from "../../i18n/useT";
+import { usePreferences } from "../../contexts/PreferencesContext";
 import { api, type McpRuntimeStatus } from "../../utils/api";
 import { trapFocusKeyDown } from "../settings/settingsModalStack";
 import { useMarketplaceDialog } from "./useMarketplaceDialog";
 import { DatasetMarketplace } from "./DatasetMarketplace";
 import { updateMarketplaceLocation, useWorkspaceLocation } from "../shell/workspaceNavigation";
+import { SettingsSectionState } from "../settings/SettingsSectionState";
+import { PluginCardView } from "./PluginCardView";
+import { PluginDetailView } from "./PluginDetailView";
+import { PluginTrustDialog } from "./PluginTrustDialog";
+import { pluginCapabilityIcon } from "./pluginIcons";
+import {
+  PLUGIN_CAPABILITY_FILTERS,
+  capabilityLabelKey,
+  findPluginTrustReturnFocus,
+  matchesPluginCapability,
+  pluginDisplayName,
+  pluginSearchText,
+  shouldConfirmEnable,
+  sortPluginEntries,
+  trustDialogKeyAction,
+  type PluginCapabilityFilter,
+  type PluginRuntimeSummary,
+} from "./pluginCatalog";
 
 export type MarketplaceCategory = "skills" | "knowledge" | "plugins" | "datasets";
 type MarketplaceEntry = Awaited<ReturnType<typeof api.plugins.marketplace>>[number];
 type InstalledEntry = Awaited<ReturnType<typeof api.plugins.installed>>[number];
 type PluginUpdate = Awaited<ReturnType<typeof api.plugins.updates>>[number];
 type RestartPrompt = { pluginId: string; pluginName: string; enabled: boolean };
-export type PluginMcpRuntimeSummary = { state: "ready" | "degraded" | "failed"; errors: string[] };
+export type PluginMcpRuntimeSummary = PluginRuntimeSummary;
 
 const CATEGORIES: MarketplaceCategory[] = ["skills", "knowledge", "datasets", "plugins"];
 export type MarketplaceSourceFilter = "all" | PluginSourceFormat | "verified";
-const SOURCE_FILTERS: MarketplaceSourceFilter[] = ["all", "brainpilot", "codex", "claude-code", "pi-package", "verified"];
+const INSTALLATION_FILTERS = ["all", "installed", "updates"] as const;
+type InstallationFilter = (typeof INSTALLATION_FILTERS)[number];
 
 export function sourceFormatForMarketplaceEntry(entry: Pick<MarketplaceSdkEntry, "sourceFormat">): PluginSourceFormat {
   return entry.sourceFormat ?? "brainpilot";
@@ -52,11 +56,12 @@ export function restartPromptForMcpMutation(
   entry: Pick<MarketplaceSdkEntry, "capabilities" | "manifest">,
   wasEnabled: boolean,
   effect: "reload" | "remove",
+  pluginName = entry.manifest.displayName,
 ): RestartPrompt | null {
   if (!wasEnabled || !marketplacePluginOffersRuntimeRefresh(entry)) return null;
   return {
     pluginId: entry.manifest.id,
-    pluginName: entry.manifest.displayName,
+    pluginName,
     enabled: effect === "reload",
   };
 }
@@ -101,6 +106,9 @@ export function categoryForPluginKind(kind: string): MarketplaceCategory {
 }
 
 export function categoryForMarketplaceEntry(entry: MarketplaceEntry): MarketplaceCategory {
+  // Superpowers is a built-in plugin whose contribution kind is "skills"; the
+  // plugin page still lists it with the other three built-ins, as specified.
+  if (entry.manifest.id === "external.superpowers") return "plugins";
   const contributions = entry.manifest.contributes;
   if (contributions?.skills?.length || entry.manifest.categories?.includes("skills")) return "skills";
   if (contributions?.knowledgeBases?.length || contributions?.literatureProviders?.length || entry.manifest.categories?.includes("knowledge")) return "knowledge";
@@ -110,30 +118,15 @@ export function categoryForMarketplaceEntry(entry: MarketplaceEntry): Marketplac
 export function matchesMarketplaceQuery(entry: MarketplaceEntry, query: string): boolean {
   const normalized = query.trim().toLocaleLowerCase();
   if (!normalized) return true;
-  return [entry.manifest.displayName, entry.manifest.description, entry.manifest.id, entry.publisher, entry.manifest.kind, entry.sourceFormat, entry.repositoryUrl, ...(entry.manifest.categories ?? [])]
+  return [
+    ...pluginSearchText(entry),
+    entry.publisher,
+    entry.manifest.kind,
+    entry.sourceFormat,
+    entry.repositoryUrl,
+    ...(entry.manifest.categories ?? []),
+  ]
     .some((value) => value?.toLocaleLowerCase().includes(normalized));
-}
-
-function kindIcon(kind: string): LucideIcon {
-  if (kind === "skill-pack") return Sparkles;
-  if (kind === "knowledge-base") return Database;
-  if (kind === "literature-provider") return BookOpen;
-  if (kind === "ui-panel") return LayoutDashboard;
-  if (kind === "workflow") return Workflow;
-  return Package;
-}
-
-function kindLabelKey(kind: string): string {
-  const supported = ["skill-pack", "knowledge-base", "literature-provider", "previewer", "ui-panel", "workflow"];
-  return `marketplace.kind.${supported.includes(kind) ? kind : "plugin"}`;
-}
-
-function sourceLabelKey(format: PluginSourceFormat): string {
-  return `marketplace.sourceFormat.${format}`;
-}
-
-function capabilityLabelKey(capability: PluginMarketCapability): string {
-  return `marketplace.capability.${capability}`;
 }
 
 interface MarketplaceProps {
@@ -142,16 +135,20 @@ interface MarketplaceProps {
   onUseDataset?: (path: string) => void;
 }
 
+type Failure = { detail: string; messageKey: string };
+type TrustPrompt = { entry: MarketplaceEntry; trigger: HTMLElement | null };
+
 export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDataset }: MarketplaceProps = {}) {
   const t = useT();
+  const { language } = usePreferences();
   const { searchParams } = useWorkspaceLocation();
   const [marketplace, setMarketplace] = useState<MarketplaceEntry[]>([]);
   const [installed, setInstalled] = useState<InstalledEntry[]>([]);
   const [updates, setUpdates] = useState<PluginUpdate[]>([]);
   const categoryParam = searchParams.get("category") as MarketplaceCategory;
   const category = CATEGORIES.includes(categoryParam) ? categoryParam : "plugins";
-  const [installationFilter, setInstallationFilter] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState<MarketplaceSourceFilter>("all");
+  const [installationFilter, setInstallationFilter] = useState<InstallationFilter>("all");
+  const [capabilityFilter, setCapabilityFilter] = useState<PluginCapabilityFilter>("all");
   const [queries, setQueries] = useState<Partial<Record<MarketplaceCategory, string>>>({});
   const query = searchParams.get("q") ?? "";
   const setQuery = (value: string) => {
@@ -164,7 +161,8 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   };
   const [loading, setLoading] = useState(true);
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [enabledNotice, setEnabledNotice] = useState(false);
   const selectedPluginId = searchParams.get("plugin");
   const setSelectedPluginId = (id: string | null) => updateMarketplaceLocation({ plugin: id }, false);
   const closePluginDetails = useCallback(() => updateMarketplaceLocation({ plugin: null }), []);
@@ -175,15 +173,21 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [mcpStatus, setMcpStatus] = useState<McpRuntimeStatus | null>(null);
+  const [trustPrompt, setTrustPrompt] = useState<TrustPrompt | null>(null);
   const restartDialogRef = useRef<HTMLElement>(null);
   const restartDismissRef = useRef<HTMLButtonElement>(null);
   const restartReturnFocusRef = useRef<HTMLElement | null>(null);
+  const trustDialogRef = useRef<HTMLElement>(null);
+  const trustCancelRef = useRef<HTMLButtonElement>(null);
+  const trustReturnFocusRef = useRef<HTMLElement | null>(null);
   const marketplaceSurfaceRef = useRef<HTMLDivElement>(null);
   const restartingRef = useRef(false);
+  const noticeTimerRef = useRef<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setFailure(null);
+    setEnabledNotice(false);
     try {
       const [nextMarketplace, nextInstalled, nextUpdates, nextMcpStatus] = await Promise.all([
         api.plugins.marketplace(),
@@ -196,7 +200,10 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
       setUpdates(nextUpdates);
       setMcpStatus(nextMcpStatus);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: "marketplace.loadFailed",
+      });
     } finally {
       setLoading(false);
     }
@@ -213,6 +220,10 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     let disposed = false;
     void api.datasets.catalog().then((entries) => { if (!disposed) setDatasetCount(entries.length); }).catch(() => {});
     return () => { disposed = true; };
+  }, []);
+
+  useEffect(() => () => {
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -253,27 +264,86 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
     };
   }, [closeRestartPrompt, restartPrompt]);
 
+  const closeTrustPrompt = useCallback(() => setTrustPrompt(null), []);
+
+  useEffect(() => {
+    if (!trustPrompt) return;
+    trustReturnFocusRef.current = trustPrompt.trigger
+      ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const focusTimer = window.setTimeout(() => trustCancelRef.current?.focus(), 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const dialog = trustDialogRef.current;
+      if (dialog && trapFocusKeyDown(dialog, event)) return;
+      if (trustDialogKeyAction(event.key) === "close") {
+        // The detail dialog below also listens for Escape on window; stop here
+        // so closing the confirmation does not also close the plugin detail.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeTrustPrompt();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      const target = trustReturnFocusRef.current;
+      const pluginId = trustPrompt.entry.manifest.id;
+      window.setTimeout(() => {
+        findPluginTrustReturnFocus(
+          target,
+          pluginId,
+          Array.from(document.querySelectorAll<HTMLElement>("[data-plugin-trust-trigger-id]")),
+        )?.focus();
+      }, 0);
+    };
+  }, [closeTrustPrompt, trustPrompt]);
+
+  const overlayOpen = Boolean(restartPrompt || trustPrompt);
+
   useEffect(() => {
     const surface = marketplaceSurfaceRef.current;
     if (!surface) return;
-    if (restartPrompt) surface.setAttribute("inert", "");
+    if (overlayOpen) surface.setAttribute("inert", "");
     else surface.removeAttribute("inert");
-  }, [restartPrompt]);
+  }, [overlayOpen]);
 
   const installedById = useMemo(() => new Map(installed.map((entry) => [entry.manifest.id, entry])), [installed]);
   const updatesById = useMemo(() => new Map(updates.map((entry) => [entry.pluginId, entry])), [updates]);
   const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((item) => [item, item === "datasets" ? (datasetCount ?? 0) : marketplace.filter((entry) => categoryForMarketplaceEntry(entry) === item).length])) as Record<MarketplaceCategory, number>, [datasetCount, marketplace]);
-  const visible = useMemo(() => marketplace.filter((entry) => categoryForMarketplaceEntry(entry) === category && matchesMarketplaceSource(entry, sourceFilter) && matchesMarketplaceQuery(entry, query) && (installationFilter === "all" || (installationFilter === "installed" ? installedById.has(entry.manifest.id) : updatesById.has(entry.manifest.id)))), [category, marketplace, query, sourceFilter, installationFilter, installedById, updatesById]);
+  const visible = useMemo(() => {
+    const entries = marketplace.filter((entry) => {
+      if (categoryForMarketplaceEntry(entry) !== category) return false;
+      if (category === "plugins" && !matchesPluginCapability(entry, capabilityFilter)) return false;
+      if (!matchesMarketplaceQuery(entry, query)) return false;
+      if (installationFilter === "installed") return installedById.has(entry.manifest.id);
+      if (installationFilter === "updates") return updatesById.has(entry.manifest.id);
+      return true;
+    });
+    return sortPluginEntries(entries);
+  }, [category, capabilityFilter, installationFilter, installedById, marketplace, query, updatesById]);
   const enabledCount = installed.filter((entry) => entry.enabled).length;
   const selectedEntry = marketplace.find((entry) => entry.manifest.id === selectedPluginId) ?? null;
   const selectedInstalled = selectedEntry ? installedById.get(selectedEntry.manifest.id) : undefined;
   const selectedUpdate = selectedEntry ? updatesById.get(selectedEntry.manifest.id) : undefined;
-  const selectedCompatibility = selectedInstalled?.compatibility ?? selectedEntry?.compatibility;
+
+  const showEnabledNotice = () => {
+    setEnabledNotice(true);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setEnabledNotice(false);
+      noticeTimerRef.current = null;
+    }, 6000);
+  };
 
   const promptForEnabledMcpMutation = (id: string, effect: "reload" | "remove") => {
     const entry = marketplace.find((candidate) => candidate.manifest.id === id);
     if (!entry) return;
-    const prompt = restartPromptForMcpMutation(entry, installedById.get(id)?.enabled === true, effect);
+    const prompt = restartPromptForMcpMutation(
+      entry,
+      installedById.get(id)?.enabled === true,
+      effect,
+      pluginDisplayName(entry, language),
+    );
     if (!prompt) return;
     setSelectedPluginId(null);
     setRestartError(null);
@@ -282,12 +352,15 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   const install = async (id: string) => {
     setBusyPluginId(id);
-    setError(null);
+    setFailure(null);
     try {
       await api.plugins.install(id);
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: "marketplace.actionFailed",
+      });
     } finally {
       setBusyPluginId(null);
     }
@@ -295,21 +368,47 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   const toggle = async (id: string, enabled: boolean) => {
     setBusyPluginId(id);
-    setError(null);
+    setFailure(null);
     try {
       await api.plugins.setEnabled(id, enabled);
       await load();
+      if (enabled) showEnabledNotice();
       const entry = marketplace.find((candidate) => candidate.manifest.id === id);
       if (entry && marketplacePluginOffersRuntimeRefresh(entry)) {
         setSelectedPluginId(null);
         setRestartError(null);
-        setRestartPrompt({ pluginId: id, pluginName: entry.manifest.displayName, enabled });
+        setRestartPrompt({
+          pluginId: id,
+          pluginName: pluginDisplayName(entry, language),
+          enabled,
+        });
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: enabled ? "marketplace.enableFailed" : "marketplace.actionFailed",
+      });
     } finally {
       setBusyPluginId(null);
     }
+  };
+
+  const requestToggle = (trigger: HTMLElement, id: string, enabled: boolean) => {
+    if (enabled) {
+      const entry = marketplace.find((candidate) => candidate.manifest.id === id);
+      if (entry && shouldConfirmEnable(entry)) {
+        setTrustPrompt({ entry, trigger });
+        return;
+      }
+    }
+    void toggle(id, enabled);
+  };
+
+  const confirmTrust = () => {
+    const prompt = trustPrompt;
+    if (!prompt) return;
+    setTrustPrompt(null);
+    void toggle(prompt.entry.manifest.id, true);
   };
 
   const restartRuntime = async () => {
@@ -329,13 +428,16 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   const update = async (id: string) => {
     setBusyPluginId(id);
-    setError(null);
+    setFailure(null);
     try {
       await api.plugins.update(id);
       await load();
       promptForEnabledMcpMutation(id, "reload");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: "marketplace.actionFailed",
+      });
     } finally {
       setBusyPluginId(null);
     }
@@ -343,13 +445,16 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
 
   const rollback = async (id: string) => {
     setBusyPluginId(id);
-    setError(null);
+    setFailure(null);
     try {
       await api.plugins.rollback(id);
       await load();
       promptForEnabledMcpMutation(id, "reload");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: "marketplace.actionFailed",
+      });
     } finally {
       setBusyPluginId(null);
     }
@@ -358,25 +463,45 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
   const uninstall = async (id: string) => {
     if (!window.confirm(t("marketplace.uninstallConfirm"))) return;
     setBusyPluginId(id);
-    setError(null);
+    setFailure(null);
     try {
       await api.plugins.remove(id);
       setSelectedPluginId(null);
       await load();
       promptForEnabledMcpMutation(id, "remove");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setFailure({
+        detail: reason instanceof Error ? reason.message : String(reason),
+        messageKey: "marketplace.actionFailed",
+      });
     } finally {
       setBusyPluginId(null);
     }
   };
+
+  const resetFilters = () => {
+    setQuery("");
+    setCapabilityFilter("all");
+    setInstallationFilter("all");
+  };
+
+  const categoryEntries = marketplace.filter((entry) => categoryForMarketplaceEntry(entry) === category);
+  const catalogEmpty = categoryEntries.length === 0
+    && !query
+    && capabilityFilter === "all"
+    && installationFilter === "all";
+  const emptyMessage = catalogEmpty
+    ? t("marketplace.emptyCatalog")
+    : category === "knowledge" && !query
+      ? t("marketplace.knowledgeEmpty")
+      : t("marketplace.emptyFiltered");
 
   return (
     <main className="plugin-market" aria-labelledby="plugin-market-title">
       <div
         ref={marketplaceSurfaceRef}
         className="plugin-market__surface"
-        aria-hidden={restartPrompt ? true : undefined}
+        aria-hidden={overlayOpen ? true : undefined}
       >
       <header className="plugin-market__hero">
         <div>
@@ -419,140 +544,109 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         </div>
         {category === "datasets" ? <DatasetMarketplace onCount={setDatasetCount} query={query} onQueryChange={setQuery} refreshSignal={datasetRefresh} onOpenDataset={onOpenDataset} onUseDataset={onUseDataset} /> : <>
         {category === "knowledge" && onOpenKnowledgeBase ? <div className="plugin-market__notice"><span>{t("marketplace.myKnowledgeHint")}</span><button className="plugin-card__button" type="button" onClick={(event) => onOpenKnowledgeBase(event.currentTarget)}>{t("marketplace.myKnowledge")}</button></div> : null}
-        <div className="plugin-installation-filter"><label>{t("marketplace.installationFilter")}<select value={installationFilter} onChange={(event) => setInstallationFilter(event.target.value)}><option value="all">{t("marketplace.filterAll")}</option><option value="installed">{t("marketplace.filterInstalled")}</option><option value="updates">{t("marketplace.filterUpdates")}</option></select></label><span role="status">{visible.length} {t("marketplace.results")}</span></div>
-        <div className="plugin-market__source-filters" aria-label={t("marketplace.sourceFilter.label")}>
-          {SOURCE_FILTERS.map((item) => (
-            <button aria-pressed={sourceFilter === item} className={sourceFilter === item ? "is-active" : ""} key={item} onClick={() => setSourceFilter(item)} type="button">
-              {t(`marketplace.sourceFilter.${item}`)}
+        {category === "plugins" ? (
+          <div className="plugin-market__capability-filters">
+            <span>{t("marketplace.capabilityFilter.label")}</span>
+            <div className="plugin-market__source-filters" role="group" aria-label={t("marketplace.capabilityFilter.label")}>
+              {PLUGIN_CAPABILITY_FILTERS.map((item) => {
+                const Icon = item === "all" ? null : pluginCapabilityIcon(item);
+                return (
+                  <button aria-pressed={capabilityFilter === item} className={capabilityFilter === item ? "is-active" : ""} key={item} onClick={() => setCapabilityFilter(item)} type="button">
+                    {Icon ? <Icon aria-hidden="true" size={12} /> : null}
+                    {t(capabilityLabelKey(item))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+        <div className="plugin-market__install-filters plugin-market__source-filters" role="group" aria-label={t("marketplace.installationFilter")}>
+          {INSTALLATION_FILTERS.map((item) => (
+            <button aria-pressed={installationFilter === item} className={installationFilter === item ? "is-active" : ""} key={item} onClick={() => setInstallationFilter(item)} type="button">
+              {t(item === "all" ? "marketplace.filterAll" : item === "installed" ? "marketplace.filterInstalled" : "marketplace.filterUpdates")}
             </button>
           ))}
+          <span role="status">{visible.length} {t("marketplace.results")}</span>
         </div>
 
-        {error ? <div className="plugin-market__notice plugin-market__notice--error"><span>{error}</span><button onClick={() => void load()} type="button">{t("marketplace.retry")}</button></div> : null}
-        {loading && marketplace.length === 0 ? <div className="plugin-market__empty"><Loader2 className="is-spinning" size={24} /><strong>{t("marketplace.loading")}</strong></div> : null}
-        {!loading && visible.length === 0 ? <div className="plugin-market__empty"><Package size={24} /><strong>{t("marketplace.empty")}</strong><p>{t(category === "knowledge" && !query && sourceFilter === "all" && installationFilter === "all" ? "marketplace.knowledgeEmpty" : "marketplace.emptyHint")}</p>{query || sourceFilter !== "all" || installationFilter !== "all" ? <button className="plugin-card__button" type="button" onClick={() => { setQuery(""); setSourceFilter("all"); setInstallationFilter("all"); }}>{t("datasets.resetFilters")}</button> : null}</div> : null}
+        {enabledNotice ? <p aria-live="polite" className="plugin-market__notice plugin-market__enable-notice" role="status">{t("marketplace.enabledNotice")}</p> : null}
+        {failure ? (
+          <SettingsSectionState
+            status="error"
+            message={t(failure.messageKey)}
+            detail={failure.detail}
+            retryLabel={t("marketplace.retry")}
+            onRetry={() => void load()}
+          />
+        ) : null}
+        {loading && marketplace.length === 0 ? (
+          <SettingsSectionState
+            status="loading"
+            message={t("marketplace.loading")}
+            retryLabel={t("marketplace.retry")}
+            onRetry={() => void load()}
+          />
+        ) : null}
+        {!loading && !failure && visible.length === 0 ? (
+          <SettingsSectionState
+            status="empty"
+            icon={<Package size={18} />}
+            message={emptyMessage}
+            retryLabel={catalogEmpty ? t("marketplace.refresh") : t("datasets.resetFilters")}
+            onRetry={() => { if (catalogEmpty) void load(); else resetFilters(); }}
+          />
+        ) : null}
 
         <div className="plugin-market__grid">
-          {visible.map((entry) => {
-            const kind = entry.manifest.kind ?? "plugin";
-            const Icon = kindIcon(kind);
-            const installedEntry = installedById.get(entry.manifest.id);
-            const pluginUpdate = updatesById.get(entry.manifest.id);
-            const compatibility = installedEntry?.compatibility ?? entry.compatibility;
-            const incompatible = !compatibility.compatible;
-            const compatibilityWarning = compatibility.status === "warning";
-            const busy = busyPluginId === entry.manifest.id;
-            const sourceFormat = sourceFormatForMarketplaceEntry(entry);
-            const capabilities = capabilitiesForMarketplaceEntry(entry);
-            const mcpRuntime = installedEntry?.enabled ? mcpRuntimeSummaryForPlugin(mcpStatus, entry.manifest.id) : null;
-            const runtimeLabel = mcpRuntime ? t(`marketplace.mcp.${mcpRuntime.state}`) : null;
-            return (
-              <article className="plugin-card" key={entry.manifest.id}>
-                <button className="plugin-card__details-trigger" onClick={() => setSelectedPluginId(entry.manifest.id)} title={t("marketplace.details")} type="button">
-                  <span className="sr-only">{entry.manifest.displayName} · {t("marketplace.details")}</span>
-                </button>
-                <div className="plugin-card__head">
-                  <div className={`plugin-card__icon plugin-card__icon--${category}`}><Icon size={22} /></div>
-                  <div className="plugin-card__identity">
-                    <div><h2>{entry.manifest.displayName}</h2>{entry.verified ? <ShieldCheck aria-label={t("marketplace.verified")} className="plugin-card__verified" size={16} /> : null}</div>
-                    <span className={`plugin-source-badge plugin-source-badge--${sourceFormat}`}>{t(sourceLabelKey(sourceFormat))}</span>
-                  </div>
-                </div>
-                <p className="plugin-card__description">{entry.manifest.description}</p>
-                {capabilities.length ? <div className="plugin-card__capabilities">{capabilities.map((capability) => <span key={capability}>{t(capabilityLabelKey(capability))}</span>)}</div> : null}
-                <div className="plugin-card__meta">
-                  <span>{installedEntry ? `v${installedEntry.activeVersion}` : t(kindLabelKey(kind))}</span>
-                  {installedEntry || incompatible || compatibilityWarning ? <span className={`plugin-card__state ${incompatible ? "is-incompatible" : compatibilityWarning || mcpRuntime?.state === "degraded" ? "is-warning" : mcpRuntime?.state === "failed" ? "is-incompatible" : pluginUpdate?.updateAvailable ? "is-update" : installedEntry?.enabled || mcpRuntime?.state === "ready" ? "is-enabled" : ""}`} title={mcpRuntime?.errors.join("; ")}>
-                    {installedEntry?.enabled && !pluginUpdate?.updateAvailable && !incompatible && !compatibilityWarning && mcpRuntime?.state !== "failed" ? <CheckCircle2 size={13} /> : null}{runtimeLabel ?? t(incompatible ? "marketplace.incompatible" : compatibilityWarning ? "marketplace.compatibilityWarning" : pluginUpdate?.updateAvailable ? "marketplace.updateAvailable" : installedEntry?.enabled ? "marketplace.enabled" : "marketplace.disabled")}
-                  </span> : null}
-                </div>
-                <div className="plugin-card__actions">
-                  {pluginUpdate?.updateAvailable ? <button className="plugin-card__button" disabled={busy} onClick={() => void update(entry.manifest.id)} type="button">{busy ? <Loader2 className="is-spinning" size={14} /> : null}{t("marketplace.update")}</button> : null}
-                  {installedEntry ? (
-                    <button className={`plugin-card__button ${pluginUpdate?.updateAvailable ? "plugin-card__button--ghost" : ""}`} data-plugin-toggle-id={entry.manifest.id} disabled={busy || (incompatible && !installedEntry.enabled)} onClick={() => void toggle(entry.manifest.id, !installedEntry.enabled)} type="button">
-                      {busy ? <Loader2 className="is-spinning" size={14} /> : null}{t(installedEntry.enabled ? "marketplace.disable" : "marketplace.enable")}
-                    </button>
-                  ) : (
-                    <button className="plugin-card__button" disabled={busy || !entry.latestCompatibleVersion} onClick={() => void install(entry.manifest.id)} type="button" title={!entry.latestCompatibleVersion ? t("marketplace.requiresBrainPilot", { range: compatibility.requiredRange ?? "?" }) : undefined}>
-                      {busy ? <Loader2 className="is-spinning" size={14} /> : null}{t("marketplace.install")}
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+          {visible.map((entry) => (
+            <PluginCardView
+              busy={busyPluginId === entry.manifest.id}
+              entry={entry}
+              installed={installedById.get(entry.manifest.id)}
+              key={entry.manifest.id}
+              locale={language}
+              onInstall={(id) => void install(id)}
+              onOpenDetails={(id) => setSelectedPluginId(id)}
+              onToggle={requestToggle}
+              onUpdate={(id) => void update(id)}
+              runtime={installedById.get(entry.manifest.id)?.enabled ? mcpRuntimeSummaryForPlugin(mcpStatus, entry.manifest.id) : null}
+              t={t}
+              update={updatesById.get(entry.manifest.id)}
+            />
+          ))}
         </div>
         </>}
       </section>
 
-      {selectedEntry ? (() => {
-        const kind = selectedEntry.manifest.kind ?? "plugin";
-        const Icon = kindIcon(kind);
-        const busy = busyPluginId === selectedEntry.manifest.id;
-        const sourceFormat = sourceFormatForMarketplaceEntry(selectedEntry);
-        const capabilities = capabilitiesForMarketplaceEntry(selectedEntry);
-        const repositoryUrl = selectedEntry.repositoryUrl ?? selectedEntry.homepage;
-        const unsupported = selectedInstalled?.unsupported ?? selectedEntry.unsupported ?? [];
-        const executesLocalCode = selectedInstalled?.executesLocalCode ?? executesLocalCodeForMarketplaceEntry(selectedEntry);
-        const mcpRuntime = selectedInstalled?.enabled ? mcpRuntimeSummaryForPlugin(mcpStatus, selectedEntry.manifest.id) : null;
-        return (
-          <div className="plugin-detail-layer" onMouseDown={(event) => { if (event.currentTarget === event.target) setSelectedPluginId(null); }}>
-            <section ref={detailDialogRef} tabIndex={-1} aria-labelledby="plugin-detail-title" aria-modal="true" className="plugin-detail" role="dialog">
-              <header className="plugin-detail__header">
-                <div className={`plugin-card__icon plugin-card__icon--${category}`}><Icon size={24} /></div>
-                <div><span>{t(sourceLabelKey(sourceFormat))}</span><h2 id="plugin-detail-title">{selectedEntry.manifest.displayName}</h2></div>
-                <div className="plugin-detail__badges">{selectedEntry.status === "test" ? <span className="plugin-detail__test">{t("marketplace.testPlugin")}</span> : null}{selectedEntry.verified ? <span className="plugin-detail__verified"><ShieldCheck size={15} />{t("marketplace.verified")}</span> : null}</div>
-                <button className="plugin-detail__close" onClick={() => setSelectedPluginId(null)} title={t("marketplace.close")} type="button"><X size={17} /><span className="sr-only">{t("marketplace.close")}</span></button>
-              </header>
-              <div className="plugin-detail__body">
-                <section><h3>{t("marketplace.details.about")}</h3><p>{selectedEntry.manifest.description}</p></section>
-                <dl className="plugin-detail__facts">
-                  <div><dt>{t("marketplace.details.sourceFormat")}</dt><dd>{t(sourceLabelKey(sourceFormat))}</dd></div>
-                  <div><dt>{t("marketplace.details.publisher")}</dt><dd>{selectedEntry.publisher}</dd></div>
-                  <div><dt>{t("marketplace.details.currentVersion")}</dt><dd>{selectedInstalled?.activeVersion ?? t("marketplace.details.notInstalled")}</dd></div>
-                  <div><dt>{t("marketplace.details.latestVersion")}</dt><dd>{selectedEntry.manifest.version}</dd></div>
-                  <div><dt>{t("marketplace.details.status")}</dt><dd>{mcpRuntime ? t(`marketplace.mcp.${mcpRuntime.state}`) : t(selectedCompatibility?.compatible === false ? "marketplace.incompatible" : selectedInstalled ? selectedInstalled.enabled ? "marketplace.enabled" : "marketplace.disabled" : "marketplace.details.notInstalled")}</dd></div>
-                  <div><dt>{t("marketplace.details.compatibility")}</dt><dd>{t(selectedCompatibility?.compatible === false ? "marketplace.incompatible" : selectedCompatibility?.status === "warning" ? "marketplace.compatibilityWarning" : "marketplace.compatible")}</dd></div>
-                  {selectedEntry.license ? <div><dt>{t("marketplace.details.license")}</dt><dd>{selectedEntry.license}</dd></div> : null}
-                </dl>
-                {capabilities.length ? <section><h3>{t("marketplace.details.capabilities")}</h3><div className="plugin-detail__capabilities">{capabilities.map((capability) => <span key={capability}><CheckCircle2 size={14} />{t(capabilityLabelKey(capability))}</span>)}</div></section> : null}
-                {executesLocalCode ? <div className="plugin-detail__warning"><AlertTriangle size={16} /><span>{t("marketplace.details.localCodeWarning")}</span></div> : null}
-                {mcpRuntime?.errors.length ? <div className="plugin-detail__warning"><AlertTriangle size={16} /><span>{t(`marketplace.mcp.${mcpRuntime.state}`)}: {mcpRuntime.errors.join("; ")}</span></div> : null}
-                {(selectedEntry.manifest.environments?.length || selectedEntry.requirements?.length || selectedCompatibility?.issues.length) ? <section><h3>{t("marketplace.details.runtime")}</h3>
-                  {selectedEntry.manifest.environments?.length ? <div className="plugin-detail__chips">{selectedEntry.manifest.environments.map((environment) => <span key={environment}>{environment}</span>)}</div> : null}
-                  {selectedEntry.requirements?.length ? <ul>{selectedEntry.requirements.map((requirement) => <li key={requirement}>{requirement}</li>)}</ul> : null}
-                  {selectedCompatibility?.issues.length ? <ul>{selectedCompatibility.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul> : null}
-                </section> : null}
-                {unsupported.length ? <details className="plugin-detail__disclosure plugin-detail__disclosure--warning"><summary>{t("marketplace.details.unsupportedCount", { count: unsupported.length })}</summary><div className="plugin-detail__chips">{unsupported.map((item) => <span key={item}>{item}</span>)}</div></details> : null}
-                {selectedUpdate?.releaseNotes ? <section><h3>{t("marketplace.details.releaseNotes")}</h3><p>{selectedUpdate.releaseNotes}</p></section> : null}
-                <details className="plugin-detail__disclosure">
-                  <summary>{t("marketplace.details.advanced")}</summary>
-                  <dl className="plugin-detail__facts">
-                    <div><dt>{t("marketplace.details.identifier")}</dt><dd>{selectedEntry.manifest.id}</dd></div>
-                    <div><dt>{t("marketplace.details.type")}</dt><dd>{t(kindLabelKey(kind))}</dd></div>
-                    <div><dt>{t("marketplace.details.compatibility")}</dt><dd>{selectedCompatibility?.requiredRange ?? t("marketplace.compatibilityUndeclared")}</dd></div>
-                    <div><dt>{t("marketplace.currentBrainPilot")}</dt><dd>{selectedCompatibility?.brainpilotVersion ?? "-"}</dd></div>
-                    <div><dt>{t("marketplace.details.source")}</dt><dd>{selectedEntry.source ? `${selectedEntry.source.type}:${selectedEntry.source.id}` : "-"}</dd></div>
-                    {repositoryUrl ? <div><dt>{t("marketplace.details.repository")}</dt><dd><a href={repositoryUrl} rel="noreferrer" target="_blank">{repositoryUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")} <ExternalLink size={12} /></a></dd></div> : null}
-                    {selectedEntry.upstreamRef ? <div><dt>{t("marketplace.details.upstreamRef")}</dt><dd>{selectedEntry.upstreamRef}</dd></div> : null}
-                    {selectedEntry.upstreamCommit ? <div><dt>{t("marketplace.details.upstreamCommit")}</dt><dd><code>{selectedEntry.upstreamCommit}</code></dd></div> : null}
-                  </dl>
-                  {selectedEntry.manifest.protocols ? <div className="plugin-detail__chips">{Object.entries(selectedEntry.manifest.protocols).map(([name, version]) => <span key={name}>{name} v{version}</span>)}</div> : null}
-                  {selectedEntry.manifest.permissions?.length ? <div className="plugin-detail__chips">{selectedEntry.manifest.permissions.map((item) => <span key={item}>{item}</span>)}</div> : null}
-                  {selectedEntry.releases?.length ? <div className="plugin-detail__releases">{selectedEntry.releases.map((release) => <article key={release.version}><div><strong>v{release.version}</strong><time dateTime={release.publishedAt}>{release.publishedAt ? new Date(release.publishedAt).toLocaleDateString() : ""}</time></div><p>{release.releaseNotes}</p></article>)}</div> : null}
-                </details>
-              </div>
-              <footer className="plugin-detail__actions">
-                {selectedInstalled ? <button className="plugin-card__button plugin-card__button--danger" disabled={busy} onClick={() => void uninstall(selectedEntry.manifest.id)} type="button">{t("marketplace.uninstall")}</button> : null}
-                {selectedUpdate?.previousVersion ? <button className="plugin-card__button plugin-card__button--ghost" disabled={busy} onClick={() => void rollback(selectedEntry.manifest.id)} type="button">{t("marketplace.rollback")} · v{selectedUpdate.previousVersion}</button> : null}
-                {selectedInstalled ? <button className="plugin-card__button plugin-card__button--ghost" data-plugin-toggle-id={selectedEntry.manifest.id} disabled={busy || (selectedCompatibility?.compatible === false && !selectedInstalled.enabled)} onClick={() => void toggle(selectedEntry.manifest.id, !selectedInstalled.enabled)} type="button">{t(selectedInstalled.enabled ? "marketplace.disable" : "marketplace.enable")}</button> : null}
-                {selectedUpdate?.updateAvailable ? <button className="plugin-card__button" disabled={busy} onClick={() => void update(selectedEntry.manifest.id)} type="button">{busy ? <Loader2 className="is-spinning" size={14} /> : null}{t("marketplace.update")} · v{selectedUpdate.latestVersion}</button> : !selectedInstalled ? <button className="plugin-card__button" disabled={busy || !selectedEntry.latestCompatibleVersion} onClick={() => void install(selectedEntry.manifest.id)} type="button">{busy ? <Loader2 className="is-spinning" size={14} /> : null}{t("marketplace.install")}</button> : null}
-              </footer>
-            </section>
-          </div>
-        );
-      })() : null}
+      {selectedEntry ? (
+        <PluginDetailView
+          busy={busyPluginId === selectedEntry.manifest.id}
+          dialogRef={detailDialogRef}
+          entry={selectedEntry}
+          installed={selectedInstalled}
+          locale={language}
+          onClose={() => setSelectedPluginId(null)}
+          onInstall={(id) => void install(id)}
+          onRollback={(id) => void rollback(id)}
+          onToggle={requestToggle}
+          onUninstall={(id) => void uninstall(id)}
+          onUpdate={(id) => void update(id)}
+          t={t}
+          update={selectedUpdate ?? null}
+        />
+      ) : null}
       </div>
+
+      {trustPrompt ? (
+        <PluginTrustDialog
+          cancelRef={trustCancelRef}
+          entry={trustPrompt.entry}
+          locale={language}
+          onCancel={closeTrustPrompt}
+          onConfirm={confirmTrust}
+          t={t}
+        />
+      ) : null}
 
       {restartPrompt ? (
         <div className="plugin-detail-layer plugin-restart-layer">
