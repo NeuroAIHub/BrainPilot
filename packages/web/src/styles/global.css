@@ -4035,6 +4035,15 @@ button.onboarding-card__step:focus-visible {
   text-underline-offset: 2px;
 }
 
+.message-card__content .markdown-link-local-warning {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  color: var(--color-danger);
+  vertical-align: -1px;
+  cursor: help;
+}
+
 .message-card__content code {
   font-family: var(--font-mono);
   font-size: 0.92em;
