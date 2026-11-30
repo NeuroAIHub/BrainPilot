@@ -40,7 +40,7 @@ export default defineMessages(
     "timeline.filter.result": "结果",
     "timeline.filter.other": "其他",
     "timeline.aria": "消息时间轴",
-    "overview.title": "会话概览",
+    "overview.title": "对话概览",
     "overview.agents": "智能体",
     "overview.liveDormant": "{live} 在线 · {dormant} 休眠",
     "overview.total": "共 {total} 个",

@@ -63,7 +63,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   "org.brainpilot.monitor": {
     "zh-CN": {
       name: "后台任务监控",
-      purpose: "让智能体在后台运行耗时的数据处理命令，完成后自动汇报结果，你不用一直盯着。",
+      purpose: "在后台运行耗时命令，完成后自动汇报结果",
       tasks: [
         "跑一个长时间的数据处理脚本，完成时收到通知",
         "中途查看后台任务的输出",
@@ -71,7 +71,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
     },
     "en-US": {
       name: "Background task monitor",
-      purpose: "Let the assistant run long data-processing commands in the background and report the result when they finish, without watching them.",
+      purpose: "Run long data-processing commands in the background and report the result when done",
       tasks: [
         "Run a long data-processing script and get notified when it finishes",
         "Check the background task output while it is still running",
@@ -81,7 +81,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   "org.brainpilot.nifti-viewer": {
     "zh-CN": {
       name: "脑影像查看器",
-      purpose: "在文件栏直接预览 .nii 脑影像的中央切片和基本信息；只读取，不修改你的文件。",
+      purpose: "在文件栏预览 .nii 影像的中央切片和基本信息，只读不改文件",
       tasks: [
         "在文件栏点开 .nii 文件，直接看到中央层面切片",
         "查看影像的基本信息（维度、分辨率等）",
@@ -89,7 +89,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
     },
     "en-US": {
       name: "Brain image viewer",
-      purpose: "Preview the central slice and basic information of .nii brain images right in the file panel; it only reads, never changes your files.",
+      purpose: "Preview the central slice and basic information of .nii images in the file panel, read-only",
       tasks: [
         "Open a .nii file in the file panel and see its central slice immediately",
         "Check basic image information such as dimensions and resolution",
@@ -99,7 +99,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   "org.brainpilot.playwright-mcp": {
     "zh-CN": {
       name: "浏览器自动化",
-      purpose: "让智能体自动打开网页、点击和截图，用于采集网页公开资料或核对网页内容。",
+      purpose: "打开网页、点击并截图，用于采集或核对网页资料",
       tasks: [
         "让智能体打开文献网页并截图存档",
         "自动填写网页表单、抓取公开数据",
@@ -107,7 +107,7 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
     },
     "en-US": {
       name: "Browser automation",
-      purpose: "Let the assistant open web pages, click, and take screenshots to collect public web material or verify page content.",
+      purpose: "Open pages, click, and take screenshots to collect or verify public web material",
       tasks: [
         "Open a literature page and archive a screenshot",
         "Fill in a web form and collect public data automatically",
@@ -117,14 +117,14 @@ export const PLUGIN_OVERRIDES: Readonly<Record<string, Readonly<Record<Locale, L
   "external.superpowers": {
     "zh-CN": {
       name: "开发工作流技能集",
-      purpose: "为智能体提供 14 个工程工作流技能（规划、调试、代码评审等），面向进行二次开发的研究者与开发者。",
+      purpose: "提供 14 个工程工作流技能，用于规划、调试和代码评审",
       tasks: [
         "（面向开发者）让智能体按规划—执行—验证的流程修改 BrainPilot 源码",
       ],
     },
     "en-US": {
       name: "Development workflow skills",
-      purpose: "Give the assistant 14 engineering workflow skills (planning, debugging, code review) for researchers and developers extending BrainPilot.",
+      purpose: "Provide 14 engineering workflow skills for planning, debugging, and code review",
       tasks: [
         "(For developers) Let the assistant change BrainPilot source through a plan–execute–verify workflow",
       ],

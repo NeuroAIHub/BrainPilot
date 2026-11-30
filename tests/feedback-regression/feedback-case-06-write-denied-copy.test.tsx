@@ -96,9 +96,9 @@ describe("feedback-case-06 write outside durable storage", () => {
     const primary = html.split("<details")[0]!;
 
     expect(primary).toContain("无法写入此位置");
-    expect(primary).toContain("可写入：当前会话、长期资料库");
+    expect(primary).toContain("可写入：当前对话、长期资料库");
     // Naming the same tiers the file panel shows, not a container path.
-    expect(primary).toContain("当前会话");
+    expect(primary).toContain("当前对话");
     expect(primary).toContain("长期资料库");
     expect(html).not.toContain("/root/.bp-root");
     // Feedback 22c — the main line already says everything; no expandable

@@ -128,7 +128,7 @@ describe("copy-ux 4d — required plain-language replacements", () => {
   });
 
   it("D28 untitled sessions are named without a hash", () => {
-    expect(zh["shell.untitledSession"]).toBe("未命名会话");
+    expect(zh["shell.untitledSession"]).toBe("未命名对话");
     expect(zh["shell.sessionCreated"]).toContain("创建于");
   });
 
@@ -140,7 +140,7 @@ describe("copy-ux 4d — required plain-language replacements", () => {
       "chat.placeholder.withFilesOnly",
       "chat.placeholder.plain",
     ]) {
-      expect(zh[key]).toBe("描述研究问题…");
+      expect(zh[key]).toBe("描述你的研究问题…");
     }
     expect(zh["chat.mention.hint"]).toContain("@");
     expect(zh["chat.mention.hint"]).toContain("工具或文件");

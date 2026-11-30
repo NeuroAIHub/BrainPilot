@@ -28,6 +28,12 @@ export interface NormalizedAgentError {
   message: string;
   /** Full raw error for the expandable "details" section, when worth keeping. */
   details?: string;
+  /**
+   * Provider-supplied reason, normalized to one line for the small hint under
+   * the headline. Absent when there is no usable text or when the extracted
+   * value is itself a JSON blob (that stays in `details` only).
+   */
+  hint?: string;
 }
 
 /**
@@ -99,10 +105,61 @@ function parseProviderError(raw: string): NormalizedAgentError | undefined {
   if (!m) return undefined;
   const status = m[1];
 
+  const hint = formatProviderReason(extractProviderMessage(raw));
+
   // Provider internals stay in `details`; the headline is a short status line.
+  // The reason is a separate one-line hint because it is the only information
+  // the user can act on (a tool-name rejection and a balance rejection both
+  // arrive as a 400).
   const headline = `请求被拒绝（${status}）`;
 
-  return { message: headline, details: raw.trim() };
+  return hint
+    ? { message: headline, details: raw.trim(), hint }
+    : { message: headline, details: raw.trim() };
+}
+
+/**
+ * Best-effort pull of the provider's own human-readable message out of an
+ * error blob. Tries to JSON.parse a `{...}` substring and read common shapes
+ * (`error.message`, `message`, `error` as string); falls back to undefined.
+ */
+function extractProviderMessage(raw: string): string | undefined {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return undefined;
+  try {
+    const obj = JSON.parse(raw.slice(start, end + 1)) as unknown;
+    const msg = pickMessage(obj);
+    return msg?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function pickMessage(obj: unknown): string | undefined {
+  if (!obj || typeof obj !== "object") return undefined;
+  const o = obj as Record<string, unknown>;
+  if (typeof o.message === "string") return o.message;
+  const err = o.error;
+  if (typeof err === "string") return err;
+  if (err && typeof err === "object") {
+    const e = err as Record<string, unknown>;
+    if (typeof e.message === "string") return e.message;
+    if (typeof e.code === "string") return e.code;
+  }
+  return undefined;
+}
+
+/**
+ * A provider reason is shown on one line under the card headline. Collapse
+ * whitespace, drop JSON-shaped values (they are unreadable and already in the
+ * expandable details), and cap the length at 120 characters plus an ellipsis.
+ */
+function formatProviderReason(raw: string | undefined): string | undefined {
+  if (!raw || /[{}]/.test(raw)) return undefined;
+  const oneLine = raw.replace(/\s+/g, " ").trim();
+  if (!oneLine) return undefined;
+  return oneLine.length > 120 ? `${oneLine.slice(0, 120)}…` : oneLine;
 }
 
 /**

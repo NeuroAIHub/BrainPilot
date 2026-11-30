@@ -168,7 +168,7 @@ describe.each(["zh-CN", "en-US"] as const)("Settings page standard (%s)", (loc) 
       expect(hint).not.toMatch(/后端|\bbackend\b/i);
     }
     expect(settingsBundle["zh-CN"]["settings.builtinTools.restartHint"]).toBe(
-      "对新对话生效，当前对话需重启",
+      "新对话生效，当前对话需重启应用",
     );
     expect(settingsBundle["en-US"]["settings.builtinTools.restartHint"]).toMatch(/new chats/i);
   });

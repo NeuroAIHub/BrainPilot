@@ -73,13 +73,13 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — no user-facing eng
 
 describe("final-copy 4f — required researcher-facing wording", () => {
   it("Zh restart hint is short and avoids the backend", () => {
-    expect(zh["settings.builtinTools.restartHint"]).toBe("对新对话生效，当前对话需重启");
+    expect(zh["settings.builtinTools.restartHint"]).toBe("新对话生效，当前对话需重启应用");
     expect(zh["settings.builtinTools.restartHint"]).not.toContain("后端");
   });
 
   it("En restart hint is short and avoids the backend", () => {
     expect(en["settings.builtinTools.restartHint"]).toBe(
-      "Applies to new chats; current chats need a restart",
+      "Applies to new chats; current chats need an app restart",
     );
     expect(en["settings.builtinTools.restartHint"]).not.toMatch(/\bbackend\b/i);
   });

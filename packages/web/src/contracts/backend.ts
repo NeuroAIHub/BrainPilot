@@ -264,6 +264,8 @@ export interface SystemMessageView {
   level: "info" | "warning" | "error" | "fatal";
   message: string;
   details?: string;
+  /** One-line provider reason shown under a provider-rejection headline. */
+  hint?: string;
   agent?: string;
   /** fatal events are non-recoverable; drives the emphasized red styling. */
   recoverable: boolean;

@@ -7,7 +7,7 @@ export default defineMessages(
     "ctx.session.deleteFailed": "删除失败",
     "ctx.session.startSandbox": "先启动工作环境",
     "ctx.session.createFailed": "创建失败",
-    "ctx.session.newSession": "新会话",
+    "ctx.session.newSession": "新对话",
     "ctx.session.noConnection": "连接未建立",
     "ctx.session.sendFailed": "发送失败",
     "ctx.session.sendTimeout": "发送超时",

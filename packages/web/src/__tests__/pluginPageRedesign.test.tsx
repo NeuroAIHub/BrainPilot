@@ -175,7 +175,7 @@ describe("hard requirement 1 — cards carry only the allowed content and one pr
     const html = renderCard(nifti);
     expect(html).toContain("plugin-card__icon");
     expect(html).toContain("脑影像查看器");
-    expect(html).toContain("在文件栏直接预览");
+    expect(html).toContain("在文件栏预览 .nii 影像");
     expect(html).toContain("文件预览");
     expect(html).not.toContain("Neuroscience Data Viewer");
     expect(html).not.toContain("Read-only NIfTI preview.");
@@ -210,8 +210,8 @@ describe("hard requirement 2 — built-in Chinese names and purposes override th
     expect(pluginDisplayName(playwright, "zh-CN")).toBe("浏览器自动化");
     expect(pluginDisplayName(superpowers, "zh-CN")).toBe("开发工作流技能集");
     expect(pluginPurpose(monitor, "zh-CN")).toContain("后台运行");
-    expect(pluginPurpose(nifti, "zh-CN")).toContain("只读取");
-    expect(pluginPurpose(playwright, "zh-CN")).toContain("自动打开网页");
+    expect(pluginPurpose(nifti, "zh-CN")).toContain("只读不改文件");
+    expect(pluginPurpose(playwright, "zh-CN")).toContain("打开网页");
     expect(pluginPurpose(superpowers, "zh-CN")).toContain("14 个工程工作流技能");
   });
 

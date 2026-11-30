@@ -93,6 +93,22 @@ const CHATTY_ZH = [
   "请您",
 ] as const;
 
+// Home-page copy is confirmed by the operator. It predates the concise-copy
+// pass and is exempt from the length and second-person rules; keep it byte for
+// byte instead of rewriting it to fit the general contract.
+const HOME_EXCEPTION_KEYS: readonly string[] = [
+  "chat.heading",
+  "chat.placeholder",
+  "chat.placeholder.withMcpAndFiles",
+  "chat.placeholder.withMcpOnly",
+  "chat.placeholder.withFilesOnly",
+  "chat.placeholder.plain",
+  "chat.suggestion.1",
+  "chat.suggestion.2",
+  "chat.suggestion.3",
+  "chat.suggestion.4",
+] as const;
+
 // Per-class key lists. A key may not appear in two classes.
 const STATUS_KEYS = [
   "chat.generating",
@@ -123,6 +139,8 @@ const STATUS_KEYS = [
   "chat.retry.title",
   "chat.retry.cancelled",
   "chat.resources.loading",
+  "chat.resources.tool.failed",
+  "chat.resources.tool.connecting",
   "chat.stoppingTask",
   "chat.stoppingScript",
   "chat.agentThinking",
@@ -203,6 +221,7 @@ const IN_PROGRESS_KEYS = [
   "chat.history.loading",
   "chat.compaction.start",
   "chat.resources.loading",
+  "chat.resources.tool.connecting",
   "sandbox.conn.connecting",
   "sandbox.conn.creating",
   "sandbox.status.creating",
@@ -231,6 +250,7 @@ const ERROR_TITLE_KEYS = [
   "chat.mention.mcp.error",
   "chat.mention.files.error",
   "chat.provider.loadFailed",
+  "chat.resources.tools.loadFailed",
   "chat.provider.refreshFailed",
   "chat.history.loadFailed",
   "chat.history.refreshFailed",
@@ -403,6 +423,7 @@ const RETAINED_DESCRIPTION_KEYS = [
   "chat.resources.unsupported",
   "chat.resources.tools.hint",
   "chat.resources.tools.globalOff",
+  "chat.link.sandboxLocal",
   "marketplace.unavailable.description",
 ] as const;
 
@@ -607,14 +628,16 @@ describe("copy tone — forbidden vocabulary", () => {
 
   it("does not use the 15a chatty register in zh-CN", () => {
     const bad = catalogue("zh-CN")
-      .filter(([, value]) => CHATTY_ZH.some((word) => value.includes(word)))
+      .filter(([key, value]) => !HOME_EXCEPTION_KEYS.includes(key)
+        && CHATTY_ZH.some((word) => value.includes(word)))
       .map(([key, value]) => `${key}: ${value}`);
     expect(bad).toEqual([]);
   });
 
   it("does not address the reader in the second person", () => {
     const bad = catalogue("zh-CN")
-      .filter(([, value]) => value.includes("你") || value.includes("您"))
+      .filter(([key, value]) => !HOME_EXCEPTION_KEYS.includes(key)
+        && (value.includes("你") || value.includes("您")))
       .map(([key, value]) => `${key}: ${value}`);
     expect(bad).toEqual([]);
   });
@@ -660,10 +683,20 @@ describe("copy tone — class lengths", () => {
     })).toEqual([]);
   });
 
-  it("keeps every Chinese catalogue value at or under 14 characters", () => {
+  it("keeps classified Chinese interface text at or under 14 characters", () => {
+    // The umbrella length rule covers interface copy only. Content-style text
+    // (the operator-confirmed home examples) is exempt; catalogue descriptions
+    // live in their own data files and are not part of the message catalogue.
     const bad = catalogue("zh-CN")
-      .filter(([, value]) => cjkCount(value) > 14)
+      .filter(([key, value]) => !HOME_EXCEPTION_KEYS.includes(key) && cjkCount(value) > 14)
       .map(([key, value]) => `${key}: ${value} (${cjkCount(value)})`);
+    expect(bad).toEqual([]);
+  });
+
+  it("uses 对话 rather than 会话 in Chinese interface text", () => {
+    const bad = catalogue("zh-CN")
+      .filter(([, value]) => value.includes("会话"))
+      .map(([key, value]) => `${key}: ${value}`);
     expect(bad).toEqual([]);
   });
 

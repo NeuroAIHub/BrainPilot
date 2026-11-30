@@ -8,7 +8,7 @@ export default defineMessages(
     "demo.landing.subtitle": "",
     "demo.landing.fromSession.title": "从已有对话生成",
     "demo.landing.fromSession.desc": "",
-    "demo.landing.fromSession.empty": "暂无会话",
+    "demo.landing.fromSession.empty": "暂无对话",
     "demo.landing.import.title": "导入本地文件",
     "demo.landing.import.desc": "",
     "demo.landing.import.button": "点击选择文件",

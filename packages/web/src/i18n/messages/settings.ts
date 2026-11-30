@@ -56,7 +56,7 @@ export default defineMessages(
     // Pi-native SystemTools whose exposure to agents is user-controllable.
     "settings.builtinTools.title": "内置工具",
     "settings.builtinTools.desc": "",
-    "settings.builtinTools.restartHint": "对新对话生效，当前对话需重启",
+    "settings.builtinTools.restartHint": "新对话生效，当前对话需重启应用",
     "settings.builtinTools.loadFailed": "加载失败",
     "settings.builtinTools.loading": "加载中…",
     "settings.builtinTools.saveFailed": "保存失败：{message}",
@@ -437,7 +437,7 @@ export default defineMessages(
     "settings.plugins.version": "Version",
     "settings.builtinTools.title": "Built-in tools",
     "settings.builtinTools.desc": "",
-    "settings.builtinTools.restartHint": "Applies to new chats; current chats need a restart",
+    "settings.builtinTools.restartHint": "Applies to new chats; current chats need an app restart",
     "settings.builtinTools.loadFailed": "Load failed",
     "settings.builtinTools.loading": "Loading…",
     "settings.builtinTools.saveFailed": "Save failed: {message}",

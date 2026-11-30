@@ -4,9 +4,9 @@ export default defineMessages(
   {
     "shell.aria.workspace": "科研工作区",
     "shell.aria.toolbarActions": "工作区操作",
-    "shell.aria.activeSession": "当前会话",
-    "shell.sessionLabel": "会话",
-    "shell.untitledSession": "未命名会话",
+    "shell.aria.activeSession": "当前对话",
+    "shell.sessionLabel": "对话",
+    "shell.untitledSession": "未命名对话",
     "shell.sessionCreated": "创建于 {time}",
     "shell.defaultWorkspace": "BrainPilot 科研工作区",
     "shell.aria.viewTabs": "工作区视图",

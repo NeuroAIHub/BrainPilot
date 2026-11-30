@@ -69,6 +69,7 @@ export function toSystemMessageView(event: WebSocketEvent): SystemMessageView {
     level,
     message: str(e.message),
     details: optStr(e.details),
+    hint: optStr(e.hint),
     agent: optStr(e.agent) ?? optStr(e.agentName),
     recoverable,
     terminal: e.terminal === true,

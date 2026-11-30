@@ -583,8 +583,8 @@ export class MasAgent {
         this.pendingFollowUps = this.pendingFollowUps.filter((item) => item.id !== messageId);
       }
       const raw = (err as Error)?.message ?? String(err);
-      const { message, details } = normalizeAgentError(raw);
-      this.recordError(message, details, raw);
+      const { message, details, hint } = normalizeAgentError(raw);
+      this.recordError(message, details, raw, hint);
       this.bus.emit(
         ev.runError(
           { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId },
@@ -769,8 +769,8 @@ export class MasAgent {
       } else if (this.pendingProviderError) {
         const raw = this.pendingProviderError;
         this.pendingProviderError = undefined;
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -826,8 +826,8 @@ export class MasAgent {
         // issue #45: never surface raw SDK guidance (/login, node_modules paths)
         // — normalize to a product message / redact local paths before it hits
         // the event stream, events.jsonl, and lastError.
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -954,7 +954,7 @@ export class MasAgent {
     );
   }
 
-  private recordError(message: string, details?: string, raw?: string): void {
+  private recordError(message: string, details?: string, raw?: string, hint?: string): void {
     const prev = this.lastError?.consecutiveCount ?? 0;
     this.lastError = { message, timestamp: new Date().toISOString(), consecutiveCount: prev + 1 };
     // #97: classify from the rawest signal we have (raw provider blob when the
@@ -966,6 +966,7 @@ export class MasAgent {
       ev.systemMessage(this.sessionId, "error", `⚠️ ${displayName} 遇到错误: ${message}`, {
         agent: this.name,
         details,
+        hint,
         recoverable: this._lastErrorKind === "retryable",
         terminal: this.currentErrorTerminal,
         id: `run-error:${this.sessionId}:${this.currentRunId ?? "unknown"}:${this.name}`,

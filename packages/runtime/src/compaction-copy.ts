@@ -40,32 +40,32 @@ export function compactionCopy(input: CompactionCopyInput): CompactionCopy {
       return {
         level: "info",
         message: "整理对话中…",
-        details: `触发方式：${reason}。`,
+        details: `触发方式：${reason}`,
       };
     case "aborted":
       return {
         level: "info",
         message: "已停止整理",
-        details: `触发方式：${reason}。`,
+        details: `触发方式：${reason}`,
       };
     case "failed": {
       const detail = input.detail?.trim();
       return {
         level: "warning",
         message: "整理失败",
-        details: [`触发方式：${reason}。`, detail].filter(Boolean).join("\n"),
+        details: [`触发方式：${reason}`, detail].filter(Boolean).join("\n"),
       };
     }
     case "end": {
       const before = formatTokens(input.tokensBefore);
       const after = formatTokens(input.estimatedTokensAfter);
       const counts = before && after
-        ? `整理前约 ${before} tokens，整理后约 ${after} tokens。`
-        : "对话已整理。";
+        ? `整理前约 ${before} tokens，整理后约 ${after} tokens`
+        : "对话已整理";
       return {
         level: "info",
         message: "已整理，可继续",
-        details: `${counts}\n触发方式：${reason}。`,
+        details: `${counts}\n触发方式：${reason}`,
       };
     }
   }

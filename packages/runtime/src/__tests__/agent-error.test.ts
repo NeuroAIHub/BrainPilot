@@ -95,6 +95,26 @@ describe("normalizeAgentError — provider HTTP errors (#97)", () => {
     expect(out.message).not.toContain('{"error"');
   });
 
+  it("extracts the provider reason into a one-line hint", () => {
+    const out = normalizeAgentError(raw401);
+    expect(out.hint).toBe("invalid api key (request id: req_abc123)");
+    expect(out.message).not.toContain("invalid api key");
+  });
+
+  it("collapses whitespace and truncates a long provider reason", () => {
+    const reason = "tool name is invalid\n" + "x".repeat(200);
+    const out = normalizeAgentError(`400 {"error":{"message":${JSON.stringify(reason)}}}`);
+    expect(out.hint).not.toMatch(/\n/);
+    expect(out.hint).toHaveLength(121);
+    expect(out.hint?.endsWith("…")).toBe(true);
+  });
+
+  it("omits the hint when the extracted reason is JSON-shaped", () => {
+    const out = normalizeAgentError('400 {"message":"{\"error\":\"nested\"}"}');
+    expect(out.message).toBe("请求被拒绝（400）");
+    expect(out.hint).toBeUndefined();
+  });
+
   it("keeps the full raw error (incl. request id) in details", () => {
     const out = normalizeAgentError(raw401);
     expect(out.details).toBe(raw401);
