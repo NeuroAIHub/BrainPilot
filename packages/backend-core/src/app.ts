@@ -83,6 +83,8 @@ import {
   updatePlugin,
 } from "./plugins.js";
 import { cancelDatasetDownload, datasetDownloadRequirements, listDatasetJobs, listDatasets, startDatasetDownload } from "./datasets.js";
+import { listSkillCatalog } from "./skills.js";
+import { materializeSkills } from "@brainpilot/runtime";
 
 export interface CreateAppOptions {
   orchestrator: Orchestrator;
@@ -704,6 +706,18 @@ export function createApp(options: CreateAppOptions): Hono {
 
   // ---- Curated dataset catalogue and local downloads ------------------
   api.get("/datasets", (c) => c.json(listDatasets()));
+  // Read-only skill inventory for the in-conversation resource picker. It
+  // mirrors <dataDir>/bp_template/{skills,skills-router}; no mutation here.
+  api.get("/skills", async (c) => {
+    let skills = await listSkillCatalog(dataDir);
+    if (skills.length === 0) {
+      // A fresh data dir is materialized by the runtime on first boot. The
+      // picker may be opened before that lazy boot, so seed it here.
+      await materializeSkills(dataDir).catch(() => undefined);
+      skills = await listSkillCatalog(dataDir);
+    }
+    return c.json(skills);
+  });
   api.get("/datasets/:id/requirements", async (c) => {
     if (!localMode) return c.json({ error: "Dataset downloads are available only in local mode" }, 403);
     try { return c.json(await datasetDownloadRequirements(c.req.param("id"), c.req.query("selectionId") ?? "full")); }

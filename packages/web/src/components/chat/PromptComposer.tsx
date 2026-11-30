@@ -30,6 +30,17 @@ import { ComposerInput, type MentionSources } from "./ComposerInput";
 import { recoverFailedSubmission } from "./composerRecovery";
 import { ComposerSendButton } from "./ComposerSendButton";
 import { ComposerSendTools } from "./ComposerSendTools";
+import { SessionResourcesControl, SessionToolTogglesControl } from "./SessionQuickControls";
+import {
+  emptyResourceSelection,
+  resourcesForRequest,
+  selectedResourceChips,
+  selectionFromSession,
+  toggleResource,
+  type SessionResourceSelection,
+  type SessionResourceTab,
+} from "./sessionResources";
+import { useSessionResourcesCatalog } from "./useSessionResourcesCatalog";
 import {
   ProviderModelControl,
   selectedModelStatus,
@@ -187,6 +198,8 @@ type PromptComposerProps = {
    *  (e.g. in tests). */
   onOpenProviderSettings?: (trigger?: HTMLElement) => void;
   onOpenWorkspaceFile?: (target: WorkspaceFileTarget) => void;
+  /** Open Settings at a specific section; used by the "更多设置" link. */
+  onOpenSettings?: (tab: "providers" | "mcp" | "plugins" | "knowledgeBase" | "preferences" | "account", trigger?: HTMLElement) => void;
 };
 
 /** The ask_user takeover replaces the form, but the prompt region remains mounted. */
@@ -258,7 +271,7 @@ export function HistoryLoadNotice({
   );
 }
 
-export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: PromptComposerProps = {}) {
+export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, onOpenSettings }: PromptComposerProps = {}) {
   const t = useT();
   const [suggestedTasks, setSuggestedTasks] = useState<string[]>([]);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
@@ -298,8 +311,42 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
+  const resourceCatalog = useSessionResourcesCatalog();
+  const [resourceSelection, setResourceSelection] = useState<SessionResourceSelection>(emptyResourceSelection);
+  const [resourcesDirty, setResourcesDirty] = useState(false);
+  const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
+  const initializedResourceScopeRef = useRef<string | null>(null);
+  const resourceScopeKey = [
+    currentSession?.id ?? DRAFT_SESSION_ID,
+    JSON.stringify(currentSession?.resources ?? null),
+    resourceCatalog.loading ? "loading" : "ready",
+    resourceCatalog.skills.length,
+    resourceCatalog.knowledgeBases.length,
+    resourceCatalog.tools.length,
+  ].join("|");
+  useEffect(() => {
+    if (resourceCatalog.loading || initializedResourceScopeRef.current === resourceScopeKey) return;
+    initializedResourceScopeRef.current = resourceScopeKey;
+    setResourceSelection(selectionFromSession(currentSession, resourceCatalog));
+    setResourcesDirty(false);
+    setResourceChipsExpanded(false);
+  }, [resourceScopeKey, resourceCatalog, currentSession]);
+  const persistResourceSelection = (next: SessionResourceSelection) => {
+    setResourceSelection(next);
+    setResourcesDirty(true);
+    if (!currentSession || isDraft) return;
+    void updateSessionResources(currentSession.id, resourcesForRequest(next, true)!).catch((reason: unknown) => {
+      setComposerError(reason instanceof Error ? reason.message : String(reason));
+    });
+  };
+  const removeResourceChip = (tab: SessionResourceTab, id: string) => {
+    persistResourceSelection(toggleResource(resourceSelection, tab, id, false));
+  };
+  const resourceChips = selectedResourceChips(resourceSelection, resourceCatalog);
+  const showResourceChips = resourceChips.length > 0
+    && (resourcesDirty || currentSession?.resources !== undefined);
   const promptRegionRef = useRef<HTMLElement | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
   const persistedAttachmentNames = useAttachments(sessionId);
@@ -832,6 +879,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     const result = await sendPrompt(`${notice}${content}`, {
       providerId: activeProvider?.id,
       modelId: selectedModel || undefined,
+      resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
     if (result.ok && result.queued && result.messageId) {
@@ -1103,6 +1151,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const retryFailedPrompt = async (prompt: string) => {
     if (!canSend || workActive?.active === true) return;
     const result = await sendPrompt(prompt, {
+      resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
     if (!result.ok && sessionId && draftStore.get(sessionId).trim().length === 0) {
@@ -1357,6 +1406,39 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           />
         ) : (
         <form ref={composerFormRef} className="composer" aria-label={t("chat.aria.newPrompt")} tabIndex={-1} onSubmit={handleSubmit}>
+          {showResourceChips ? (
+            <div className="composer__resource-chips-wrap">
+              <div
+                aria-label={t("chat.resources.selectedAria")}
+                className={`composer__resource-chips ${resourceChipsExpanded ? "is-expanded" : ""}`}
+              >
+                {resourceChips.map((chip) => (
+                  <span className="composer__resource-chip" key={chip.key}>
+                    <span className="composer__chip-name">{chip.name}</span>
+                    <button
+                      aria-label={t("chat.resources.remove", { name: chip.name })}
+                      className="composer__chip-remove"
+                      onClick={() => removeResourceChip(chip.tab, chip.id)}
+                      type="button"
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              {resourceChips.length > 8 ? (
+                <button
+                  className="composer__resource-expand"
+                  onClick={() => setResourceChipsExpanded((value) => !value)}
+                  type="button"
+                >
+                  {t(resourceChipsExpanded ? "chat.resources.collapse" : "chat.resources.expand", {
+                    count: resourceChips.length,
+                  })}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <ComposerInput
             sessionId={sessionId}
             placeholder={composerPlaceholder}
@@ -1444,6 +1526,24 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
               >
                 <Paperclip size={17} />
               </IconButton>
+              <SessionResourcesControl
+                catalog={resourceCatalog}
+                onSelectionChange={persistResourceSelection}
+                selection={resourceSelection}
+              />
+              <SessionToolTogglesControl
+                onSelectionChange={persistResourceSelection}
+                selection={resourceSelection}
+              />
+              {onOpenSettings ? (
+                <button
+                  className="composer-quick-link"
+                  onClick={(event) => onOpenSettings("mcp", event.currentTarget)}
+                  type="button"
+                >
+                  {t("chat.resources.moreSettings")}
+                </button>
+              ) : null}
               {SHOW_SLASH_COMMANDS && slashCommands.length > 0 && (
                 <div className="command-picker" ref={commandsRef}>
                   <IconButton

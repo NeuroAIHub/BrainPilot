@@ -7,6 +7,26 @@ import {
   serializeProviderUpdate,
 } from "../contracts/backend";
 
+it("normalizes the resource scope stored on a session", () => {
+  expect(normalizeSession({
+    id: "session-a",
+    title: "A",
+    resources: {
+      skill_ids: ["cat/a"],
+      knowledge_base_ids: ["local"],
+      dataset_ids: [],
+      tool_ids: ["browser"],
+      builtin_tool_ids: ["skill_search", "not_a_tool"],
+    },
+  }).resources).toEqual({
+    skillIds: ["cat/a"],
+    knowledgeBaseIds: ["local"],
+    datasetIds: [],
+    toolIds: ["browser"],
+    builtinToolIds: ["skill_search"],
+  });
+});
+
 it("normalizes the provider/model frozen on a session", () => {
   expect(normalizeSession({
     id: "session-a",
@@ -225,6 +245,48 @@ describe("api.sessions.create — unwraps the { id, session } envelope (#96)", (
     });
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({
       thinkingLevel: "high",
+    });
+  });
+
+  it("writes the selected resource scope into the create request", async () => {
+    fetchMock.mockResolvedValueOnce(
+      makeResponse({
+        contentType: "application/json",
+        json: { id: "res", session: { id: "res", title: "t" } },
+      }),
+    );
+    await api.sessions.create("t", {
+      resources: {
+        skillIds: ["cat/a"],
+        knowledgeBaseIds: ["local"],
+        datasetIds: [],
+        toolIds: ["browser"],
+        builtinToolIds: ["skill_search"],
+      },
+    });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({
+      resources: {
+        skillIds: ["cat/a"],
+        knowledgeBaseIds: ["local"],
+        datasetIds: [],
+        toolIds: ["browser"],
+        builtinToolIds: ["skill_search"],
+      },
+    });
+  });
+
+  it("updates the resource scope on an existing session", async () => {
+    fetchMock.mockResolvedValueOnce(
+      makeResponse({
+        contentType: "application/json",
+        json: { id: "res", title: "t", resources: { skillIds: ["cat/b"], datasetIds: [], knowledgeBaseIds: [], toolIds: [] } },
+      }),
+    );
+    await expect(api.sessions.updateResources("res", {
+      skillIds: ["cat/b"], knowledgeBaseIds: [], datasetIds: [], toolIds: [],
+    })).resolves.toMatchObject({ resources: { skillIds: ["cat/b"] } });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({
+      resources: { skillIds: ["cat/b"], knowledgeBaseIds: [], datasetIds: [], toolIds: [] },
     });
   });
 

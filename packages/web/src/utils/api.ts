@@ -9,6 +9,7 @@ import {
   Sandbox,
   SandboxStats,
   Session,
+  SessionResources,
   DomainResources,
   SessionMessageEntry,
   SessionStateSnapshot,
@@ -92,6 +93,15 @@ export interface McpRuntimeStatus {
   state: "not_loaded" | "unconfigured" | "ready" | "degraded" | "failed";
   servers: McpRuntimeServerStatus[];
 }
+export interface SkillCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  source: "builtin" | "installed";
+  category: string;
+  library: "skills" | "router";
+}
+
 export interface DatasetCatalogEntry {
   id: string;
   name: string;
@@ -783,10 +793,10 @@ export const api = {
 
     async create(
       title = "New research session",
-      opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel } = {},
+      opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {},
     ): Promise<Session> {
       if (runtimeConfig.useMockBackend) {
-        return mockBackend.createSession(title);
+        return mockBackend.createSession(title, opts.resources);
       }
       const raw = await handleJson<unknown>(
         await apiFetch(`${API_BASE}/sessions`, {
@@ -798,6 +808,7 @@ export const api = {
             ...(opts.providerId ? { providerId: opts.providerId } : {}),
             ...(opts.modelId ? { modelId: opts.modelId } : {}),
             ...(opts.domainResources ? { domainResources: opts.domainResources } : {}),
+            ...(opts.resources ? { resources: opts.resources } : {}),
             ...(opts.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
           }),
         }),
@@ -838,6 +849,20 @@ export const api = {
           method: "PUT",
           headers: authHeaders(),
           body: JSON.stringify({ thinkingLevel }),
+        }),
+      );
+      return normalizeSession(raw as Parameters<typeof normalizeSession>[0]);
+    },
+
+    async updateResources(sessionId: string, resources: SessionResources): Promise<Session> {
+      if (runtimeConfig.useMockBackend) {
+        return mockBackend.updateSessionResources(sessionId, resources);
+      }
+      const raw = await handleJson<unknown>(
+        await apiFetch(`${API_BASE}/sessions/${sessionId}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify({ resources }),
         }),
       );
       return normalizeSession(raw as Parameters<typeof normalizeSession>[0]);
@@ -1296,6 +1321,17 @@ export const api = {
     previewAssetUrl(pluginId: string, version: string, asset: string): string {
       const encodedAsset = asset.split("/").map(encodeURIComponent).join("/");
       return `${API_BASE}/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(version)}/assets/${encodedAsset}`;
+    },
+  },
+
+  skills: {
+    async list(): Promise<SkillCatalogEntry[]> {
+      if (runtimeConfig.useMockBackend) {
+        return mockBackend.listSkills();
+      }
+      return handleJson<SkillCatalogEntry[]>(
+        await apiFetch(`${API_BASE}/skills`, { headers: authHeaders() }),
+      );
     },
   },
 

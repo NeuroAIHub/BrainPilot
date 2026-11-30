@@ -12,6 +12,8 @@
 // ---------------------------------------------------------------------------
 import type {
   Session,
+  SessionResources,
+  SessionBuiltinToolId,
   DomainResources,
   ThinkingLevel,
   AgentStatus,
@@ -58,6 +60,8 @@ import type {
 // all `import { … } from "../contracts/backend"` sites continue to resolve.
 export type {
   Session,
+  SessionResources,
+  SessionBuiltinToolId,
   DomainResources,
   ThinkingLevel,
   AgentStatus,
@@ -515,6 +519,7 @@ interface RawSession {
   providerId?: unknown;
   model_id?: unknown;
   modelId?: unknown;
+  resources?: unknown;
 }
 
 interface RawFileEntry {
@@ -739,6 +744,7 @@ export function normalizeFileContent(rawValue: unknown): FileContent {
 
 export function normalizeSession(raw: RawSession): Session {
   const id = stringValue(raw.id);
+  const resources = normalizeSessionResources(raw.resources);
   return {
     id,
     title: stringValue(raw.title, id ? `Session ${id.slice(0, 8)}` : "Untitled session"),
@@ -754,7 +760,34 @@ export function normalizeSession(raw: RawSession): Session {
       : undefined,
     providerId: optionalString(raw.providerId ?? raw.provider_id),
     modelId: optionalString(raw.modelId ?? raw.model_id),
+    ...(resources !== undefined ? { resources } : {}),
   };
+}
+
+/** Defensive: a malformed resource block must never hide the conversation. */
+export function normalizeSessionResources(value: unknown): SessionResources | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const ids = (candidate: unknown): string[] | undefined => {
+    if (!Array.isArray(candidate)) return undefined;
+    const out = candidate.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((item) => item.trim());
+    return [...new Set(out)];
+  };
+  const builtin = ids(raw.builtinToolIds ?? raw.builtin_tool_ids);
+  const out: SessionResources = {
+    ...(ids(raw.skillIds ?? raw.skill_ids) !== undefined ? { skillIds: ids(raw.skillIds ?? raw.skill_ids) } : {}),
+    ...(ids(raw.knowledgeBaseIds ?? raw.knowledge_base_ids) !== undefined
+      ? { knowledgeBaseIds: ids(raw.knowledgeBaseIds ?? raw.knowledge_base_ids) }
+      : {}),
+    ...(ids(raw.datasetIds ?? raw.dataset_ids) !== undefined ? { datasetIds: ids(raw.datasetIds ?? raw.dataset_ids) } : {}),
+    ...(ids(raw.toolIds ?? raw.tool_ids) !== undefined ? { toolIds: ids(raw.toolIds ?? raw.tool_ids) } : {}),
+    ...(builtin !== undefined
+      ? { builtinToolIds: builtin.filter((id): id is SessionBuiltinToolId =>
+          id === "skill_search" || id === "get_domain_knowledge_local" || id === "search_papers_local") }
+      : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function normalizeSettings(raw: RawSettingsData): SettingsData {

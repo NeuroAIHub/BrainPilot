@@ -28,6 +28,7 @@ import {
   type RunStats,
   type RuntimeCapability,
   type Session,
+  type SessionResources,
   type SessionStats,
   type SessionTokenUsage,
   type ThinkingLevel,
@@ -86,6 +87,14 @@ import {
 } from "./extensions/principal-workflow-guard.js";
 import { loadCompatPluginProjections } from "./compat-hooks.js";
 import { loadToolToggles, isToolEnabled, type ToolToggles } from "./tool-toggles.js";
+import {
+  filterMcpToolsForSession,
+  readStoredSessionResources,
+  resolveSessionResources,
+  resolveSessionSkillScope,
+  sameSessionResources,
+  toolTogglesForSession,
+} from "./session-resources.js";
 import { materializeSkills } from "./materialize-skills.js";
 import { materializeKb } from "./materialize-kb.js";
 import {
@@ -322,6 +331,7 @@ interface SessionMeta {
   updatedAt?: string;
   lastActivityAt?: number;
   domainResources?: DomainResources;
+  resources?: SessionResources;
   thinkingLevel?: ThinkingLevel;
   reasoningSupported?: boolean;
   workflowTaskSeqBaseline?: number;
@@ -367,6 +377,8 @@ interface SessionEntry {
   reasoningSupported: boolean;
   /** Frozen per-session domain-resource mode; never read from global state. */
   domainResources: DomainResources;
+  /** Chosen skills / KB / external tools; undefined inherits the runtime default. */
+  resources?: SessionResources;
   /** Host-owned state for the current explicit-user delegation epoch. */
   workflowTaskSeqBaseline: number;
   workflowReminderClaimed: boolean;
@@ -1496,6 +1508,7 @@ export class SessionManager {
       providerId?: string;
       modelId?: string;
       domainResources?: DomainResources;
+      resources?: SessionResources;
       thinkingLevel?: ThinkingLevel;
       reasoningSupported?: boolean;
       workflowTaskSeqBaseline?: number;
@@ -1526,6 +1539,9 @@ export class SessionManager {
             `cannot reopen it as ${input.domainResources}`,
         );
       }
+      if (input.resources !== undefined && !sameSessionResources(input.resources, existing.resources)) {
+        throw new Error(`session ${id} already exists with a different resource selection`);
+      }
       return this.toSession(existing);
     }
     const nowIso = _restore ? _restore.updatedAt : new Date().toISOString();
@@ -1533,6 +1549,7 @@ export class SessionManager {
     const lastActivityAt = _restore ? _restore.lastActivityAt : Date.now();
     const persistBase = this.persist ? this.bpDir(id) : undefined;
     const domainResources = resolveDomainResources(input.domainResources);
+    const resources = resolveSessionResources(input.resources);
     const systemPlugins = this.resolveSessionSystemPlugins(input.systemPlugins);
 
     // Provider ref: explicit input wins; otherwise reuse an existing on-disk ref
@@ -1669,6 +1686,7 @@ export class SessionManager {
       thinkingLevel,
       reasoningSupported,
       domainResources,
+      ...(resources !== undefined ? { resources } : {}),
       workflowTaskSeqBaseline: input.workflowTaskSeqBaseline ?? 0,
       workflowReminderClaimed: input.workflowReminderClaimed === true,
       workflowViolationEmitted: input.workflowViolationEmitted === true,
@@ -1748,7 +1766,7 @@ export class SessionManager {
    */
   async updateSession(
     id: string,
-    patch: { title?: unknown; thinkingLevel?: ThinkingLevel },
+    patch: { title?: unknown; thinkingLevel?: ThinkingLevel; resources?: SessionResources },
   ): Promise<Session | undefined> {
     const e = this.sessions.get(id);
     if (!e) return undefined;
@@ -1759,6 +1777,20 @@ export class SessionManager {
       e.thinkingLevel = e.reasoningSupported ? patch.thinkingLevel : "off";
       for (const agent of e.agents.values()) agent.setThinkingLevel(e.thinkingLevel);
       e.subagents.setThinkingLevel(e.thinkingLevel);
+    }
+    if (patch.resources !== undefined) {
+      const next = resolveSessionResources(patch.resources);
+      if (!sameSessionResources(next, e.resources)) {
+        if (e.runActive) {
+          throw new Error("cannot change resources while this conversation is running");
+        }
+        // Agents capture their tool and skill scope at creation. Rebuild the
+        // idle generation so the next turn actually uses the new selection.
+        for (const name of [...e.agents.keys()]) {
+          await this.destroyAgent(id, name);
+        }
+        e.resources = next;
+      }
     }
     this.touch(e);
     await this.writeMeta(e);
@@ -1804,6 +1836,9 @@ export class SessionManager {
           createdAt: meta.createdAt ?? "",
           updatedAt: meta.updatedAt ?? "",
           domainResources: meta.domainResources === "base" ? "base" : "full",
+          ...(readStoredSessionResources(meta.resources) !== undefined
+            ? { resources: readStoredSessionResources(meta.resources) }
+            : {}),
         });
       }
     }
@@ -2485,7 +2520,17 @@ export class SessionManager {
     };
   }
 
-  /** Ensure an agent exists (create or resurrect). */
+  /**
+   * Resolve a conversation's selected skills against both on-disk libraries.
+   * Always materializes the bundled library first so a fresh data root has the
+   * same ids the picker showed.
+   */
+  private async resolveResourceSkillScope(entry: SessionEntry) {
+    if (entry.resources?.skillIds === undefined) return undefined;
+    await this.ensureSkillsMaterialized();
+    return resolveSessionSkillScope(this.skillsDir, this.routerSkillsDir, entry.resources.skillIds);
+  }
+
   private async createSubagentSession(
     entry: SessionEntry,
     args: {
@@ -2497,7 +2542,14 @@ export class SessionManager {
       submitTool: SystemTool;
     },
   ) {
-    const toolToggles = toolTogglesForDomainResources(entry.domainResources, await this.ensureToolToggles());
+    const scopedSkills = await this.resolveResourceSkillScope(entry);
+    const baseToggles = toolTogglesForDomainResources(entry.domainResources, await this.ensureToolToggles());
+    let toolToggles = toolTogglesForSession(baseToggles, entry.resources);
+    // A conversation with no selected router skill must not expose the whole
+    // router through skill_search.
+    if (entry.resources?.skillIds !== undefined && scopedSkills && scopedSkills.routerIds.size === 0) {
+      toolToggles = { ...(toolToggles ?? {}), skill_search: false };
+    }
     const childDeps: ToolDeps = {
       sessionId: entry.id,
       fromAgent: args.childId,
@@ -2510,6 +2562,7 @@ export class SessionManager {
       wakeAgent: () => {},
       requestUserInput: async () => { throw new Error("leaf subagents cannot ask the user"); },
       routerSkillsDir: this.routerSkillsDir,
+      ...(scopedSkills ? { skillAllowlist: scopedSkills.routerIds } : {}),
     };
     const available = allSystemTools(childDeps, toolToggles);
     const systemTools = args.profile.systemTools
@@ -2517,11 +2570,14 @@ export class SessionManager {
       .filter((tool): tool is SystemTool => Boolean(tool));
     systemTools.push(args.submitTool);
     if (args.profile.mcp) {
-      systemTools.push(...(await this.ensureMcpTools()).filter((tool) => !SUBAGENT_FORBIDDEN_TOOL_NAMES.has(tool.name)));
+      systemTools.push(...filterMcpToolsForSession(await this.ensureMcpTools(), entry.resources)
+        .filter((tool) => !SUBAGENT_FORBIDDEN_TOOL_NAMES.has(tool.name)));
     }
 
     let skillPaths: string[] | undefined;
-    if (entry.domainResources === "full") {
+    if (entry.domainResources === "full" && entry.resources?.skillIds !== undefined) {
+      skillPaths = scopedSkills && scopedSkills.paths.length > 0 ? [...scopedSkills.paths] : undefined;
+    } else if (entry.domainResources === "full") {
       await this.ensureSkillsMaterialized();
       skillPaths = [this.skillsDir];
     }
@@ -2554,6 +2610,7 @@ export class SessionManager {
     });
   }
 
+  /** Ensure an agent exists (create or resurrect). */
   async ensureAgent(sessionId: string, name: string): Promise<MasAgent> {
     const entry = this.sessions.get(sessionId);
     if (!entry) throw new Error(`session not found: ${sessionId}`);
@@ -2571,6 +2628,7 @@ export class SessionManager {
 
     const role = roleFor(name);
     const monitorEnabled = systemPluginEnabled(entry.systemPlugins, MONITOR_PLUGIN_ID);
+    const scopedSkills = await this.resolveResourceSkillScope(entry);
     const deps: ToolDeps = {
       sessionId,
       fromAgent: name,
@@ -2624,6 +2682,7 @@ export class SessionManager {
       listMonitors: monitorEnabled ? () => entry.monitorManager.list(name) : undefined,
       stopMonitor: monitorEnabled ? (monitorId) => entry.monitorManager.stop(monitorId, name) : undefined,
       routerSkillsDir: this.routerSkillsDir,
+      ...(scopedSkills ? { skillAllowlist: scopedSkills.routerIds } : {}),
       spawnSubagents: role === "expert" ? ({ context, tasks }) => entry.subagents.runBatch({
         parentAgent: name,
         rootRunId: entry.agents.get(name)?.state().activeRunId ?? null,
@@ -2653,28 +2712,39 @@ export class SessionManager {
         ...(profile.timeoutMs ? { timeoutMs: profile.timeoutMs } : {}),
       })) : undefined,
     };
-    const toolToggles = toolTogglesForDomainResources(
+    const baseToggles = toolTogglesForDomainResources(
       entry.domainResources,
       await this.ensureToolToggles(),
     );
+    let toolToggles = toolTogglesForSession(baseToggles, entry.resources);
+    if (entry.resources?.skillIds !== undefined && scopedSkills && scopedSkills.routerIds.size === 0) {
+      toolToggles = { ...(toolToggles ?? {}), skill_search: false };
+    }
     const skillSearchEnabled = isToolEnabled(toolToggles, "skill_search");
     const systemTools = systemToolsForRole(role, name, deps, toolToggles);
     // External MCP tools go to non-trace agents (trace agent is graph-only, §9).
-    const mcpTools = role === "trace" ? [] : await this.ensureMcpTools();
+    const mcpTools = role === "trace"
+      ? []
+      : filterMcpToolsForSession(await this.ensureMcpTools(), entry.resources);
     const rawTools = [...systemTools, ...mcpTools];
     // Built-in skills are loaded by Pi natively (not as tools). Materialize the
     // generic bundled library for non-Trace roles. System plugins may still
     // contribute narrowly targeted skills to Trace without exposing that library.
     let skillPaths: string[] | undefined;
-    if (role !== "trace" && entry.domainResources === "full") {
+    if (entry.domainResources === "full" && entry.resources?.skillIds !== undefined) {
+      skillPaths = scopedSkills && scopedSkills.paths.length > 0 ? [...scopedSkills.paths] : undefined;
+    } else if (role !== "trace" && entry.domainResources === "full") {
       await this.ensureSkillsMaterialized();
       skillPaths = [this.skillsDir];
     }
+    const selectedSkillNames = entry.resources?.skillIds === undefined
+      ? undefined
+      : new Set(entry.resources.skillIds.map((id) => id.split("/").at(-1) ?? id));
     const pluginSkillPaths = systemPluginSkillPaths(
       this.bundledSystemPlugins,
       entry.systemPlugins,
       name,
-    );
+    ).filter((path) => selectedSkillNames === undefined || selectedSkillNames.has(path.split(sep).at(-1) ?? ""));
     if (pluginSkillPaths.length) skillPaths = [...(skillPaths ?? []), ...pluginSkillPaths];
     // #80: guard every tool result against context-window overflow.
     const agentTools = rawTools.map((t) => this.wrapToolWithTruncation(t, sessionId, entry.bus));
@@ -4010,6 +4080,7 @@ export class SessionManager {
       reasoningSupported: e.reasoningSupported,
       ...(e.providerRef.providerId ? { providerId: e.providerRef.providerId } : {}),
       ...(e.providerRef.modelId ? { modelId: e.providerRef.modelId } : {}),
+      ...(e.resources !== undefined ? { resources: e.resources } : {}),
     };
   }
 
@@ -4022,6 +4093,7 @@ export class SessionManager {
       updatedAt: entry.updatedAt,
       lastActivityAt: entry.lastActivityAt,
       domainResources: entry.domainResources,
+      ...(entry.resources !== undefined ? { resources: entry.resources } : {}),
       thinkingLevel: entry.thinkingLevel,
       reasoningSupported: entry.reasoningSupported,
       workflowTaskSeqBaseline: entry.workflowTaskSeqBaseline,
@@ -4223,6 +4295,7 @@ export class SessionManager {
           id: sid,
           title: meta.title,
           domainResources: resolveDomainResources(meta.domainResources),
+          resources: readStoredSessionResources(meta.resources),
           thinkingLevel: meta.thinkingLevel ?? "medium",
           reasoningSupported: meta.reasoningSupported,
           workflowTaskSeqBaseline:
