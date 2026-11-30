@@ -1,5 +1,5 @@
 ---
-title: Configure model providers
+title: Configure model services
 description: Connect Anthropic, OpenAI, Azure, an OpenAI-compatible gateway, or a local model server, then diagnose the most common connection errors.
 ---
 
@@ -16,19 +16,19 @@ The protocol is the wire format of the endpoint. Choose it from the provider's A
 | OpenAI Responses | `https://api.openai.com/v1` | Endpoints that specifically implement the Responses API |
 | Azure OpenAI Responses | `https://<resource>.openai.azure.com` | Azure deployments using the Responses API |
 
-BrainPilot never guesses the Responses API from a model name. The new-provider form starts on **Anthropic Messages**; select the format your endpoint actually exposes.
+BrainPilot never guesses the Responses API from a model name. The new model service form starts on **Anthropic Messages**; select the format your endpoint actually exposes.
 
-## Add a provider in the UI
+## Add a model service in the UI
 
 1. Start BrainPilot and open the printed URL.
-2. Go to **Settings → Providers**.
-3. Select **Add Provider**.
+2. Go to **Settings → Model services**.
+3. Select **Add model service**.
 4. Fill in the fields:
 
 | Field | What to enter |
 | --- | --- |
-| Provider name | A local label, for example `work-gateway` |
-| Base URL | The API root; include `/v1` when the provider documents it |
+| Model service name | A local label, for example `work-gateway` |
+| Base URL | The API root; include `/v1` when the model service documents it |
 | Protocol | One of the four formats above |
 | API key | The secret credential, or a placeholder for a keyless local server |
 | Models | The exact model or deployment IDs the endpoint accepts |
@@ -37,15 +37,15 @@ BrainPilot never guesses the Responses API from a model name. The new-provider f
 6. Save, then select **Test** on the provider card. A green result means the endpoint responded; it does not guarantee that every listed model is valid.
 7. Select **Use** to make this provider the default for new sessions.
 
-Changing a provider or model does not rewrite an existing session's configuration. Start a new session after a change.
+Changing a model service or model does not rewrite an existing session's configuration. Start a new session after a change.
 
-![Add Provider form with name, base URL, protocol, and model fields](/images/docs/add-provider.png)
+![Add model service form with name, base URL, protocol, and model fields](/images/docs/add-provider.png)
 
 ## Example: hosted gateway
 
 | Field | Value |
 | --- | --- |
-| Provider name | `team-gateway` |
+| Model service name | `team-gateway` |
 | Base URL | `https://your-gateway.example.com/v1` |
 | Protocol | `OpenAI Completions` |
 | API key | `<your-api-key>` |
@@ -66,7 +66,7 @@ ollama pull qwen2.5:7b
 
 | Field | Value |
 | --- | --- |
-| Provider name | `ollama` |
+| Model service name | `ollama` |
 | Base URL | `http://127.0.0.1:11434/v1` |
 | Protocol | `OpenAI Completions` |
 | API key | `ollama` (Ollama ignores it, but the form requires a value) |
@@ -138,7 +138,7 @@ On POSIX systems the file is written with owner-only permissions (`0600`). The H
 | `context length exceeded` | Prompt plus history exceeds the model window | Start a new session, reduce attachments, or choose a larger-context model |
 | Connection refused (local server) | Server is not running or listens on another interface | Start it, check the port, and use `host.docker.internal` from Docker |
 | TLS/certificate error | Self-signed certificate or corporate proxy | Install the CA in the host trust store or use a properly signed endpoint |
-| Test passes but a real task fails | Model lacks tool calling or the response is truncated | Try a tool-capable model; lower the output limit; inspect Trace for the failed call |
+| Test passes but a real task fails | Model lacks tool calling or the response is truncated | Try a tool-capable model; lower the output limit; inspect the process view for the failed call |
 
 If the UI works in mock mode but real requests fail, the problem is almost always provider configuration rather than the BrainPilot installation. See [Troubleshooting](./troubleshooting) for log commands and a diagnostic checklist.
 

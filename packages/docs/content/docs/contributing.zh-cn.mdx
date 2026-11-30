@@ -1,9 +1,9 @@
 ---
 title: 贡献指南
-description: 六种参与 BrainPilot 的方式、要用的模板，以及开 pull request 前必须运行的检查。
+description: 六种参与 BrainPilot 的方式、要用的模板，以及开 pull request 前必须跑的检查。
 ---
 
-BrainPilot 通过代码、文档、技能、插件、数据和精确的缺陷报告持续改进。贡献不需要成为维护者，改进文档也不需要会写代码。
+代码、文档、技能、插件、数据和精确的缺陷报告，都能让 BrainPilot 变好。贡献不需要先当维护者。改进文档也不需要会写代码。
 
 ## 六种贡献入口
 
@@ -13,27 +13,27 @@ BrainPilot 通过代码、文档、技能、插件、数据和精确的缺陷报
 | **2. 提议功能** | 新能力或设计讨论 | [Feature request 模板](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=feature_request.yml) |
 | **3. 改进文档** | 修正费解的步骤、补示例、翻译页面 | 任意文档页底部的**改进此页**，然后开 PR |
 | **4. 贡献技能** | 把已验证的方法学写成智能体可复用的技能 | [技能指南](./skills)和 `contribute-skill` [模板](https://github.com/NeuroAIHub/BrainPilot/blob/main/packages/skills/skills/01_Meta-Skills/contribute-skill/SKILL.md) |
-| **5. 开发插件** | 增加文件预览器或带 manifest 的集成 | `brainpilot plugin create` 和 [Plugin SDK](https://github.com/NeuroAIHub/BrainPilot/tree/main/packages/plugin-sdk) |
+| **5. 开发插件** | 增加文件预览器，或带 manifest 的集成 | `brainpilot plugin create` 和 [Plugin SDK](https://github.com/NeuroAIHub/BrainPilot/tree/main/packages/plugin-sdk) |
 | **6. 贡献代码** | 修 issue、改进运行时或补测试 | [贡献指南](https://github.com/NeuroAIHub/BrainPilot/blob/main/CONTRIBUTING.md)和 [PR 模板](https://github.com/NeuroAIHub/BrainPilot/blob/main/.github/pull_request_template.md) |
 
-安全漏洞不要开公开 issue。使用私有的 [Security 页面](https://github.com/NeuroAIHub/BrainPilot/security)。
+安全漏洞别开公开 issue。用私有的 [Security 页面](https://github.com/NeuroAIHub/BrainPilot/security)。
 
 ## 开始之前
 
-- 搜索已有 issue 和 pull request，避免重复工作。
+- 先搜已有 issue 和 pull request，别重复劳动。
 - 新功能或架构变更，先开 issue，再写大补丁。
-- 纯重构改动先问维护者；没有具体理由不会被接受。
-- 遵守项目在贡献指南中写明的协作规范。
-- 不要把服务商 key、MCP token、内部端点或可识别的受试者数据放进 issue、PR、截图或测试 fixture。
+- 纯重构先问维护者。没有具体理由，不会被接受。
+- 遵守项目在贡献指南里写明的协作规范。
+- 模型服务 key、MCP token、内部端点或可识别身份的受试者数据，都别放进 issue、PR、截图或测试 fixture。
 
 ## 贡献文档
 
 文档在 `packages/docs`。英文页是 `<slug>.mdx`，简体中文页是 `<slug>.zh-cn.mdx`。侧栏由 `content/docs/meta.json` 和 `content/docs/meta.zh-cn.json` 定义。
 
-1. 使用页面底部的**改进此页**，它会打开 GitHub 上对应的源文件。
-2. 做最小、连贯的修改。命令要可直接复制；占位符写成 `<your-api-key>`。
-3. 保持中英对齐。在 `meta*.json` 中同时更新 slug。
-4. 新增核心页时，把它加入 `packages/docs/scripts/doc-manifest.mjs` 的页面契约。
+1. 用页面底部的**改进此页**，它会打开 GitHub 上对应的源文件。
+2. 做最小、连贯的修改。命令要能直接复制；占位符写成 `<your-api-key>`。
+3. 保持中英对齐。在 `meta*.json` 里同时更新 slug。
+4. 新增核心页时，把它加进 `packages/docs/scripts/doc-manifest.mjs` 的页面契约。
 5. 运行：
 
 ```bash
@@ -41,7 +41,7 @@ npm run docs:check
 npm run docs:build
 ```
 
-`docs:build` 会执行静态导出、语言别名生成、页面存在性检查和站内链接检查。缺译文或坏 `href` 都会让构建失败。
+`docs:build` 会做静态导出、语言别名生成、页面存在性检查、术语检查和站内链接检查。缺译文、用了旧术语或坏 `href`，都会让构建失败。
 
 本地预览：
 
@@ -49,14 +49,14 @@ npm run docs:build
 npm run docs:dev -- --port 9692
 ```
 
-打开 `http://localhost:9692/docs/`。文档 dev server 与产品后端分开；不要复用产品端口。
+打开 `http://localhost:9692/docs/`。文档 dev server 和产品后端分开，别复用产品端口。
 
 ## 贡献技能
 
 技能是 `SKILL.md` 加可选的 `references/` 和 `scripts/`。完整格式、最小示例和测试清单见[技能](./skills)。
 
 1. 添加 `packages/skills/skills/<category>/<name>/SKILL.md`。
-2. `description` 要具体，让智能体能判断何时读取。
+2. `description` 要具体，让智能体能判断什么时候读。
 3. 长表和文献笔记放 `references/`；数值参数要有引用。
 4. 构建包：
 
@@ -64,13 +64,13 @@ npm run docs:dev -- --port 9692
 npm run build -w @brainpilot/skills
 ```
 
-5. 在 PR 中附上测试 fixture 和实际输出。
+5. 在 PR 里附上测试 fixture 和实际输出。
 
-如果不想用 Git，`contribute-skill` 元技能可以起草 `SKILL.md` 并提交 issue 供审查。
+不想用 Git，`contribute-skill` 元技能能起草 `SKILL.md`，再提交 issue 给审查。
 
 ## 开发插件
 
-预览插件使用 Plugin SDK v1 manifest 和受限运行时。从脚手架开始：
+预览插件用 Plugin SDK v1 manifest 和受限运行时。从脚手架开始：
 
 ```bash
 brainpilot plugin create ./my-plugin --id org.example.my-plugin
@@ -79,7 +79,7 @@ brainpilot plugin test ./my-plugin --environment local
 brainpilot plugin pack ./my-plugin
 ```
 
-PR 中附 manifest、一致性检查输出，以及截图或 fixture。读文件的插件必须写明路径范围和失败行为。不要申请超出预览需要的权限。
+PR 里附 manifest、一致性检查输出，以及截图或 fixture。读文件的插件要写明路径范围和失败行为。别申请超出预览需要的权限。
 
 ## 贡献代码
 
@@ -97,7 +97,7 @@ git checkout -b fix/short-description main
 # 或 feat/、docs/、ci/、chore/
 ```
 
-按改动范围运行检查：
+按改动范围跑检查：
 
 ```bash
 npm run typecheck
@@ -106,25 +106,29 @@ BP_MOCK=1 npx vitest run
 npm run docs:check && npm run docs:build
 ```
 
-`BP_MOCK=1` 选择确定性智能体，不消耗 API 配额。某项检查不相关时，在 PR 里说明原因，不要静默跳过。
+`BP_MOCK=1` 选确定性智能体，不消耗 API 配额。某项检查不相关，就在 PR 里说明原因，别静默跳过。
 
 ### Pull request 清单
 
 - 链接 issue（`Closes #123`）。
-- 说明用户可见的变化和风险。
-- 可测试的修复应包含改前失败、改后通过的测试。
+- 说明用户能看到的变化和风险。
+- 可测试的修复，要包含改前失败、改后通过的测试。
 - 为新命令、参数、格式或限制更新文档。
-- 写明你**没有**验证什么，尤其是服务商或 GPU 相关行为。
-- 披露 AI 辅助，并确认你审查了生成代码。
-- PR 保持聚焦；重构和行为变更分开。
+- 写明你**没有**验证什么，尤其是模型服务或 GPU 相关行为。
+- 披露 AI 辅助，并确认你审查了生成的代码。
+- PR 保持聚焦。重构和行为变更分开。
 
 ## 审查与合并
 
-维护者审查 PR，CI 必须通过。公开 CI 是合并门禁；发布前维护者可能再跑更全面的回归。审查意见针对改动，不针对个人。要求不明确时，请对方给出具体例子或失败测试。
+维护者审 PR，CI 必须过。公开 CI 是合并门禁；发布前维护者可能再跑更全面的回归。
+
+审查意见针对改动，不针对个人。要求不明确时，让对方给具体例子或失败测试。
 
 ## 翻译
 
-中文页不是逐字镜像。命令、字段名和错误字符串保持一致，解释用中文。没有公认译法的术语，首次出现时在括号里保留英文。英文页改了命令，中文页要在同一个 PR 里改。
+中文页不是逐字镜像。命令、字段名和错误字符串保持一致，解释用中文。
+
+没有公认译法的术语，第一次出现时在括号里留英文。英文页改了命令，中文页要在同一个 PR 里改。
 
 ## 模板链接
 
@@ -137,5 +141,5 @@ npm run docs:check && npm run docs:build
 ## 下一步
 
 - [写第一个技能](./skills)。
-- [了解文档 IA 和链接检查](./development)。
-- [阅读轨迹](./traces)，让缺陷报告带上正确的证据。
+- [了解文档结构和链接检查](./development)。
+- [阅读过程](./traces)，让缺陷报告带上正确的证据。

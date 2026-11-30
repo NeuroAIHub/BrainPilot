@@ -13,7 +13,7 @@ BrainPilot does not hide your data behind an upload service. Inputs stay in the 
 | `<BP_DATA_DIR>/workspaces/<session-id>/` | Session workspace | Tied to the session | Intermediate files, figures, summaries |
 | `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | Persistent | Files downloaded through **Plugins → Datasets** |
 
-Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the Trace records which artifact was read.
+Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the process records which artifact was read.
 
 Files are read by the process that runs the agent, not by your browser. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
 
@@ -110,5 +110,5 @@ Keep the record next to the output. If you need a pinned environment across mach
 ## Next steps
 
 - [Run the first analysis](./first-analysis) with a small CSV.
-- [Read a Trace](./traces) to see which file each node consumed.
+- [Read the process](./traces) to see which file each node consumed.
 - [Contribute a skill](./skills) that documents a format-specific workflow.

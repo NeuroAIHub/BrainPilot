@@ -111,7 +111,7 @@ cp .env.example .env
 
 Edit `.env` and set at least one of:
 
-- `ANTHROPIC_API_KEY` for a real provider, or
+- `ANTHROPIC_API_KEY` for a real model service, or
 - `BP_MOCK=1` for a no-key smoke test.
 
 Then build and start:
@@ -175,10 +175,10 @@ brainpilot logs -n 200
 Open the UI and check that:
 
 1. The landing page loads without a blank screen.
-2. **Settings → Providers** opens and shows either your configured provider or an empty list.
+2. **Settings → Model services** opens and shows either your configured model service or an empty list.
 3. **Settings → Tools** (MCP) opens without an error.
 
-A healthy UI does not prove that a model works. Configure a provider and run one small prompt before trusting a longer session; see [Configure model providers](./providers).
+A healthy UI does not prove that a model works. Configure a model service and run one small prompt before trusting a longer session; see [Configure model services](./providers).
 
 ## 6. Choose and keep a data directory
 
@@ -221,10 +221,10 @@ Updating the package does not migrate or delete your data directory. Read the re
 | Build is slow or fails in Docker | First build downloads large layers | Check free disk, proxy settings, and registry access; retry once |
 | UI loads but every request fails | Backend process died | `brainpilot logs -n 200`, then restart with the same `--dir` |
 
-More failures, including provider and MCP errors, are covered in [Troubleshooting](./troubleshooting).
+More failures, including model service and MCP errors, are covered in [Troubleshooting](./troubleshooting).
 
 ## Next steps
 
-- [Configure model providers](./providers), including local model servers.
+- [Configure model services](./providers), including local model servers.
 - [Run your first analysis](./first-analysis).
 - [Read the CLI reference](./cli-reference) for detached mode, ports, and logs.

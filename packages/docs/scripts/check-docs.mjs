@@ -8,6 +8,10 @@
  *   3. The `/en` and `/zh` alias trees mirror the canonical page set.
  *   4. Every internal `href` in the exported HTML resolves to a file in `out/`.
  *   5. The static search index exists and is non-empty.
+ *   6. Chinese source and exported pages avoid retired terms ("轨迹", "链路")
+ *      and mixed labels ("New chat", "Trace（", "Files（").
+ *   7. The 12 core page titles match the product UI glossary in both locales,
+ *      in the MDX frontmatter and the exported `<h1>`.
  *
  * Usage:
  *   node scripts/check-docs.mjs            # uses ../out
@@ -20,11 +24,26 @@ import { fileURLToPath } from 'node:url';
 import {
   ALL_PAGES,
   CORE_PAGES,
+  CORE_PAGE_TITLES,
   SECTIONS,
 } from './doc-manifest.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const out = resolve(process.env.DOCS_OUT ?? join(root, 'out'));
+
+/**
+ * Terms the product UI no longer uses, or mixed labels we replaced.
+ * Chinese docs must use the UI wording instead: 过程, 顺序/方式, 新建对话, 文件.
+ */
+const BANNED_ZH_TERMS = [
+  ['轨迹', 'the UI calls it 过程'],
+  ['链路', 'use 顺序 or 方式'],
+  ['New chat', 'use 新建对话'],
+  ['Trace（', 'use 过程'],
+  ['Trace(', 'use 过程'],
+  ['Files（', 'use 文件'],
+  ['Files(', 'use 文件'],
+];
 
 const failures = [];
 const warnings = [];
@@ -212,6 +231,103 @@ async function checkLinks() {
   console.log(`[docs:links] checked ${checked} internal hrefs in ${files.length} HTML files`);
 }
 
+function decodeEntities(value) {
+  return value
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function frontmatterTitle(source) {
+  const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!frontmatter) return null;
+  const title = frontmatter[1].match(/^title:\s*(.+)$/m);
+  return title ? title[1].trim().replace(/^["']|["']$/g, '') : null;
+}
+
+async function checkTerms() {
+  const zhSources = (await walk(join(root, 'content', 'docs'))).filter((file) =>
+    file.endsWith('.zh-cn.mdx'),
+  );
+  zhSources.push(join(root, 'components', 'docs-home.tsx'));
+
+  let checked = 0;
+  for (const file of zhSources) {
+    const source = await readFile(file, 'utf8');
+    checked += 1;
+    for (const [term, hint] of BANNED_ZH_TERMS) {
+      if (source.includes(term)) {
+        fail(
+          `[terms] ${normalise(relative(root, file))} contains "${term}"; ${hint}`,
+        );
+      }
+    }
+  }
+
+  const zhPages = [
+    ...(await walk(join(out, 'zh-cn'))).filter((file) => file.endsWith('.html')),
+    join(out, 'zh-cn.html'),
+  ].filter((file) => existsSync(file));
+
+  for (const file of zhPages) {
+    const html = await readFile(file, 'utf8');
+    for (const [term, hint] of BANNED_ZH_TERMS) {
+      if (html.includes(term)) {
+        fail(
+          `[terms] ${normalise(relative(out, file))} contains "${term}"; ${hint}`,
+        );
+      }
+    }
+  }
+
+  console.log(
+    `[docs:terms] checked ${checked} Chinese sources and ${zhPages.length} exported pages`,
+  );
+}
+
+async function checkTitles() {
+  for (const slug of CORE_PAGES) {
+    const expected = CORE_PAGE_TITLES[slug];
+    if (!expected) {
+      fail(`[titles] ${slug} has no glossary entry in doc-manifest.mjs`);
+      continue;
+    }
+
+    for (const [locale, suffix, prefix] of [
+      ['en', '.mdx', ''],
+      ['zh-cn', '.zh-cn.mdx', 'zh-cn/'],
+    ]) {
+      const sourceFile = join(root, 'content', 'docs', `${slug}${suffix}`);
+      if (!existsSync(sourceFile)) continue; // checkPages reports the missing page
+      const expectedTitle = locale === 'zh-cn' ? expected.zh : expected.en;
+      const sourceTitle = frontmatterTitle(await readFile(sourceFile, 'utf8'));
+      if (sourceTitle !== expectedTitle) {
+        fail(
+          `[titles] ${slug}${suffix} frontmatter title "${sourceTitle}" != UI glossary "${expectedTitle}"`,
+        );
+      }
+
+      const htmlFile = join(out, `${prefix}${slug}.html`);
+      if (!existsSync(htmlFile)) continue;
+      const html = await readFile(htmlFile, 'utf8');
+      const heading = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+      const rendered = heading ? decodeEntities(heading[1]) : null;
+      if (rendered !== expectedTitle) {
+        fail(
+          `[titles] ${prefix}${slug}.html h1 "${rendered}" != UI glossary "${expectedTitle}"`,
+        );
+      }
+    }
+  }
+  console.log(`[docs:titles] checked ${CORE_PAGES.length} core titles in 2 locales`);
+}
+
 async function main() {
   if (!existsSync(out)) {
     console.error(`[docs:check] out/ not found at ${out}; run "npm run build" first.`);
@@ -222,6 +338,8 @@ async function main() {
   await checkHome();
   await checkSearch();
   await checkLinks();
+  await checkTerms();
+  await checkTitles();
 
   if (warnings.length > 0) {
     for (const warning of warnings) console.warn(`[docs:warn] ${warning}`);

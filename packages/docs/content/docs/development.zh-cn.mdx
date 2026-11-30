@@ -1,6 +1,6 @@
 ---
 title: 开发
-description: 从源码运行 BrainPilot，验证改动，并构建文档站点。
+description: 从源码跑 BrainPilot，验证改动，并构建文档站。
 ---
 
 ## 克隆并构建
@@ -18,17 +18,17 @@ npm run build
 npm run bp -- up
 ```
 
-无 Key 本地运行：
+无 key 本地运行：
 
 ```bash
 BP_MOCK=1 npm run bp -- up
 ```
 
-通过 `npm run` 使用 CLI 时，请保留 `--` 分隔符，确保参数能正确透传。
+通过 `npm run` 用 CLI 时，`--` 分隔符要留着，参数才能正确透传。
 
 ## 常用检查
 
-开 PR 前建议运行：
+开 PR 前跑这些：
 
 ```bash
 npm run typecheck
@@ -49,31 +49,31 @@ npm run docs:check
 | Package | 作用 |
 | --- | --- |
 | `@brainpilot/protocol` | 共享的 wire 和 domain schema |
-| `@brainpilot/runtime` | 智能体编排、会话状态、MCP bridge、运行时服务 |
+| `@brainpilot/runtime` | 智能体编排、对话状态、MCP bridge、运行时服务 |
 | `@brainpilot/backend-core` | REST 与 SSE 后端核心 |
-| `@brainpilot/web` | 浏览器 UI |
+| `@brainpilot/web` | 浏览器界面 |
 | `@brainpilot/app` | npm CLI 包：`brainpilot` / `bnpt` |
 | `@brainpilot/skills` | 内置技能内容包 |
 | `@brainpilot/client-cli` | 无头验证客户端 |
-| `@brainpilot/docs` | 静态公开文档站点 |
+| `@brainpilot/docs` | 静态公开文档站 |
 
 ## 文档工作流
 
-文档内容位于：
+文档内容在：
 
 ```text
 packages/docs/content/docs/
 ```
 
-英文页面使用 `page-name.mdx`，简体中文页面使用 `page-name.zh-cn.mdx`。七个侧栏分组和页面顺序由 `content/docs/meta.json`、`content/docs/meta.zh-cn.json` 定义。
+英文页用 `page-name.mdx`，简体中文页用 `page-name.zh-cn.mdx`。七个侧栏分组和页面顺序由 `content/docs/meta.json`、`content/docs/meta.zh-cn.json` 定义。
 
-12 篇核心页的 slug 列在 `packages/docs/scripts/doc-manifest.mjs`。`npm run docs:build` 会在以下情况失败：任一语言缺核心页、页面缺 title/description/OG 图/改进此页链接，或站内 `href` 在静态导出中无法解析。`/docs/en/*` 和 `/docs/zh/*` 是为规范路径 `/docs/*`、`/docs/zh-cn/*` 生成的别名。
+12 篇核心页的 slug 列在 `packages/docs/scripts/doc-manifest.mjs`。`npm run docs:build` 会在这些情况失败：任一语言缺核心页、页面缺 title/description/OG 图/改进此页链接、中文页用了旧术语、核心页标题和产品术语表对不上，或站内 `href` 在静态导出里解析不了。`/docs/en/*` 和 `/docs/zh/*` 是给规范路径 `/docs/*`、`/docs/zh-cn/*` 生成的别名。
 
-不要把真实 provider key、MCP token 或内部专用端点写进公开文档。文档 CI 会做基础密钥扫描，但 reviewer 仍然需要人工检查示例。
+真实模型服务 key、MCP token 或内部专用端点，别写进公开文档。文档 CI 会做基础密钥扫描，reviewer 仍要人工看示例。
 
 ## Pull Request
 
-纯文档改动可以直接开 PR。新功能或架构改动建议先开 issue 或 discussion，再进入实现。
+纯文档改动可以直接开 PR。新功能或架构改动，先开 issue 或 discussion，再进实现。
 
 ## 数据集检查与文档一致性
 
@@ -82,6 +82,6 @@ BP_MOCK=1 npm test -- packages/backend-core/test/datasets.test.ts packages/backe
 npm test -w @brainpilot/web -- src/__tests__/datasetMarketplace.test.ts src/__tests__/datasetFeedback.test.ts
 ```
 
-后端测试包含本地 HTTP 恢复用例，不需要下载大型公开数据。单独的 `npm run test:datasets` 会下载公开文件，运行前查看脚本并核对磁盘与网络预算。
+后端测试包含本地 HTTP 恢复用例，不下载大型公开数据。单独的 `npm run test:datasets` 会下载公开文件；跑之前看脚本，核对磁盘和网络预算。
 
-中英文页面与两份 `meta*.json` 导航应保持一致。Cloud 按精确上游提交同步文档正文，在自己的 SPA 中展示；独立文档站构建通过，不代表在线副本已更新。发布时应核对两种构建和在线路由。
+中英文页面和两份 `meta*.json` 导航要保持一致。Cloud 按精确上游提交同步文档正文，在自己的 SPA 里展示；独立文档站构建通过，不代表在线副本已经更新。发布时两种构建和在线路由都要核对。

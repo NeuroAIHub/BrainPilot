@@ -3,59 +3,59 @@ title: 配置模型服务
 description: 接入 Anthropic、OpenAI、Azure、OpenAI 兼容网关或本地模型服务，并诊断最常见的连接错误。
 ---
 
-BrainPilot 不自带模型。至少配置一个服务商，智能体才能推理和调用工具。配置保存在本地，会话创建时会冻结当时选定的服务商。
+BrainPilot 不自带模型。至少配一个模型服务，智能体才能推理和调用工具。配置保存在本地，对话创建时会冻结当时选定的模型服务。
 
-## 选协议，不要按模型名猜
+## 选协议，别按模型名猜
 
-协议是端点的请求格式。请根据服务商的 API 文档选择，不要根据模型的宣传名称猜测。
+协议是端点的请求格式。照模型服务的 API 文档选，别按模型的宣传名猜。
 
 | 协议 | 典型端点 | 适用 |
 | --- | --- | --- |
 | Anthropic Messages | `https://api.anthropic.com` | Anthropic API 或 Anthropic 兼容网关 |
 | OpenAI Completions | `https://api.openai.com/v1` | OpenAI 兼容网关、Ollama、vLLM、LM Studio |
 | OpenAI Responses | `https://api.openai.com/v1` | 明确实现 Responses API 的端点 |
-| Azure OpenAI Responses | `https://<resource>.openai.azure.com` | 使用 Responses API 的 Azure deployment |
+| Azure OpenAI Responses | `https://<resource>.openai.azure.com` | 用 Responses API 的 Azure deployment |
 
-BrainPilot 不会根据模型名自动判断 Responses API。新增服务商表单默认选中 **Anthropic Messages**；请选择端点实际支持的格式。
+BrainPilot 不会根据模型名自动判断 Responses API。新增模型服务的表单默认选 **Anthropic Messages**；选端点实际支持的格式。
 
-## 在界面中添加服务商
+## 在界面里添加模型服务
 
 1. 启动 BrainPilot，打开终端打印的地址。
-2. 进入 **Settings → Providers（服务商）**。
-3. 点击 **Add Provider（添加服务商）**。
-4. 填写：
+2. 进 **设置 → 模型服务**。
+3. 点**添加模型服务**。
+4. 填：
 
-| 字段 | 应填写的内容 |
+| 字段 | 填什么 |
 | --- | --- |
-| Provider name | 本地标签，例如 `work-gateway` |
-| Base URL | API 根地址；服务商文档要求 `/v1` 时不要漏掉 |
-| Protocol | 上面四种协议之一 |
-| API key | 秘密凭证；无 key 的本地服务可以填占位值 |
-| Models | 端点接受的准确模型或 deployment ID |
+| 模型服务名称 | 本地标签，例如 `work-gateway` |
+| 基础 URL | API 根地址；模型服务文档要求 `/v1` 时别漏 |
+| 协议 | 上面四种协议之一 |
+| API 密钥 | 密钥；无 key 的本地服务可以填占位值 |
+| 模型 | 端点接受的准确模型或 deployment ID |
 
-5. 添加一个或多个模型 ID。不要自己编 ID；从服务商控制台或本地服务的 `/models` 端点复制。
-6. 保存后点击服务商卡片上的 **Test（测试）**。绿色结果只表示端点有响应，不代表列出的每个模型都可用。
-7. 点击 **Use（使用）**，把它设为新会话的默认服务商。
+5. 加一个或多个模型 ID。别自己编，从模型服务控制台或本地服务的 `/models` 端点复制。
+6. 保存后点卡片上的**测试**。绿色结果只说明端点有响应，不代表列出的每个模型都能用。
+7. 点**设为默认**，把它设成新对话的默认模型服务。
 
-修改服务商或模型不会改写已存在会话的配置。修改后请新建会话。
+改模型服务或模型，不会改写已经存在的对话。改完新建对话。
 
-![Add Provider 表单：名称、Base URL、协议和模型字段](/images/docs/add-provider.png)
+![添加模型服务表单：名称、Base URL、协议和模型字段](/images/docs/add-provider.png)
 
 ## 示例：托管网关
 
 | 字段 | 值 |
 | --- | --- |
-| Provider name | `team-gateway` |
-| Base URL | `https://your-gateway.example.com/v1` |
-| Protocol | `OpenAI Completions` |
-| API key | `<your-api-key>` |
-| Models | `your-model-id` |
+| 模型服务名称 | `team-gateway` |
+| 基础 URL | `https://your-gateway.example.com/v1` |
+| 协议 | `OpenAI Completions` |
+| API 密钥 | `<your-api-key>` |
+| 模型 | `your-model-id` |
 
-Base URL 必须与服务商文档完全一致。少写或多写一个 `/v1` 是测试时报 `404` 的最常见原因之一。
+Base URL 必须和模型服务文档完全一致。少写或多写一个 `/v1`，是测试报 `404` 的最常见原因之一。
 
 ## 示例：本地模型服务
 
-当 Prompt 和数据必须留在同一台机器上时，本地模型服务很有用。BrainPilot 通过 HTTP 连接它，和托管服务商走同一条路径，没有单独的"本地模型"代码分支。
+提示词和数据必须留在同一台机器上时，本地模型服务很有用。BrainPilot 通过 HTTP 连它，和托管服务走同一条路，没有单独的"本地模型"代码分支。
 
 ### Ollama
 
@@ -66,11 +66,11 @@ ollama pull qwen2.5:7b
 
 | 字段 | 值 |
 | --- | --- |
-| Provider name | `ollama` |
-| Base URL | `http://127.0.0.1:11434/v1` |
-| Protocol | `OpenAI Completions` |
-| API key | `ollama`（Ollama 会忽略，但表单要求填写） |
-| Models | `qwen2.5:7b` |
+| 模型服务名称 | `ollama` |
+| 基础 URL | `http://127.0.0.1:11434/v1` |
+| 协议 | `OpenAI Completions` |
+| API 密钥 | `ollama`（Ollama 会忽略，但表单要求填） |
+| 模型 | `qwen2.5:7b` |
 
 ### vLLM
 
@@ -78,21 +78,21 @@ ollama pull qwen2.5:7b
 vllm serve your-model --host 127.0.0.1 --port 8000
 ```
 
-Base URL 使用 `http://127.0.0.1:8000/v1`，模型填服务实际提供的名称。如果服务要求 API key，启动时传 `--api-key`，并在 BrainPilot 中填同一个值。
+Base URL 用 `http://127.0.0.1:8000/v1`，模型填服务实际提供的名称。服务要 API key，就在启动时传 `--api-key`，并在 BrainPilot 里填同一个值。
 
 ### LM Studio
 
-在 LM Studio 中启用本地服务器，然后使用 `http://127.0.0.1:1234/v1` 和服务器标签页显示的模型标识。
+在 LM Studio 里启用本地服务器，然后用 `http://127.0.0.1:1234/v1` 和服务器标签页显示的模型标识。
 
-### Docker 中的本地模型
+### Docker 里的本地模型
 
-在主容器里，`127.0.0.1` 指向容器本身，不是宿主机。请使用：
+在主容器里，`127.0.0.1` 指向容器自己，不是宿主机。用：
 
 - macOS/Windows：`http://host.docker.internal:11434/v1`；
-- Linux：Docker bridge 网关地址（常见为 `http://172.17.0.1:11434/v1`），或把模型服务放进同一个 Compose 网络；
-- 确保模型服务监听容器可达的网卡，而不只是宿主机的 loopback。
+- Linux：Docker bridge 网关地址（常见是 `http://172.17.0.1:11434/v1`），或把模型服务放进同一个 Compose 网络；
+- 让模型服务监听容器能到的网卡，别只监听宿主机的 loopback。
 
-> **本地不等于自动私密。**模型服务可能记录 Prompt，远程 MCP 工具或数据下载仍可能离开本机。参见[隐私与安全](./privacy-security)。
+> **本地不等于自动私密。**模型服务可能记录提示词。远程 MCP 工具或数据下载仍可能离开本机。参见[隐私与安全](./privacy-security)。
 
 ## CLI 初始化
 
@@ -113,36 +113,38 @@ brainpilot init \
   --api openai-completions
 ```
 
-`--api` 可选 `anthropic-messages`、`openai-completions`、`openai-responses`、`azure-openai-responses`。需要测试多个模型或保留多个 profile 时，优先用界面。
+`--api` 可选 `anthropic-messages`、`openai-completions`、`openai-responses`、`azure-openai-responses`。要测多个模型或保留多个 profile，优先用界面。
 
-## 配置保存在哪里
+## 配置存在哪里
 
-服务商 profile（包括 key）保存在：
+模型服务 profile（包括 key）保存在：
 
 ```text
 <BP_DATA_DIR>/bp_template/providers.json
 ```
 
-POSIX 系统上文件权限为仅所有者可读写（`0600`）。HTTP API 返回的是掩码 key，但文件本身包含明文密钥；请保护好数据目录，并在同步或分享前阅读[隐私与安全](./privacy-security)。如果不想把 key 写盘，可以通过环境变量注入，启动时的 profile 会保存变量名而不是密钥本身。
+POSIX 上文件权限是只有所有者能读写（`0600`）。HTTP API 返回掩码 key，但文件本身有明文密钥。
+
+保护好数据目录；同步或分享前，先读[隐私与安全](./privacy-security)。不想把 key 写盘，可以用环境变量注入：启动时的 profile 会保存变量名，不保存密钥本身。
 
 ## 常见错误
 
 | 错误 | 可能原因 | 处理 |
 | --- | --- | --- |
-| `401 Unauthorized` | key 错误、已撤销或缺少鉴权头 | 重新填写 key，检查控制台，注意首尾空格 |
-| `403 Forbidden` | key 没有该模型或端点权限 | 在服务商账户中启用模型，或换 key |
-| `404 Not Found` | Base URL 错误、少了 `/v1` 或协议不对 | 对照服务商的 curl 示例，检查 `/v1` |
-| `model not found` | 端点没有提供该模型 ID | 从服务商或本地服务列出模型，复制准确 ID |
-| `400` 提到 `messages` 或 `input` | 协议不匹配（Completions vs Responses） | 选择端点实际实现的协议 |
-| `context length exceeded` | Prompt 加历史超出模型窗口 | 新建会话、减少附件，或换更大上下文模型 |
-| 本地服务 connection refused | 服务没启动或监听在另一个网卡 | 启动服务、检查端口；Docker 中用 `host.docker.internal` |
-| TLS/证书错误 | 自签名证书或公司代理 | 在宿主机信任库安装 CA，或换正式签名端点 |
-| 测试通过但真实任务失败 | 模型不支持工具调用或输出被截断 | 换支持工具的模型，降低输出上限，在轨迹中看失败调用 |
+| `401 Unauthorized` | key 错了、被撤销，或缺鉴权头 | 重新填 key，查控制台，注意首尾空格 |
+| `403 Forbidden` | key 没有该模型或端点的权限 | 在模型服务账户里启用模型，或换 key |
+| `404 Not Found` | Base URL 错了、少了 `/v1`，或协议不对 | 对照模型服务的 curl 示例，检查 `/v1` |
+| `model not found` | 端点没有这个模型 ID | 从模型服务或本地服务列出模型，复制准确 ID |
+| `400` 提到 `messages` 或 `input` | 协议不匹配（Completions vs Responses） | 选端点实际实现的协议 |
+| `context length exceeded` | 提示词加历史超出模型窗口 | 新建对话、减少附件，或换上下文更大的模型 |
+| 本地服务 connection refused | 服务没启动，或监听了另一张网卡 | 启动服务、查端口；Docker 里用 `host.docker.internal` |
+| TLS/证书错误 | 自签名证书或公司代理 | 在宿主机信任库装 CA，或换正式签名端点 |
+| 测试通过，真实任务却失败 | 模型不支持工具调用，或输出被截断 | 换支持工具的模型，降输出上限，在过程里看失败的调用 |
 
-如果 mock 模式正常、真实请求失败，问题几乎总在服务商配置，而不是 BrainPilot 安装。日志命令和诊断清单见[故障排查](./troubleshooting)。
+mock 正常、真实请求失败，问题几乎总在模型服务配置，不在 BrainPilot 安装。日志命令和诊断清单见[故障排查](./troubleshooting)。
 
 ## 下一步
 
 - [跑第一个分析](./first-analysis)。
-- [通过 MCP 接入命令行工具](./mcp)。
+- [用 MCP 接入命令行工具](./mcp)。
 - [理解隐私边界](./privacy-security)。

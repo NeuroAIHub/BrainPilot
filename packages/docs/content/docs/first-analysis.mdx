@@ -3,20 +3,20 @@ title: Your first analysis
 description: Go from a small CSV to a checked figure in about five minutes, with screenshots for each step and a verification checklist.
 ---
 
-This tutorial produces one small, reviewable result: a bar chart of condition means from a synthetic ERP table. It is deliberately descriptive, so you can check every number by hand. Budget about five minutes after installation and provider setup.
+This tutorial produces one small, reviewable result: a bar chart of condition means from a synthetic ERP table. It is deliberately descriptive, so you can check every number by hand. Budget about five minutes after installation and model service setup.
 
 You will finish with:
 
 - an input file in the persistent library;
 - one PNG figure and one Markdown summary;
-- a Trace you can inspect;
+- a process you can inspect;
 - a short record of the commands and package versions used.
 
 ![BrainPilot landing page with a new chat and model selector](/images/docs/new-session.png)
 
 ## Before you start
 
-You need a running BrainPilot with a working model provider. If the model selector is empty, finish [Configure model providers](./providers) first. A local Python environment with `pandas` and `matplotlib` is convenient; if those packages are missing, the agent can still produce a table or an SVG, but do not install unpinned packages without reviewing the command.
+You need a running BrainPilot with a working model service. If the model selector is empty, finish [Configure model services](./providers) first. A local Python environment with `pandas` and `matplotlib` is convenient; if those packages are missing, the agent can still produce a table or an SVG, but do not install unpinned packages without reviewing the command.
 
 Download the sample file:
 
@@ -37,7 +37,7 @@ If you started with `--dir`, use that path instead of `./brainpilot`. The runtim
 
 ## Step 2 — Start a new session
 
-Open the UI, select **New chat**, choose the provider and model, and leave the workspace on the default. Do not attach a provider key or paste secrets into the prompt.
+Open the UI, select **New chat**, choose the model service and model, and leave the workspace on the default. Do not attach a model service key or paste secrets into the prompt.
 
 ## Step 3 — Attach the CSV
 
@@ -63,9 +63,9 @@ A precise prompt matters more than a long one. It names the input, the columns, 
 
 ## Step 5 — Watch the run, not only the answer
 
-While the agent works, open **Trace**. You should see nodes for reading the file, computing summaries, writing the figure, and writing the summary. Select a node to inspect its tool calls, artifacts, and the reason it was created.
+While the agent works, open **Process**. You should see nodes for reading the file, computing summaries, writing the figure, and writing the summary. Select a node to inspect its tool calls, artifacts, and the reason it was created.
 
-![Trace graph and node detail while a task is running](/images/docs/task-running.png)
+![Process graph and node detail while a task is running](/images/docs/task-running.png)
 
 Approve a tool call only when you understand what it will do. A request to install a package, delete a file, or access a path outside the workspace deserves a pause. If a command fails, read the error in the node before asking the agent to "try again"; retrying the same command rarely helps.
 
@@ -95,7 +95,7 @@ At minimum, keep:
 - the prompt you sent;
 - the output figure and summary;
 - the package versions (`python -V`, `pip show pandas matplotlib`);
-- the Trace revision or a link to the session;
+- the process revision or a link to the session;
 - one sentence about what this analysis does **not** establish.
 
 The v0 bundle format proposes a standard folder and manifest for exactly this record. It is a draft specification, not an implemented export yet; see [Reproducible bundle](./reproducible-bundle).
@@ -109,10 +109,10 @@ The v0 bundle format proposes a standard folder and manifest for exactly this re
 | Figure is blank or has no points | Column names or separator differ | Ask the agent to print the header and `dtypes` before plotting |
 | Numbers differ from this page | Wrong column, duplicate rows, or a different aggregation | Compare the group counts and the exact `mean_amplitude_uv` values |
 | Agent claims significance | Prompt was ambiguous | Restate that the task is descriptive and ask for the test name, assumptions, and effect size if inferential statistics are needed |
-| Tool call keeps failing | Wrong working directory or missing executable | Inspect the Trace node, check `pwd` and `which python3`, then change the command |
+| Tool call keeps failing | Wrong working directory or missing executable | Inspect the process node, check `pwd` and `which python3`, then change the command |
 
 ## Next steps
 
-- [Read a Trace](./traces) in detail: nodes, evidence, checkpoints, and audits.
+- [Read the process](./traces) in detail: nodes, evidence, checkpoints, and audits.
 - [Bring your own data](./data-inputs): NWB, BIDS, TIFF, and SpikeInterface status.
 - [Connect a command-line tool through MCP](./mcp) and use it in the next run.

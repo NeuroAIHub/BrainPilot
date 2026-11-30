@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fix real installation, startup, provider, MCP, data, and Trace failures, with the exact commands and log lines to check.
+description: Fix real installation, startup, provider, MCP, data, and process failures, with the exact commands and log lines to check.
 ---
 
 Start with the smallest reproducible failure. Change one thing at a time, and keep the data directory unchanged while diagnosing so you do not lose the session or logs.
@@ -91,7 +91,7 @@ If the UI loads but every request fails, the backend process probably exited. Re
 
 ## 6. Provider returns `401 Unauthorized`
 
-- Re-enter the key in **Settings → Providers**; remove leading/trailing spaces.
+- Re-enter the key in **Settings → Model services**; remove leading/trailing spaces.
 - Confirm the key is active and has access to the selected model.
 - Check whether the gateway expects a different auth header or a key prefix.
 - In Docker, confirm the container received the key you think it did. `docker compose config` can show the resolved environment without printing secrets to a shared screen.
@@ -189,7 +189,7 @@ Fix ownership or choose a writable directory with `--dir`. In Docker, check the 
 
 Some dataset recipes require `wget`, DataLad (`git`, `git-annex`), or a provider-specific client. Install the named tool on the machine running the backend, then select **Check again** or restart BrainPilot so it picks up the new `PATH`.
 
-## 19. Trace shows a completed node but the artifact is missing
+## 19. process shows a completed node but the artifact is missing
 
 - Open the artifact entry and check its verification status (`missing`, `unverified`).
 - Check whether the file was moved or deleted after the run.
@@ -199,7 +199,7 @@ Some dataset recipes require `wget`, DataLad (`git`, `git-annex`), or a provider
 
 ## 20. The agent stopped or the task was cancelled
 
-Wait for cancellation to settle before sending a new request. Check the Trace for the last completed node and any error message. Restarting the backend mid-tool-call can leave a `.part` file or an incomplete artifact; verify both before retrying. See [Read a Trace](./traces).
+Wait for cancellation to settle before sending a new request. Check the process for the last completed node and any error message. Restarting the backend mid-tool-call can leave a `.part` file or an incomplete artifact; verify both before retrying. See [Read the process](./traces).
 
 ## 21. Search returns no results
 
@@ -222,7 +222,7 @@ Open a bug report with:
 - the exact command and version;
 - OS and architecture;
 - the smallest prompt or file that reproduces it;
-- redacted logs and the Trace node ID;
+- redacted logs and the process node ID;
 - what you already tried.
 
 Use the [bug report template](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=bug_report.yml). For a security vulnerability, use the private [Security tab](https://github.com/NeuroAIHub/BrainPilot/security) instead of a public issue.

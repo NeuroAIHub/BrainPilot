@@ -1,40 +1,42 @@
 ---
 title: 接入你的数据
-description: NWB、BIDS、TIFF 和 SpikeInterface 在 BrainPilot 中的现状、可用的替代做法，以及尚未发布的路线。
+description: NWB、BIDS、TIFF 和 SpikeInterface 在 BrainPilot 里能用到哪一步，有哪些替代做法，路线图又是什么。
 ---
 
-BrainPilot 不把你的数据藏在上传服务后面。输入文件留在运行后端的机器上的数据目录里，智能体通过文件面板或 `@` 引用获得路径。格式支持矩阵会尽量诚实：BrainPilot 的文件与工具工作流很强，但还不是所有神经科学格式的原生读取器。
+BrainPilot 不把你的数据藏在上传服务后面。输入文件留在运行后端的那台机器的数据目录里。
 
-## 文件如何进入会话
+智能体通过文件面板或 `@` 引用拿到路径。格式支持我们尽量说实话：文件与工具工作流很强，但 BrainPilot 还不是所有神经科学格式的原生读取器。
+
+## 文件怎么进入对话
 
 | 位置 | 运行时路径 | 生命周期 | 用途 |
 | --- | --- | --- | --- |
-| `<BP_DATA_DIR>/data/` | `/data/...` | 跨会话持久 | 原始数据、参考图谱、可复用输入 |
-| `<BP_DATA_DIR>/workspaces/<session-id>/` | 会话 workspace | 跟随会话 | 中间文件、图、摘要 |
-| `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | 持久 | 通过**插件 → 数据集**下载的文件 |
+| `<BP_DATA_DIR>/data/` | `/data/...` | 跨对话持久 | 原始数据、参考图谱、可复用输入 |
+| `<BP_DATA_DIR>/workspaces/<session-id>/` | 对话 workspace | 跟随对话 | 中间文件、图、摘要 |
+| `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | 持久 | 从**资源 → 数据集**下载的文件 |
 
-用回形针或输入 `@` 附加文件。优先附加路径，而不是把文件内容粘进 Prompt：这样智能体可以用工具读取文件，轨迹也会记录读取了哪个产物。
+用回形针或输入 `@` 附加文件。优先给路径，别把文件内容粘进提示词。这样智能体能用工具读文件，过程里也会记下读了哪个产物。
 
-文件由运行智能体的进程读取，不是由浏览器读取。Docker 模式下该进程在沙箱容器里，所以笔记本上的路径不会自动可见。先把目录挂载进去，或把文件复制到 `BP_DATA_DIR`。
+文件由跑智能体的进程读，不是浏览器读。Docker 模式下这个进程在沙箱容器里，笔记本上的路径不会自动可见。先把目录挂进去，或把文件复制到 `BP_DATA_DIR`。
 
 ## 格式现状
 
-下表描述**今天的行为**，不是目标。`替代做法`表示你可以安装相应库或 CLI 让智能体使用；BrainPilot 默认不捆绑这些读取器。
+下表说的是**今天的行为**，不是目标。`替代做法` 指你可以装对应的库或 CLI 让智能体用。BrainPilot 默认不带这些读取器。
 
 | 格式 | 今天能做什么 | 替代做法 | 路线（尚未发布） |
 | --- | --- | --- | --- |
-| **NWB** | 数据集目录中的条目可以下载；`.nwb` 文件可以附加、列出、复制，并由工具读取。没有原生 NWB 摘要卡片或 unit/LFP 浏览器。 | `pip install pynwb h5py`，让智能体打印 acquisitions、采样率、units 和一小段 trace，再导出 CSV/PNG 供检查。 | 会话/unit 摘要、电极表预览、带来源的惰性 trace 图。 |
-| **BIDS** | 数据集目录包含 BIDS 数据集并可下载。没有内置 BIDS validator 或 entity 感知的文件浏览器。 | `pip install bids pybids nibabel`，校验 `dataset_description.json`，列出 subjects/sessions，读取 NIfTI header。 | 校验报告、entity 筛选、数据集指纹、BIDS 感知文件树。 |
-| **TIFF** | `.tif`/`.tiff` 可以作为文件附加和打开。浏览器内预览取决于浏览器和已安装的预览插件；没有科学 OME-TIFF 读取器。 | `pip install tifffile imagecodecs`，检查 shape、dtype、axes 和 metadata，写 PNG 预览或降采样数组。 | OME-TIFF metadata 面板、金字塔/惰性加载、通道感知预览。 |
-| **SpikeInterface** | 内置方法学技能可以指导 spike sorting 和质控。基础镜像**不包含** `spikeinterface` Python 包。 | `pip install spikeinterface`，加载 recording、列通道、计算指标，保存 sorting 摘要。 | 固定版本的 sorter 适配器、recording/sorting 来源记录、unit 质量报告。 |
+| **NWB** | 数据集目录里的条目能下载。`.nwb` 文件能附加、列出、复制，也能被工具读取。没有原生 NWB 摘要卡片，也没有 unit/LFP 浏览器。 | `pip install pynwb h5py`，让智能体打印 acquisitions、采样率、units 和一小段 trace，再导出 CSV/PNG 供检查。 | 对话/unit 摘要、电极表预览、带来源的惰性 trace 图。 |
+| **BIDS** | 数据集目录里有 BIDS 数据集，能下载。没有内置 BIDS validator，也没有 entity 感知的文件浏览器。 | `pip install bids pybids nibabel`，校验 `dataset_description.json`，列出 subjects/sessions，读 NIfTI header。 | 校验报告、entity 筛选、数据集指纹、BIDS 感知文件树。 |
+| **TIFF** | `.tif`/`.tiff` 能作为文件附加和打开。浏览器内预览取决于浏览器和已安装的预览插件；没有科学 OME-TIFF 读取器。 | `pip install tifffile imagecodecs`，检查 shape、dtype、axes 和 metadata，写 PNG 预览或降采样数组。 | OME-TIFF metadata 面板、金字塔/惰性加载、通道感知预览。 |
+| **SpikeInterface** | 内置方法学技能能指导 spike sorting 和质控。基础镜像**不含** `spikeinterface` Python 包。 | `pip install spikeinterface`，加载 recording、列通道、算指标，保存 sorting 摘要。 | 固定版本的 sorter 适配器、recording/sorting 来源记录、unit 质量报告。 |
 
-数据集目录可以帮助你查找和下载公开的 NWB/BIDS 数据，但目录收录不等于数据已验证，也不等于允许再分发。请阅读提供方的获取条件和引用要求。
+数据集目录能帮你找和下载公开的 NWB/BIDS 数据。但目录收录不等于数据已经验证，也不等于允许再分发。提供方的获取条件和引用要求，自己读一遍。
 
 ## 具体做法
 
 ### NWB：先盘点，再分析
 
-先要求最小清单：
+先要一份最小清单：
 
 ```text
 Open @session.nwb with pynwb. Do not modify the file.
@@ -44,7 +46,7 @@ Then extract the first 5 seconds of one acquisition to a CSV under results/.
 Record the pynwb and h5py versions.
 ```
 
-这样得到的是一份可复核的小产物，而不是把几十 GB 对象读进内存。文件在远程时，先通过数据集插件下载，或复制到 `data/`。
+你得到的是一份可复核的小产物，不是把几十 GB 对象读进内存。文件在远程，先通过数据集下载，或复制到 `data/`。
 
 ### BIDS：先验证布局
 
@@ -55,7 +57,7 @@ Then list the first three functional files with their entities
 (subject, session, task, run, suffix) and echo the pybids version.
 ```
 
-validator 通过是必要条件，不是充分条件。还要检查研究自己的文档：任务时序、单位、预处理历史。
+validator 通过是必要条件，不是充分条件。研究自己的文档也要看：任务时序、单位、预处理历史。
 
 ### TIFF：确认 shape 和轴
 
@@ -65,7 +67,7 @@ resolution, and OME metadata if present. Do not assume axes are (Z, Y, X).
 Write a downsampled PNG preview to results/ and record the tifffile version.
 ```
 
-TIFF 是容器，不是单一科学 schema。测量强度或距离前必须确认轴顺序和标定。
+TIFF 是容器，不是单一科学 schema。量强度或距离之前，先确认轴顺序和标定。
 
 ### SpikeInterface：固定环境
 
@@ -76,39 +78,39 @@ Do not run a sorter yet. Save a JSON summary under results/ and list the
 spikeinterface version and any optional sorter packages that are installed.
 ```
 
-Spike sorting 很贵，而且对环境敏感。摘要里记录 sorter 名称、版本、参数和随机种子；跑完不等于排序已验证。
+Spike sorting 很贵，还挑环境。摘要里记下 sorter 名称、版本、参数和随机种子。跑完不等于排序已验证。
 
 ## 记录环境
 
-以上任何流程都要求一份环境记录：
+上面每个流程都要一份环境记录：
 
 ```bash
 python3 -V
 python3 -m pip freeze > results/pip-freeze.txt
 ```
 
-把记录和输出放在一起。需要跨机器固定环境时，用 Docker 和固定镜像 tag，不要依赖宿主机上碰巧安装的版本。
+把记录和输出放在一起。要跨机器固定环境，用 Docker 和固定镜像 tag。别指望宿主机上碰巧装的那个版本。
 
 ## 安全与数据治理
 
-- 不要把可识别的受试者数据放进公开 issue、截图或示例 bundle。
-- 把下载的数据集当作只读输入；派生文件写到 `results/` 或会话 workspace。
-- 再分发派生数据前检查许可。格式开放不代表许可宽松。
-- 给 MCP 工具和 Python 包数据目录访问权限前先审查。参见[隐私与安全](./privacy-security)。
+- 可识别身份的受试者数据，不要放进公开 issue、截图或示例 bundle。
+- 下载的数据集当只读输入。派生文件写到 `results/` 或对话 workspace。
+- 再分发派生数据前查许可。格式开放不代表许可宽松。
+- 给 MCP 工具和 Python 包数据目录访问权限前，先审查。参见[隐私与安全](./privacy-security)。
 
 ## 常见问题
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| `FileNotFoundError` | 路径相对的是智能体工作目录，不是你的 shell | 用绝对路径或 `@` 引用；在会话里打印 `pwd` |
-| `h5py` 打不开 NWB | 下载不完整或缺少 HDF5 filter | 重新下载、校验 checksum，安装匹配 HDF5 的 `h5py` |
+| `FileNotFoundError` | 路径相对的是智能体工作目录，不是你的 shell | 用绝对路径或 `@` 引用；在对话里打印 `pwd` |
+| `h5py` 打不开 NWB | 下载不完整，或缺 HDF5 filter | 重新下载、校验 checksum，装匹配 HDF5 的 `h5py` |
 | BIDS 在 `participants.tsv` 上校验失败 | 编码、制表符或必需列有问题 | 检查原始文件；修数据源，不改 validator 输出 |
-| TIFF 数值不对 | 轴或标定读错 | 打印 shape、dtype、`resolution`；不要假设 `(Z, Y, X)` |
-| Sorting 内存不足 | recording 太大或 sorter 未固定 | 裁剪短窗口、换更小的 sorter，并记录确切参数 |
-| Docker 看不到笔记本路径 | 路径没有挂载进沙箱 | 把文件放到 `BP_DATA_DIR`，或明确添加 bind mount |
+| TIFF 数值不对 | 轴或标定读错了 | 打印 shape、dtype、`resolution`；别假设 `(Z, Y, X)` |
+| Sorting 内存不足 | recording 太大，或 sorter 没固定 | 裁短窗口、换小一点的 sorter，并记录确切参数 |
+| Docker 看不到笔记本上的路径 | 路径没挂进沙箱 | 把文件放进 `BP_DATA_DIR`，或明确加 bind mount |
 
 ## 下一步
 
 - 用一份小 CSV [跑第一个分析](./first-analysis)。
-- [阅读轨迹](./traces)，看每个节点消费了哪个文件。
+- [阅读过程](./traces)，看每个节点消费了哪个文件。
 - [贡献技能](./skills)，把某种格式的工作流写下来。

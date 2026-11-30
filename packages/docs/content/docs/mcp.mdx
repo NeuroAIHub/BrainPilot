@@ -1,11 +1,11 @@
 ---
-title: External tools with MCP
+title: External tools (MCP)
 description: Connect a command-line tool to BrainPilot through a Model Context Protocol server, verify it, and limit what it can do.
 ---
 
 The Model Context Protocol (MCP) lets BrainPilot call tools that live outside the agent process. A common case is wrapping a command-line tool so the agent can invoke one narrow, reviewed operation instead of receiving an unrestricted shell. Configured tools appear to the agent with a namespace such as `mcp__mycli__mycli_echo`.
 
-MCP is not a model provider and not a skill. A provider supplies reasoning; a skill supplies methodology; an MCP server supplies callable tools.
+MCP is not a model service and not a skill. A model service supplies reasoning; a skill supplies methodology; an MCP server supplies callable tools.
 
 ## Transport options
 
@@ -22,7 +22,7 @@ Prefer `stdio` for a command-line tool on the same machine. Prefer `http` when t
 The official filesystem server is itself a command-line program. It is a useful first test because it needs no API key:
 
 1. Start BrainPilot and open **Settings → Tools** (the tab is still keyed as `mcp` internally).
-2. Select **Add Server**.
+2. Select **Add external tool**.
 3. Choose `stdio`.
 4. Enter:
    - **Name:** `files`
@@ -74,7 +74,7 @@ The wrapper hard-codes the subcommand, validates the argument, and does not forw
 
 ### 2. Register it
 
-In **Settings → Tools → Add Server**, or in `<BP_DATA_DIR>/bp_template/mcp_servers.json`:
+In **Settings → Tools → Add external tool**, or in `<BP_DATA_DIR>/bp_template/mcp_servers.json`:
 
 ```json
 {
@@ -99,7 +99,7 @@ Use absolute paths. `cwd` is resolved against the session workspace when relativ
 1. Save the server and start a new session. Servers are loaded when the session is created.
 2. Ask the agent to list the tools from `mycli`.
 3. Run `mycli_echo` with a harmless value such as `hello`.
-4. Open **Trace**, select the tool-call node, and confirm the command, argument, duration, and output.
+4. Open **Process**, select the tool-call node, and confirm the command, argument, duration, and output.
 5. Stop `mycli` and run the tool again. A clean error is better than a silent hang; use it to confirm the timeout and error path.
 
 If the tool is missing, check the server's stderr. A stdio server that writes logs to stdout can corrupt the JSON-RPC stream; log to stderr instead.
@@ -132,6 +132,6 @@ Servers may expose many tools. BrainPilot supports exposure controls such as `di
 
 ## Next steps
 
-- [Read the Trace](./traces) to audit tool calls and their outputs.
+- [Read the process](./traces) to audit tool calls and their outputs.
 - [Write a skill](./skills) that tells the agent when to use the tool.
 - [Review the privacy boundary](./privacy-security) before connecting a remote server.

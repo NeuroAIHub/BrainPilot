@@ -97,7 +97,7 @@ Port precedence is `--port`, then the persisted server state, then `BP_PORT`, th
 
 ## `brainpilot init`
 
-Scaffold the data directory and optionally persist provider settings without starting the server.
+Scaffold the data directory and optionally persist model service settings without starting the server.
 
 ```bash
 brainpilot init [options]
@@ -107,8 +107,8 @@ brainpilot init [options]
 | --- | --- |
 | `-d, --dir <path>` | Data directory |
 | `-p, --port <n>` | Default backend port to write into the scaffold |
-| `--api-key <key>` | Persist a provider key |
-| `--base-url <url>` | Persist a provider base URL |
+| `--api-key <key>` | Persist a model service key |
+| `--base-url <url>` | Persist a model service base URL |
 | `--model <id>` | Persist a default model ID |
 | `--api <protocol>` | `anthropic-messages`, `openai-completions`, `openai-responses`, or `azure-openai-responses` |
 
@@ -177,18 +177,18 @@ brainpilot plugin import <directory> [--format auto|codex|claude-code|pi-package
 | --- | --- |
 | `BP_DATA_DIR` | Default data directory |
 | `BP_PORT` | Default backend port |
-| `BP_MOCK=1` | Deterministic mock agent; no provider key or API quota needed |
+| `BP_MOCK=1` | Deterministic mock agent; no model service key or API quota needed |
 | `BP_RUNTIME_URL` | Runtime URL for `--mode static` / hosted-style setups |
 | `BP_ORCHESTRATOR` | `local`, `static`, or `docker`; used when `--mode` is absent |
-| `ANTHROPIC_API_KEY` | Provider key fallback |
+| `ANTHROPIC_API_KEY` | Model service key fallback |
 | `ANTHROPIC_BASE_URL` | Anthropic-compatible gateway URL |
 | `ANTHROPIC_MODEL` | Default model ID |
 | `ANTHROPIC_CONTEXT_WINDOW` | Context-window budget |
 | `ANTHROPIC_MAX_TOKENS` | Output limit |
-| `BP_MODELS_JSON` | Path to a multi-provider model configuration |
+| `BP_MODELS_JSON` | Path to a multi-service model configuration |
 | `BP_MODEL_PROVIDER` | Provider name inside `BP_MODELS_JSON` |
 
-Precedence for provider settings is generally: user-configured `bp_template` settings, `brainpilot.config.json`, real environment variables, then `.env`. The selected provider profile is resolved first for a session; the legacy chain is a fallback.
+Precedence for model service settings is generally: user-configured `bp_template` settings, `brainpilot.config.json`, real environment variables, then `.env`. The selected model service profile is resolved first for a session; the legacy order is a fallback.
 
 ## Exit codes and automation
 
@@ -220,5 +220,5 @@ For automation, prefer `up --detach` followed by `status` and a health check, an
 ## Next steps
 
 - [Install BrainPilot](./installation) if the command is not available yet.
-- [Configure providers](./providers) for model and protocol details.
-- [Troubleshoot](./troubleshooting) port, provider, and MCP failures.
+- [Configure model services](./providers) for model and protocol details.
+- [Troubleshoot](./troubleshooting) port, model service, and MCP failures.
