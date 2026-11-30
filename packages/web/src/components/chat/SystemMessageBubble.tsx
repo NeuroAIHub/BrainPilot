@@ -48,9 +48,15 @@ export function SystemMessageBubble({
     "chat.system.info";
   const category = view.terminal ? classifyProviderFailure(view) : null;
   const compaction = category ? null : compactionPresentation(view, t);
-  const message = category
+  const baseMessage = category
     ? t(providerFailureMessageKey(category))
     : restorePresentation?.message ?? compaction?.message ?? view.message;
+  // Feedback 07 — a failed/blocked step must say why. Some events carry no
+  // reason at all; an icon plus "错误" alone is not an explanation.
+  const missingReason =
+    (level === "warning" || level === "error" || level === "fatal")
+    && !(baseMessage ?? "").trim();
+  const message = missingReason ? t("chat.system.noReason") : baseMessage;
   const details = compaction?.details ?? view.details ?? (category ? view.message : undefined);
   const agentLabel = displayAgentName(view.agent, t);
   const canRetry = Boolean(

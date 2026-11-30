@@ -8883,6 +8883,13 @@ button.onboarding-card__step:focus-visible {
   color: var(--color-text-muted);
 }
 
+/* Feedback 07 — the blocked/failed reason is visible in the row, not a tooltip. */
+.agent-network__subagents li > .agent-network__subagent-reason {
+  grid-column: 1 / -1;
+  color: var(--color-text-subtle);
+  overflow-wrap: anywhere;
+}
+
 .agent-network__subagent-stop {
   display: inline-flex;
   align-items: center;
