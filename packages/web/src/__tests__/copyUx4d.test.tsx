@@ -21,19 +21,14 @@ describe("copy-ux 4d — zh/en catalogue integrity", () => {
 describe("copy-ux 4d — one user-facing term per concept", () => {
   const zhValues = Object.entries(zh);
   const enValues = Object.entries(en);
-  // 2026-11-30 operator copy explicitly requires this tooltip to name the
-  // sandbox; every other string still uses the product term 「工作环境」.
-  const OPERATOR_SANDBOX_LABEL_KEY = "chat.link.sandboxLocal";
 
   it("never says 沙盒 / 沙箱 / Sandbox in Chinese copy", () => {
-    const offenders = zhValues.filter(([key, value]) =>
-      key !== OPERATOR_SANDBOX_LABEL_KEY && /沙盒|沙箱|Sandbox/.test(value));
+    const offenders = zhValues.filter(([, value]) => /沙盒|沙箱|Sandbox/.test(value));
     expect(offenders).toEqual([]);
   });
 
   it("never says Sandbox in English copy", () => {
-    const offenders = enValues.filter(([key, value]) =>
-      key !== OPERATOR_SANDBOX_LABEL_KEY && /\bSandbox\b/i.test(value));
+    const offenders = enValues.filter(([, value]) => /\bSandbox\b/i.test(value));
     expect(offenders).toEqual([]);
   });
 

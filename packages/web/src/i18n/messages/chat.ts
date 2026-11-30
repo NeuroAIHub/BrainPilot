@@ -244,7 +244,7 @@ export default defineMessages(
     "chat.resources.tool.reason.missing": "命令不存在",
     "chat.resources.tool.reason.auth": "认证失败",
     "chat.resources.tool.reason.unknown": "原因未知",
-    "chat.link.sandboxLocal": "沙箱内地址，本机无法访问",
+    "chat.link.sandboxLocal": "工作环境内地址，本机无法访问",
   },
   {
     "chat.status.requestFailed": "The request did not complete. Try again shortly.",
@@ -489,6 +489,6 @@ export default defineMessages(
     "chat.resources.tool.reason.missing": "Command not found",
     "chat.resources.tool.reason.auth": "Authentication failed",
     "chat.resources.tool.reason.unknown": "Unknown reason",
-    "chat.link.sandboxLocal": "Sandbox address, not reachable here",
+    "chat.link.sandboxLocal": "Environment address, not reachable from this device",
   },
 );
