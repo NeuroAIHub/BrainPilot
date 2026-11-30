@@ -1,0 +1,114 @@
+---
+title: Bring your own data
+description: How NWB, BIDS, TIFF, and SpikeInterface files work in BrainPilot today, what to install, and what is still on the roadmap.
+---
+
+BrainPilot does not hide your data behind an upload service. Inputs stay in the data directory on the machine running the backend, and agents receive paths through the Files panel or an `@` mention. The format support matrix is deliberately honest: BrainPilot has a strong file-and-tool workflow, but it is not yet a native reader for every neuroscience format.
+
+## How files reach a session
+
+| Location | Runtime path | Lifetime | Use for |
+| --- | --- | --- | --- |
+| `<BP_DATA_DIR>/data/` | `/data/...` | Persistent across sessions | Raw datasets, reference atlases, reusable inputs |
+| `<BP_DATA_DIR>/workspaces/<session-id>/` | Session workspace | Tied to the session | Intermediate files, figures, summaries |
+| `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | Persistent | Files downloaded through **Plugins → Datasets** |
+
+Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the Trace records which artifact was read.
+
+Files are read by the process that runs the agent, not by your browser. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
+
+## Format status
+
+The following table describes **today's behavior**, not an aspiration. "Workaround" means the agent can use a library or CLI that you install; BrainPilot does not bundle those readers by default.
+
+| Format | What works today | Workaround | Roadmap (not shipped) |
+| --- | --- | --- | --- |
+| **NWB** | Catalog entries can be downloaded; `.nwb` files can be attached, listed, copied, and read by tools. There is no native NWB summary card or unit/LFP browser. | `pip install pynwb h5py`, then ask the agent to print acquisitions, sampling rates, units, and a small trace. Export a CSV/PNG for review. | Session/unit summary, electrode table preview, lazy trace plots with provenance. |
+| **BIDS** | BIDS datasets are represented in the dataset catalog and can be downloaded. There is no built-in BIDS validator or entity-aware file browser. | `pip install bids pybids nibabel`, then validate `dataset_description.json`, enumerate subjects/sessions, and inspect NIfTI headers. | Validation report, entity filters, dataset fingerprint, and a BIDS-aware file tree. |
+| **TIFF** | `.tif`/`.tiff` files can be attached and opened as files. In-browser preview depends on the browser and any installed preview plugin; there is no scientific OME-TIFF reader. | `pip install tifffile imagecodecs`, then inspect shape, dtype, axes, and metadata; write a PNG preview or a downsampled array. | OME-TIFF metadata panel, pyramid/lazy loading, and channel-aware preview. |
+| **SpikeInterface** | A bundled methodology skill can guide spike sorting and quality control. The `spikeinterface` Python package is **not** bundled in the base images. | `pip install spikeinterface`, then load a recording, list channels, compute metrics, and save a sorting summary. | Pinned sorter adapters, recording/sorting provenance, and a unit-quality report. |
+
+The catalog can help you find and download public NWB/BIDS datasets, but a catalog entry is not a validation of the data or a license to redistribute it. Read the provider's access conditions and citation instructions.
+
+## Recipes
+
+### NWB: inspect before analyzing
+
+Ask for a minimal inventory first:
+
+```text
+Open @session.nwb with pynwb. Do not modify the file.
+Report: NWB version, session description, acquisition series names,
+sampling rates, number of units, and the electrode table columns.
+Then extract the first 5 seconds of one acquisition to a CSV under results/.
+Record the pynwb and h5py versions.
+```
+
+This produces a small, reviewable artifact instead of a multi-gigabyte in-memory object. If the file is remote, download it through the dataset plugin or copy it into `data/` first.
+
+### BIDS: validate the layout
+
+```text
+Validate @ds000001/ with pybids. Report subjects, sessions, modalities,
+and any missing required metadata. Do not run preprocessing.
+Then list the first three functional files with their entities
+(subject, session, task, run, suffix) and echo the pybids version.
+```
+
+A passing validator is necessary but not sufficient: check the study's own documentation for task timing, units, and preprocessing history.
+
+### TIFF: check shape and axes
+
+```text
+Inspect @image.tif with tifffile. Report shape, dtype, axes order,
+resolution, and OME metadata if present. Do not assume axes are (Z, Y, X).
+Write a downsampled PNG preview to results/ and record the tifffile version.
+```
+
+TIFF is a container, not a single scientific schema. Always confirm axes and calibration before measuring intensities or distances.
+
+### SpikeInterface: pin the environment
+
+```text
+Load @recording with spikeinterface. Report channel count, sampling frequency,
+duration, and the probe/electrode metadata available.
+Do not run a sorter yet. Save a JSON summary under results/ and list the
+spikeinterface version and any optional sorter packages that are installed.
+```
+
+Spike sorting is expensive and environment-sensitive. Record the sorter name, version, parameters, and random seed in the summary; a completed run is not a validated sort.
+
+## Environment capture
+
+For any of these recipes, ask for an environment record:
+
+```bash
+python3 -V
+python3 -m pip freeze > results/pip-freeze.txt
+```
+
+Keep the record next to the output. If you need a pinned environment across machines, use the Docker path and a fixed image tag rather than relying on whatever is installed on the host.
+
+## Security and data governance
+
+- Do not put identifiable participant data in a public issue, screenshot, or example bundle.
+- Treat downloaded datasets as read-only inputs; write derived files under `results/` or the session workspace.
+- Check the license before redistributing a derived dataset. A permissive format does not imply a permissive license.
+- Review MCP tools and Python packages before granting them access to a data directory. See [Privacy and security](./privacy-security).
+
+## Common problems
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `FileNotFoundError` | Path is relative to the agent's working directory, not your shell | Use the absolute path or `@` mention; print `pwd` in the session |
+| `h5py` cannot open NWB | Truncated download or HDF5 filter missing | Re-download, check the checksum, and install `h5py` with the matching HDF5 build |
+| BIDS validation fails on `participants.tsv` | Encoding, tabs, or required columns | Inspect the raw file; fix the source, not the validator output |
+| TIFF values look wrong | Axes or calibration misread | Print shape, dtype, and `resolution`; do not assume `(Z, Y, X)` |
+| Sorting runs out of memory | Recording is too large or the sorter is unpinned | Crop a short window, use a smaller sorter, and record the exact parameters |
+| Docker cannot see a laptop path | The path is not mounted into the sandbox | Put the file under `BP_DATA_DIR` or add a bind mount deliberately |
+
+## Next steps
+
+- [Run the first analysis](./first-analysis) with a small CSV.
+- [Read a Trace](./traces) to see which file each node consumed.
+- [Contribute a skill](./skills) that documents a format-specific workflow.

@@ -1,107 +1,149 @@
 ---
-title: Providers
-description: Configure model providers from the Settings UI or CLI initialization.
+title: Configure model providers
+description: Connect Anthropic, OpenAI, Azure, an OpenAI-compatible gateway, or a local model server, then diagnose the most common connection errors.
 ---
 
-BrainPilot can talk to multiple model provider protocols:
+BrainPilot does not bundle a model. You connect at least one provider before an agent can reason or call tools. Configuration is stored locally, and a session freezes the selected provider when it starts.
 
-- **Anthropic Messages**
-- **OpenAI Completions**
-- **OpenAI Responses**
-- **Azure OpenAI Responses**
+## Choose a protocol, not a model name
 
-The safest beginner path is the web UI because it writes the configuration file for you.
+The protocol is the wire format of the endpoint. Choose it from the provider's API documentation, not from the model's marketing name.
 
-BrainPilot does not infer the Responses API from a model name. The new-provider form defaults
-to `Anthropic Messages`; explicitly select the protocol exposed by your provider.
+| Protocol | Typical endpoint | Use when |
+| --- | --- | --- |
+| Anthropic Messages | `https://api.anthropic.com` | Anthropic API or an Anthropic-compatible gateway |
+| OpenAI Completions | `https://api.openai.com/v1` | OpenAI-compatible gateways, Ollama, vLLM, LM Studio |
+| OpenAI Responses | `https://api.openai.com/v1` | Endpoints that specifically implement the Responses API |
+| Azure OpenAI Responses | `https://<resource>.openai.azure.com` | Azure deployments using the Responses API |
 
-## Add a Provider in the UI
+BrainPilot never guesses the Responses API from a model name. The new-provider form starts on **Anthropic Messages**; select the format your endpoint actually exposes.
 
-1. Start BrainPilot with `brainpilot up`.
-2. Open the printed local URL.
-3. Go to **Settings -> Providers**.
-4. Click **Add Provider**.
-5. Fill in name, base URL, protocol, API key, and model IDs.
-6. Save the provider.
-7. Click **Use** on the provider you want as the active default.
+## Add a provider in the UI
 
-Example gateway setup:
+1. Start BrainPilot and open the printed URL.
+2. Go to **Settings → Providers**.
+3. Select **Add Provider**.
+4. Fill in the fields:
+
+| Field | What to enter |
+| --- | --- |
+| Provider name | A local label, for example `work-gateway` |
+| Base URL | The API root; include `/v1` when the provider documents it |
+| Protocol | One of the four formats above |
+| API key | The secret credential, or a placeholder for a keyless local server |
+| Models | The exact model or deployment IDs the endpoint accepts |
+
+5. Add one or more model IDs. Do not invent IDs; copy them from the provider console or the local server's `/models` endpoint.
+6. Save, then select **Test** on the provider card. A green result means the endpoint responded; it does not guarantee that every listed model is valid.
+7. Select **Use** to make this provider the default for new sessions.
+
+Changing a provider or model does not rewrite an existing session's configuration. Start a new session after a change.
+
+![Add Provider form with name, base URL, protocol, and model fields](/images/docs/add-provider.png)
+
+## Example: hosted gateway
 
 | Field | Value |
 | --- | --- |
-| Provider name | `sqz` |
-| Base URL | `https://your-gateway.example.com` |
-| Protocol | `Anthropic Messages` |
+| Provider name | `team-gateway` |
+| Base URL | `https://your-gateway.example.com/v1` |
+| Protocol | `OpenAI Completions` |
 | API key | `<your-api-key>` |
-| Models | `glm-5.2` |
+| Models | `your-model-id` |
 
-Keep real keys in your local config only. Do not commit provider keys to GitHub issues, docs, screenshots, or repository files.
+Use the exact base URL from the gateway documentation. A missing or duplicated `/v1` is one of the most common causes of a `404` during a test.
 
-## Context Window
+## Example: local model server
 
-Provider settings offer **Auto**, **256K**, and **1M** context. In 1M mode, BrainPilot compacts
-near 900K and preserves the latest 64K tokens so long-running tool work keeps useful recent
-context. Choose only a size supported by the model and provider: this setting controls BrainPilot's
-runtime budget, but cannot increase the model's native context limit. Start a new session after
-changing it because provider settings are frozen when a session is created.
+Local servers are useful when prompts and data must stay on the same machine. BrainPilot connects to them over HTTP exactly like a hosted provider; there is no separate "local model" code path.
 
-## CLI Initialization
+### Ollama
 
-For quick local scaffolding:
+```bash
+ollama serve
+ollama pull qwen2.5:7b
+```
+
+| Field | Value |
+| --- | --- |
+| Provider name | `ollama` |
+| Base URL | `http://127.0.0.1:11434/v1` |
+| Protocol | `OpenAI Completions` |
+| API key | `ollama` (Ollama ignores it, but the form requires a value) |
+| Models | `qwen2.5:7b` |
+
+### vLLM
+
+```bash
+vllm serve your-model --host 127.0.0.1 --port 8000
+```
+
+Use `http://127.0.0.1:8000/v1` and the served model name. If the server requires an API key, pass it with `--api-key` and enter the same value in BrainPilot.
+
+### LM Studio
+
+Enable the local server in LM Studio, then use `http://127.0.0.1:1234/v1` and the model identifier shown in the server tab.
+
+### Local models inside Docker
+
+Inside the main container, `127.0.0.1` refers to the container, not your host. Use:
+
+- `http://host.docker.internal:11434/v1` on macOS and Windows;
+- the Docker bridge gateway address on Linux (often `http://172.17.0.1:11434/v1`), or run the model server in a container on the same Compose network.
+
+Make sure the model server listens on an interface reachable from the container, not only on the host's loopback.
+
+> **Local does not automatically mean private.** The model server may log prompts, and a remote MCP tool or dataset download can still leave the machine. See [Privacy and security](./privacy-security).
+
+## CLI initialization
+
+For a quick local scaffold:
 
 ```bash
 brainpilot init --api-key <your-api-key>
 ```
 
-For a custom endpoint:
+For a custom endpoint and protocol:
 
 ```bash
 brainpilot init \
+  --dir ./brainpilot \
   --api-key <your-api-key> \
-  --base-url https://api.openai.com/v1 \
-  --model <model-id> \
-  --api openai-responses
+  --base-url https://your-gateway.example.com/v1 \
+  --model your-model-id \
+  --api openai-completions
 ```
 
-`--api` accepts `anthropic-messages`, `openai-completions`, `openai-responses`, or
-`azure-openai-responses`. Omitting it retains the backward-compatible
-`anthropic-messages` default. The UI remains the recommended path for multiple providers and
-model lists.
+Accepted `--api` values are `anthropic-messages`, `openai-completions`, `openai-responses`, and `azure-openai-responses`. Prefer the UI when you need to test multiple models or keep several profiles.
 
-## Where Provider Config Lives
+## Where the configuration lives
 
-Provider settings are stored in the BrainPilot data directory, usually:
+Provider profiles, including the key, are stored in:
 
 ```text
-brainpilot/bp_template/providers.json
+<BP_DATA_DIR>/bp_template/providers.json
 ```
 
-If you launch with `--dir` or `BP_DATA_DIR`, look under that data directory instead.
+On POSIX systems the file is written with owner-only permissions (`0600`). The HTTP API returns a masked key, but the file itself contains the plaintext secret; protect the data directory and read [Privacy and security](./privacy-security) before syncing or sharing it. To avoid writing the key to disk, set an environment variable and let the provider profile reference it; the bootstrapped profile stores the variable name instead of the secret.
 
-## Choosing a Protocol
+## Common errors
 
-Use the protocol that matches your model gateway:
+| Error | Likely cause | Fix |
+| --- | --- | --- |
+| `401 Unauthorized` | Wrong key, revoked key, or missing auth header | Re-enter the key; check the provider console; avoid leading/trailing spaces |
+| `403 Forbidden` | Key lacks model or endpoint permission | Enable the model in the provider account or use another key |
+| `404 Not Found` | Wrong base URL, missing `/v1`, or wrong protocol | Compare with the provider's curl example; check `/v1` exactly |
+| `model not found` | Model ID is not served by that endpoint | List models from the provider or local server and copy the exact ID |
+| `400` mentioning `messages` or `input` | Protocol mismatch (Completions vs Responses) | Select the protocol the endpoint implements |
+| `context length exceeded` | Prompt plus history exceeds the model window | Start a new session, reduce attachments, or choose a larger-context model |
+| Connection refused (local server) | Server is not running or listens on another interface | Start it, check the port, and use `host.docker.internal` from Docker |
+| TLS/certificate error | Self-signed certificate or corporate proxy | Install the CA in the host trust store or use a properly signed endpoint |
+| Test passes but a real task fails | Model lacks tool calling or the response is truncated | Try a tool-capable model; lower the output limit; inspect Trace for the failed call |
 
-| Gateway behavior | Protocol | Example base URL | Model ID |
-| --- | --- | --- | --- |
-| Anthropic-compatible `/messages` API | `Anthropic Messages` | `https://api.anthropic.com` | Provider model ID |
-| OpenAI-compatible chat/completions API | `OpenAI Completions` | `https://api.openai.com/v1` | Provider model ID |
-| OpenAI Responses API | `OpenAI Responses` | `https://api.openai.com/v1` | Responses-capable model ID |
-| Azure-hosted Responses API | `Azure OpenAI Responses` | `https://<resource>.openai.azure.com` | Azure deployment name |
+If the UI works in mock mode but real requests fail, the problem is almost always provider configuration rather than the BrainPilot installation. See [Troubleshooting](./troubleshooting) for log commands and a diagnostic checklist.
 
-For Azure, prefer the resource root URL; BrainPilot normalizes Azure OpenAI resource URLs to
-`/openai/v1`. If the Azure deployment name differs from the base model name, enter the
-deployment name as the Model ID.
+## Next steps
 
-**Test** sends one minimal real model request through the selected protocol so it can validate
-the URL, protocol, model, and key together. This may incur a small amount of model usage.
-
-If provider testing fails, confirm the base URL, protocol, model ID, and key with your provider.
-
-## Beginner Checklist
-
-- The base URL should not include random trailing path segments unless your gateway requires them.
-- Official OpenAI endpoints normally use an API root ending in `/v1`; follow the gateway's own documentation for compatible third-party services.
-- The model ID must match exactly what the gateway expects.
-- Save first, then click **Use**.
-- Start a new session after changing the active provider if an existing session still uses the old setting.
+- [Run your first analysis](./first-analysis).
+- [Connect CLI tools through MCP](./mcp).
+- [Understand the privacy boundary](./privacy-security).

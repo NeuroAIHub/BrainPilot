@@ -1,0 +1,160 @@
+---
+title: 可复现 bundle（v0 草案）
+description: 一种把轨迹、输入、输出、环境和校验值打包的目录与 manifest 提案。本规范是草案，尚未实现导出。
+---
+
+> **状态：v0 草案，尚未发布。**BrainPilot 目前不能导出或导入 bundle，也没有 `brainpilot bundle` 命令。本页定义拟议契约，供用户和贡献者在实现前评审。不要构建依赖这些文件已存在的工作流。
+
+可复现 bundle 是**一次分析运行的可携带记录**：轨迹图、输入输出文件、环境、命令、审计报告和校验值。它面向交接与复核，不是在另一台机器上静默重跑代码。
+
+## 为什么需要 bundle
+
+轨迹回答"智能体声称并观察到了什么"；数据目录回答"现在有哪些文件"。两者都不是完整交接。bundle 应让复核者：
+
+- 确认每个产物仍与那次运行一致；
+- 看出哪个输入产生了哪个输出；
+- 足够接近地重建环境，尝试重跑；
+- 区分描述性结果和已验证结果；
+- 分享结果时不带服务商密钥或无关会话。
+
+## 拟议目录
+
+```text
+my-analysis.bundle/
+  manifest.json
+  trace.json
+  environment.json
+  inputs/
+    example-erp.csv
+  outputs/
+    condition-amplitude.png
+    summary.md
+  checksums.sha256
+  README.md
+```
+
+- `manifest.json` 中的所有路径相对于 bundle 根目录。绝对宿主路径不可移植，还可能泄露用户名。
+- `inputs/` 包含运行消费的确切字节；无法再分发时，用内容寻址的引用代替。
+- `outputs/` 包含轨迹产物注册表声明的文件。
+- `trace.json` 是特定 revision 的图导出，包含解释该图所需的变更日志。
+- `environment.json` 记录应用版本、OS/架构、模型标识、相关包版本，以及适用时的容器镜像 digest。
+- `checksums.sha256` 覆盖除自身外的每个文件，按路径排序，保证 diff 稳定。
+- `README.md` 面向人：问了什么、产出了什么、**没有**证明什么、如何核对数字。
+
+## Manifest 草案
+
+```json
+{
+  "schemaVersion": "bp.bundle/v0",
+  "createdAt": "2026-11-30T12:00:00Z",
+  "app": {
+    "name": "BrainPilot",
+    "version": "0.2.3",
+    "commit": "<git-sha>"
+  },
+  "session": {
+    "id": "<session-id>",
+    "title": "Paired ERP summary",
+    "traceRevision": 12
+  },
+  "model": {
+    "provider": "local-ollama",
+    "model": "qwen2.5:7b",
+    "protocol": "openai-completions"
+  },
+  "environment": {
+    "os": "linux",
+    "arch": "x64",
+    "node": "22.x",
+    "python": "3.11.x",
+    "containerImage": null
+  },
+  "files": [
+    {
+      "path": "inputs/example-erp.csv",
+      "role": "input",
+      "sha256": "<64-hex>",
+      "size": 516,
+      "mediaType": "text/csv"
+    },
+    {
+      "path": "outputs/condition-amplitude.png",
+      "role": "output",
+      "sha256": "<64-hex>",
+      "size": 48000,
+      "mediaType": "image/png",
+      "producedByNodeId": "<trace-node-id>"
+    }
+  ],
+  "commands": [
+    {
+      "nodeId": "<trace-node-id>",
+      "command": "python3 scripts/plot.py inputs/example-erp.csv",
+      "exitCode": 0
+    }
+  ],
+  "auditReports": [],
+  "limitations": [
+    "Descriptive only; no inferential test was run.",
+    "Synthetic data; not a participant sample."
+  ]
+}
+```
+
+字段名是提案。`schemaVersion` 必填；删除必需字段或改变其含义时必须升级版本。
+
+## v0 应提供的保证
+
+1. **内容完整性。**每个列出的文件都有 SHA-256；校验失败或文件缺失时 fail closed。
+2. **构造上不含密钥。**服务商 key、Authorization header、cookie、`.env` 内容都排除。validator 扫描已知密钥模式，命中则拒绝写 bundle。
+3. **只用相对路径。**不得嵌入 `/Users/alice/...` 或 `C:\Users\...` 这样的绝对路径。
+4. **轨迹完整。**导出包含被产物引用的每个节点，以及解释该 revision 所需的变更日志。
+5. **状态诚实。**保留 `limitations` 和审计风险；bundle 不能把未验证结果提升为"已验证"。
+6. **顺序确定。**文件和校验值排序，使同一次运行的两次导出可逐字节比较（时间戳除外）。
+
+## 校验规则（计划）
+
+未来的 `bundle verify` 应检查：
+
+- `schemaVersion` 已知；
+- 每个 `files[].path` 存在、是相对路径、checksum 和 size 匹配；
+- 每个 output 都有存在于 `trace.json` 的 producer node；
+- `traceRevision` 与导出图一致；
+- 没有密钥样式字符串命中扫描规则；
+- 没有路径通过 `..` 或 symlink 逃出 bundle 根；
+- `environment.json` 写明模型，但不含 key。
+
+命令实现前，本页是设计目标。人工复核仍可使用下面的清单。
+
+## 人工复核清单
+
+- [ ] `README.md` 是否写清问题和主张？
+- [ ] 能否从 `inputs/` 和记录的命令重算标题数字？
+- [ ] 输出 checksum 是否匹配？
+- [ ] `trace.json` 是否包含 manifest 点名的节点？
+- [ ] 局限和审计发现是否还在？
+- [ ] 是否误带了 key、token 或绝对路径？
+
+## 非目标
+
+- 容器镜像或完整 SBOM。有镜像时记录 digest，但不在 bundle 内附带镜像。
+- 保证重跑得到完全相同的数字。浮点、库和硬件差异仍然存在。
+- 对底层数据的许可授权。bundle 继承输入的许可和获取条件。
+- 替代伦理审查、知情同意或去标识化。
+- 托管分享服务。分发由用户负责。
+
+## 待评审问题
+
+- 输入默认嵌入，还是大数据集只用内容寻址引用？
+- 多会话分析如何表示：每个会话一个 bundle，还是父 bundle 带子运行？
+- 审计报告完整嵌入，还是用 ID + hash 引用？
+- 可信重跑需要哪些环境字段？
+- 无法再分发、但验证结果又必需的数据，bundle 如何表示？
+
+用 `[bundle v0]` 前缀开 feature request，并链接本页。[贡献指南](./contributing)列出了 issue 模板。
+
+## 相关阅读
+
+- [阅读轨迹](./traces)：理解 bundle 要携带的图和证据。
+- [接入你的数据](./data-inputs)：输入格式和环境记录。
+- [隐私与安全](./privacy-security)：密钥排除边界。

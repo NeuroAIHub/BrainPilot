@@ -1,0 +1,107 @@
+---
+title: Read a Trace
+description: Understand nodes, causal evidence, artifacts, checkpoints, and audit reports so you can decide whether a result is supported.
+---
+
+A Trace is a graph of the work that produced a result, not a transcript of the chat. Each node records an action or finding; edges record why one node depends on another; artifacts and checkpoints record what actually exists on disk. The graph is the place to answer: **what was done, on which input, with what evidence, and what changed afterwards?**
+
+![Trace graph with a selected node and its detail panel](/images/docs/trace-detail.png)
+
+## What a node contains
+
+| Field | Meaning | What to check |
+| --- | --- | --- |
+| `title`, `type`, `agent` | What the node is and who produced it | Does the agent have the expertise and tool access for this step? |
+| `status` | `pending`, `running`, `completed`, or `error` | `completed` means the step finished, not that the output is correct |
+| `description`, `summary`, `content` | Human-readable account | Treat prose as a report; verify it against artifacts |
+| `parents`, `parentIds` | Upstream nodes and relation type | A result with no input edge is suspicious |
+| `artifacts` / artifact registry | Files produced or consumed | Does the path exist? Is it the version you reviewed? |
+| `toolCalls` | Tools invoked by the node | Do the commands match the stated method? |
+| `records` | Reporting records curated into the node | Are multiple reports merged without reconciliation? |
+| `confidence`, `confidenceReason` | Trace agent's evidence assessment | High confidence with only trace inference is a red flag |
+| `reviewConclusion`, `reviewReason` | Human or agent review state | `approved` is not a substitute for your own check |
+| `errorMessage` | Failure detail | Read it before retrying the same command |
+
+A node can be `completed` while its artifact is missing, stale, or produced by an earlier run. Check the artifact registry and the checkpoint, not only the badge.
+
+## Evidence: host facts vs. trace inference
+
+Every dependency edge carries structured evidence. The `source` distinguishes where it came from:
+
+| Evidence source | Example | Strength |
+| --- | --- | --- |
+| `host` | The runtime observed a tool read a file or a delegation | Deterministic; strongest available signal |
+| `trace` | The Trace agent inferred that one finding supports another | A hypothesis; useful for navigation, not proof |
+| `agent_report` | An agent described its own reasoning | A claim that needs artifact support |
+| `user`, `explicit` | A human asserted or confirmed a relation | Authoritative for intent, not for data validity |
+| `legacy` | Imported relation from an older trace | Compatibility only |
+
+A dependency can also carry `confidence` (`low`, `medium`, `high`) and a `state` (`proposed`, `active`, `rejected`). Independent, deterministic evidence raises confidence; repetition by the same agent does not. Free-form summaries are reports, not facts: the artifact registry and checkpoint diffs are the durable evidence surface.
+
+## Artifacts and checkpoints
+
+- An **artifact** is a file with a path, type, producer, and verification status (`unverified`, `reserved`, `verified`, `missing`).
+- A **checkpoint** is a file snapshot with counts for added, modified, deleted, and renamed files, plus skipped files and a status (`ready`, `partial`, `failed`, `unavailable`).
+- A **restore** or **causal rollback** requires a preview and a state token; the operation records an audit node and a change entry.
+
+Use checkpoints to answer "what did this step change?" rather than trusting a summary. A `partial` checkpoint means some files were skipped (too large, ignored, or unsupported); do not describe it as a complete snapshot.
+
+## Audit reports
+
+The Auditor reviews trace or deliverable evidence and submits a report with:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `trace` or `deliverable` |
+| `risk` | `low`, `medium`, or `high` |
+| `summary` | One-line verdict |
+| `report` | Markdown with concrete evidence |
+| `target` | Optional node or parent node |
+| `sharedWithPiAt` | When the report was shared with the principal agent |
+
+Audit reports are user-gated: an auditor cannot send a report directly to the principal as an instruction. Read the report as an independent review, not as an automatic approval. A high-risk finding should block publication until you either fix the cause or document why it does not apply.
+
+## The change log
+
+Trace changes record `actor` (`user`, `agent`, `host`), `action`, `target`, `before`, `after`, `reason`, and a revision number. This is how you tell a corrected graph from a silently edited one. If a node's parent changed after an audit, inspect the change entry and decide whether the audit still applies.
+
+## A practical reading order
+
+1. **Start at the output.** Select the node that produced the figure or file you care about.
+2. **Walk upstream.** Follow `parents` until you reach the input file and the request.
+3. **Check every artifact path.** Open the file, compare its timestamp and content, and look for `missing` or `unverified`.
+4. **Read the tool calls.** Confirm the command, arguments, and working directory. A command with a different filter or seed can produce a different result.
+5. **Read the evidence, not just the confidence badge.** Prefer host evidence and deterministic checkpoint diffs.
+6. **Look for post-audit changes.** Check the change log and audit timestamps.
+7. **Record your conclusion.** "Supported for the descriptive claim", "needs a rerun", or "not supported" is more useful than "looks fine".
+
+## Red flags
+
+- A completed node with no artifact and no checkpoint.
+- A high-confidence claim backed only by `trace` inference.
+- An artifact whose path is outside the session workspace or the data directory.
+- A figure whose numbers cannot be recomputed from the attached input.
+- A node edited after its audit report, with no new audit.
+- A checkpoint marked `partial` but described as complete.
+- A tool call that downloaded or installed something without a pinned version.
+- An audit report that says "no issues" without naming the files it checked.
+
+## API access for advanced users
+
+The same data is available over the local API:
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /sessions/:id/trace` | Trace graph |
+| `GET /sessions/:id/trace/changes` | Change log |
+| `GET /sessions/:id/audits` | Audit reports |
+| `GET /sessions/:id/trace/nodes/:nodeId/checkpoints` | Node checkpoints |
+| `GET /sessions/:id/trace/nodes/:nodeId/rollback-preview` | Causal rollback preview |
+
+Treat these as local, unauthenticated development endpoints. Do not expose the backend port to an untrusted network. See [Privacy and security](./privacy-security).
+
+## Next steps
+
+- [Understand the reproducible bundle draft](./reproducible-bundle), which packages a Trace with its artifacts and environment.
+- [Troubleshoot missing artifacts or failed runs](./troubleshooting).
+- [Run the first analysis](./first-analysis) and inspect its Trace end to end.

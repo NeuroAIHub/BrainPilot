@@ -1,88 +1,139 @@
 ---
 title: Installation
-description: Install, update, run, and uninstall BrainPilot without surprising your local environment.
+description: Install BrainPilot on macOS, Linux, or Windows with npm, Docker, or a source checkout, then verify the local service.
 ---
 
-## Recommended npm Setup
+BrainPilot runs on your own machine. There are three supported installation paths, and they differ mainly in how much of the environment you want to manage:
 
-Use the published npm package for the simplest single-user setup:
+| Path | Best for | Requires | Data location |
+| --- | --- | --- | --- |
+| npm package | One trusted user, fastest start | Node.js 22+, npm | A local `./brainpilot` directory (or `--dir`) |
+| Docker Compose | Reproducible runtime, process isolation, GPU | Docker Engine/Desktop with Compose v2 | A bind-mounted `./brainpilot` directory |
+| Source checkout | Contributors and unpublished changes | Node.js 22+, Git, build toolchain | A local data directory |
+
+All three paths serve the same web UI at `http://127.0.0.1:9001` by default. The backend uses the selected port; the runtime uses the next port (`port + 1`).
+
+> **Before you install:** BrainPilot is a research tool, not a certified clinical system. Do not upload identifiable participant data, clinical records, passwords, or API keys to public issues, screenshots, or example prompts. See [Privacy and security](./privacy-security).
+
+## 1. Check the prerequisites
 
 ```bash
+node -v
+npm -v
+```
+
+You need **Node.js 22 or later**. If `node -v` prints `v20` or older, install Node 22 with your package manager or a version manager such as `nvm`/`fnm` before continuing. Do not install a newer Node just for one shell session and then start BrainPilot from another shell with the old version.
+
+Disk and memory requirements depend on the model and data. A local UI session itself is small; datasets and scientific Python environments can be much larger. Keep at least a few gigabytes free for the application, logs, and a first dataset.
+
+If you use Docker, also check:
+
+```bash
+docker --version
+docker compose version
+```
+
+## 2. Install with npm
+
+### macOS
+
+```bash
+# Install Node 22 first (Homebrew example)
+brew install node@22
+node -v
+
+# Install BrainPilot and start it
 npm install -g @brainpilot/app@0.2.3
 brainpilot up
 ```
 
-The package includes the CLI, backend, runtime, web UI, and built-in skills needed for a local browser session.
+Open the URL printed in the terminal. `bnpt` is an alias for `brainpilot`.
 
-## Update and preserve your data
-
-Finish or cancel active work and stop the old process before upgrading. For detached mode, pass the same data directory used when starting it:
+If the command is not found after a successful install, npm's global `bin` directory is probably missing from `PATH`:
 
 ```bash
-brainpilot down --dir ./my-brainpilot-data
+npm prefix -g
+# macOS Apple Silicon example: /opt/homebrew
+export PATH="$(npm prefix -g)/bin:$PATH"
 ```
 
-Back up that directory while the service is stopped. Also back up the detected knowledge-base root if it is outside the data directory. Then install the selected published version and restart using the same path:
+Add that `export` line to your shell profile (`~/.zshrc` or `~/.bashrc`) to make it persistent.
+
+### Linux
 
 ```bash
-npm install -g @brainpilot/app@latest
-brainpilot --version
-brainpilot up --dir ./my-brainpilot-data
+# Debian/Ubuntu example; use your distribution's package manager instead if you prefer
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+npm install -g @brainpilot/app@0.2.3
+brainpilot up --no-open
 ```
 
-For a reproducible upgrade, replace `latest` with the approved published version. Foreground users stop the old process with `Ctrl-C`. Verify saved conversations, provider configuration, persistent files, and download history after restart. Interrupted downloads require explicit retry; upgrading does not move your data automatically.
-
-To return to a previous package version, stop the service, reinstall that known working version, and restart with the retained data directory. Do not delete data or overwrite a backup as part of a package rollback. Older versions may not display newer metadata.
-
-## Uninstall
+On a headless server, use `--no-open` and forward the port over SSH:
 
 ```bash
-npm uninstall -g @brainpilot/app
+ssh -L 9001:127.0.0.1:9001 user@server
+# then open http://127.0.0.1:9001 on your laptop
 ```
 
-This removes the CLI package. It does not delete your BrainPilot data directory.
-
-## Data Directory
-
-BrainPilot keeps its runtime files under one data directory. The resolution order is:
-
-1. `--dir <path>`
-2. `BP_DATA_DIR`
-3. `./brainpilot` under the current working directory
-
-Example:
+Avoid `sudo npm install -g`. If global installs need elevated permissions, configure a user-level prefix instead:
 
 ```bash
-brainpilot up --dir ./my-brainpilot-data
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
+npm install -g @brainpilot/app@0.2.3
 ```
 
-Typical contents:
+### Windows
 
-```text
-brainpilot/
-  bp_template/
-    providers.json
-    mcp_servers.json
-    settings.json
-    skills/
-  data/
-    datasets/
-      .jobs.json
-  workspaces/
-  .bp/
-  .runtime/
+Run these commands in PowerShell (not in a WSL shell unless you intentionally installed Node inside WSL):
+
+```powershell
+node -v
+npm install -g @brainpilot/app@0.2.3
+brainpilot up
 ```
 
-## Local Isolation
+The default global prefix is usually `%APPDATA%\npm`. If `brainpilot` is not recognized, add that directory to your user `PATH` and open a new terminal. For Docker on Windows, install Docker Desktop with the WSL 2 backend and run Compose commands from PowerShell or Git Bash.
 
-The npm path is a local process. It does **not** create a Docker sandbox. Agents read and write under the session workspace inside the data directory, so choose that directory carefully and avoid pointing BrainPilot at private folders you do not want agents to inspect.
+Paths containing spaces generally work, but quoting mistakes are common in PowerShell. Prefer a short data directory such as `C:\brainpilot-data` when passing `--dir`.
 
-For stronger process isolation, use [Docker deployment](./docker) instead of the npm local
-process.
+## 3. Install with Docker
 
-## Run From Source
+The Docker path starts a main process plus one fixed sandbox container. It is the better choice when you want a pinned runtime or do not want agents to execute directly on the host.
 
-Use source mode when you want the latest GitHub code or plan to contribute changes:
+```bash
+git clone https://github.com/NeuroAIHub/BrainPilot.git
+cd BrainPilot
+cp .env.example .env
+```
+
+Edit `.env` and set at least one of:
+
+- `ANTHROPIC_API_KEY` for a real provider, or
+- `BP_MOCK=1` for a no-key smoke test.
+
+Then build and start:
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Open `http://localhost:9001`. The host data directory defaults to `./brainpilot`; change `BP_DATA_DIR` in `.env` to put it elsewhere. Stop the stack with:
+
+```bash
+docker compose down
+```
+
+To use official prebuilt sandbox images instead of building, set `BP_SANDBOX_IMAGE` in `.env` to a pinned image, for example `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3`, then run `docker compose up -d`. The sandbox image is a runtime, not a standalone web application; the main container still serves the UI. See [Docker deployment](./docker) for GPU and hosted variants.
+
+> **Ports:** `BP_MAIN_PORT` defaults to `9001` and `BP_SANDBOX_PORT` to `8081`. If either is occupied, change it in `.env` before starting.
+
+## 4. Run from source
+
+Use this path if you are contributing or need code that has not been released:
 
 ```bash
 git clone https://github.com/NeuroAIHub/BrainPilot.git
@@ -92,23 +143,88 @@ npm run build
 npm run bp -- up
 ```
 
+The `--` separator is required when invoking the CLI through `npm run`; without it npm may consume flags intended for `brainpilot`.
+
 For a no-key smoke run:
 
 ```bash
 BP_MOCK=1 npm run bp -- up
 ```
 
-With `npm run`, keep the `--` separator so flags are forwarded to the BrainPilot CLI.
-
-## Detached Mode
-
-Run BrainPilot in the background:
+To call the built binary directly:
 
 ```bash
-brainpilot up --detach
-brainpilot status
-brainpilot logs
-brainpilot down
+node packages/cli/dist/bin.js up --port 9005
 ```
 
-Use foreground mode while learning; use detached mode when you want it to keep running after the terminal command returns.
+## 5. Verify the installation
+
+In another terminal:
+
+```bash
+brainpilot --version
+brainpilot status
+```
+
+`status` reports whether the backend is running and which ports it uses. If you started in detached mode, inspect logs with:
+
+```bash
+brainpilot logs -n 200
+```
+
+Open the UI and check that:
+
+1. The landing page loads without a blank screen.
+2. **Settings → Providers** opens and shows either your configured provider or an empty list.
+3. **Settings → Tools** (MCP) opens without an error.
+
+A healthy UI does not prove that a model works. Configure a provider and run one small prompt before trusting a longer session; see [Configure model providers](./providers).
+
+## 6. Choose and keep a data directory
+
+BrainPilot keeps configuration, sessions, files, downloaded datasets, and logs under one data directory. Resolution order:
+
+1. `--dir <path>`
+2. `BP_DATA_DIR`
+3. `./brainpilot` under the current working directory
+
+Use an explicit path if you start BrainPilot from different directories:
+
+```bash
+brainpilot up --dir ~/brainpilot-data
+```
+
+Keep the same directory across upgrades. Back it up while the service is stopped. Do not put it inside a Git repository that you might commit, and do not sync it to a public cloud folder if it contains research data.
+
+## 7. Update or uninstall
+
+```bash
+# Stop first, then update
+brainpilot down
+npm install -g @brainpilot/app@latest
+
+# Remove the package but keep your data
+npm uninstall -g @brainpilot/app
+```
+
+Updating the package does not migrate or delete your data directory. Read the release notes for configuration changes, and keep a copy of the previous version number if you may need to roll back.
+
+## Installation problems
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `brainpilot: command not found` | Global npm `bin` not on `PATH` | Run `npm prefix -g`, add its `bin` (macOS/Linux) or the prefix itself (Windows) to `PATH` |
+| `EACCES` during global install | npm prefix is root-owned | Use a user prefix or a Node version manager; avoid `sudo npm` |
+| `Port 9001 is already in use` | Another BrainPilot or service | `brainpilot down`, then choose `--port 9010` (runtime uses 9011) |
+| Browser cannot connect | Wrong URL, port, or remote host | Check the printed URL, `brainpilot status`, and firewall/SSH forwarding |
+| `docker compose` cannot connect | Docker daemon not running | Start Docker Desktop/`dockerd`, then retry |
+| Build is slow or fails in Docker | First build downloads large layers | Check free disk, proxy settings, and registry access; retry once |
+| UI loads but every request fails | Backend process died | `brainpilot logs -n 200`, then restart with the same `--dir` |
+
+More failures, including provider and MCP errors, are covered in [Troubleshooting](./troubleshooting).
+
+## Next steps
+
+- [Configure model providers](./providers), including local model servers.
+- [Run your first analysis](./first-analysis).
+- [Read the CLI reference](./cli-reference) for detached mode, ports, and logs.

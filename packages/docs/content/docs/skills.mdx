@@ -1,0 +1,169 @@
+---
+title: Skills
+description: Understand what a BrainPilot skill is, install one, and write a minimal SKILL.md that another researcher can verify.
+---
+
+A skill is a structured methodology document that an agent can discover and read when a task matches it. Skills are **not** MCP servers and **not** executable plugins. They encode how to do something: required inputs, steps, decision points, verification, and limitations. A skill can point to scripts and reference files, but the agent still decides when to use it.
+
+## What a skill contains
+
+```text
+<category>/<skill-name>/
+  SKILL.md            # required: metadata + concise procedure
+  references/         # optional: long tables, examples, source notes
+  scripts/            # optional: small, reviewed helpers
+```
+
+`SKILL.md` starts with YAML frontmatter:
+
+```yaml
+---
+name: "paired-erp-summary"
+description: "Summarize a paired ERP table: validate rows, compute condition means and SEM, and produce a descriptive figure. Use for small CSV inputs with subject and condition columns."
+domain: "electrophysiology"
+version: "0.1.0"
+---
+```
+
+- `name` is the stable lookup key; use kebab-case and keep it unique.
+- `description` is the most important field. It is shown to the agent when deciding relevance, so include the task, the input shape, and the output.
+- `domain` groups the skill; it does not restrict when the skill can be read.
+- `version` lets you revise a procedure without silently changing a published one.
+
+Keep `SKILL.md` short enough to scan. Put long parameter tables, literature notes, and worked examples under `references/`; the agent can read them only when needed.
+
+## Where skills live
+
+| Location | Purpose |
+| --- | --- |
+| `packages/skills/skills/<category>/<name>/` | Built-in source shipped with BrainPilot |
+| `<BP_DATA_DIR>/bp_template/skills/` | Always-on skills materialized at launch; user edits are preserved |
+| `<BP_DATA_DIR>/bp_template/skills-router/` | Long-tail skills discovered through the skill router |
+
+The runtime copies the built-in library into the data directory on first launch and does not overwrite files you have edited. Because the copy is a snapshot, a package upgrade may add new built-ins without replacing your customized copy.
+
+## Install a skill
+
+### From the built-in library
+
+Built-in skills are available after the first launch. Ask the agent which skill applies, or inspect the directory:
+
+```bash
+ls "$BP_DATA_DIR/bp_template/skills"
+```
+
+### From a folder you trust
+
+1. Review every file, especially scripts and any instruction that runs a command.
+2. Copy the folder into the always-on library, preserving the two-level layout:
+
+```bash
+mkdir -p "$BP_DATA_DIR/bp_template/skills/21_Electrophysiology"
+cp -R ./paired-erp-summary "$BP_DATA_DIR/bp_template/skills/21_Electrophysiology/"
+```
+
+3. Start a new session so the skill list is rebuilt.
+4. Ask a task that should match the description and confirm the agent reads the skill. If it does not appear, check the frontmatter and the folder depth.
+
+> **Skills are instructions, not a sandbox.** A malicious skill can tell an agent to read files, run commands, or contact a service. Install skills with the same care as code, and keep secrets out of their examples.
+
+## Write a minimal skill
+
+Create `paired-erp-summary/SKILL.md`:
+
+```markdown
+---
+name: "paired-erp-summary"
+description: "Summarize a paired ERP table: validate rows, compute condition means and SEM, and produce a descriptive figure. Use for small CSV inputs with subject and condition columns."
+domain: "electrophysiology"
+version: "0.1.0"
+---
+
+# Paired ERP summary
+
+## When to use
+
+Use when the input is a CSV with one row per subject and condition and the
+request is descriptive, not inferential.
+
+## Required inputs
+
+- `subject`, `condition`, and `mean_amplitude_uv` columns.
+- The unit of `mean_amplitude_uv` (ask if absent).
+
+## Procedure
+
+1. Print the header, row count, unique subjects, and unique conditions.
+2. Stop if any subject has more than one row per condition.
+3. Compute mean and SEM per condition.
+4. Plot a bar chart with individual points and SEM error bars.
+5. Save the figure and a Markdown summary under `results/`.
+6. Record the library versions.
+
+## Verification
+
+- Recompute one condition mean by hand from three rows.
+- Confirm every subject appears once per condition.
+- Confirm the figure's y-axis unit matches the input.
+
+## Limitations
+
+- SEM describes variability of the mean, not a confidence interval.
+- Do not claim significance without a named test, assumptions, and effect size.
+```
+
+### Add a helper script (optional)
+
+If the procedure is repetitive, put a small script under `scripts/` and reference it from the body:
+
+```python
+# scripts/summarize.py
+import csv, statistics, sys
+from collections import defaultdict
+
+rows = list(csv.DictReader(open(sys.argv[1], newline="")))
+groups = defaultdict(list)
+for row in rows:
+    groups[row["condition"]].append(float(row["mean_amplitude_uv"]))
+for condition, values in sorted(groups.items()):
+    print(condition, len(values), statistics.mean(values),
+          statistics.stdev(values) / len(values) ** 0.5)
+```
+
+Scripts are not automatically trusted or executed. State the exact command, expected inputs, and output format in `SKILL.md`, and ask the agent to show the command before running it.
+
+## Test a skill before sharing
+
+1. **Discovery:** start a new session and ask a question that should match the description. The agent should mention or read the skill.
+2. **Happy path:** run it on a tiny fixture with known numbers.
+3. **Edge cases:** missing column, duplicate subject/condition, one condition only, non-numeric value.
+4. **Safety:** confirm the skill does not require secrets, network access, or writes outside `results/`.
+5. **Portability:** check that every package it assumes is named with a version range.
+
+Record the test fixture and the observed output in the pull request.
+
+## Publish a skill
+
+Built-in skills live under `packages/skills/skills/`. Add `<category>/<name>/SKILL.md`, put long material under `references/`, and run:
+
+```bash
+npm run build -w @brainpilot/skills
+```
+
+Then open a pull request using the repository template. The [contributing guide](./contributing) lists the six entry points, including skills. If you prefer not to use Git, the `contribute-skill` meta-skill can draft a `SKILL.md` and submit it as an issue for review.
+
+## Common problems
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Skill never appears | Frontmatter invalid, or the folder is not `<category>/<name>/SKILL.md` | Check the exact depth, YAML quoting, and `name` uniqueness |
+| Agent reads the wrong skill | Description is too broad or lacks input keywords | Add task, input shape, and output to `description` |
+| Skill is truncated in context | `SKILL.md` is too long | Move tables and examples to `references/` |
+| Script fails | Relative path or missing dependency | Use an absolute path or document the working directory; pin the dependency |
+| User edits disappear after upgrade | The file was under the built-in source tree | Keep custom skills in `<BP_DATA_DIR>/bp_template/skills/`, not in the package |
+
+## Next steps
+
+- [Connect external command-line tools with MCP](./mcp).
+- [Contribute a skill or improve these docs](./contributing).
+- [Read the Trace](./traces) to verify which skill and script a run actually used.

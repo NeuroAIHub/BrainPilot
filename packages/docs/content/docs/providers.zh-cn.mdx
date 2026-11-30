@@ -1,48 +1,98 @@
 ---
-title: 模型服务商
-description: 在 Settings UI 或 CLI 初始化流程中配置模型服务商。
+title: 配置模型服务
+description: 接入 Anthropic、OpenAI、Azure、OpenAI 兼容网关或本地模型服务，并诊断最常见的连接错误。
 ---
 
-BrainPilot 支持多种模型服务商协议：
+BrainPilot 不自带模型。至少配置一个服务商，智能体才能推理和调用工具。配置保存在本地，会话创建时会冻结当时选定的服务商。
 
-- **Anthropic Messages**
-- **OpenAI Completions**
-- **OpenAI Responses**
-- **Azure OpenAI Responses**
+## 选协议，不要按模型名猜
 
-对新手来说，最稳妥的方式是使用 Web UI，因为它会自动写入配置文件。
+协议是端点的请求格式。请根据服务商的 API 文档选择，不要根据模型的宣传名称猜测。
 
-BrainPilot 不会根据模型名称自动切换到 Responses API。新增 Provider 时，界面默认选择
-`Anthropic Messages`；请根据服务商实际提供的接口明确选择协议。
+| 协议 | 典型端点 | 适用 |
+| --- | --- | --- |
+| Anthropic Messages | `https://api.anthropic.com` | Anthropic API 或 Anthropic 兼容网关 |
+| OpenAI Completions | `https://api.openai.com/v1` | OpenAI 兼容网关、Ollama、vLLM、LM Studio |
+| OpenAI Responses | `https://api.openai.com/v1` | 明确实现 Responses API 的端点 |
+| Azure OpenAI Responses | `https://<resource>.openai.azure.com` | 使用 Responses API 的 Azure deployment |
+
+BrainPilot 不会根据模型名自动判断 Responses API。新增服务商表单默认选中 **Anthropic Messages**；请选择端点实际支持的格式。
 
 ## 在界面中添加服务商
 
-1. 运行 `brainpilot up`。
-2. 打开终端打印的本地访问地址。
-3. 进入 **Settings -> Providers（服务商）**。
-4. 点击 **Add Provider（添加服务商）**。
-5. 填写名称、基础 URL、协议、API key 和模型 ID。
-6. 保存服务商。
-7. 点击 **Use（使用）**，把它设为当前默认服务商。
+1. 启动 BrainPilot，打开终端打印的地址。
+2. 进入 **Settings → Providers（服务商）**。
+3. 点击 **Add Provider（添加服务商）**。
+4. 填写：
 
-一个网关配置示例：
+| 字段 | 应填写的内容 |
+| --- | --- |
+| Provider name | 本地标签，例如 `work-gateway` |
+| Base URL | API 根地址；服务商文档要求 `/v1` 时不要漏掉 |
+| Protocol | 上面四种协议之一 |
+| API key | 秘密凭证；无 key 的本地服务可以填占位值 |
+| Models | 端点接受的准确模型或 deployment ID |
+
+5. 添加一个或多个模型 ID。不要自己编 ID；从服务商控制台或本地服务的 `/models` 端点复制。
+6. 保存后点击服务商卡片上的 **Test（测试）**。绿色结果只表示端点有响应，不代表列出的每个模型都可用。
+7. 点击 **Use（使用）**，把它设为新会话的默认服务商。
+
+修改服务商或模型不会改写已存在会话的配置。修改后请新建会话。
+
+![Add Provider 表单：名称、Base URL、协议和模型字段](/images/docs/add-provider.png)
+
+## 示例：托管网关
 
 | 字段 | 值 |
 | --- | --- |
-| Provider name | `sqz` |
-| Base URL | `https://your-gateway.example.com` |
-| Protocol | `Anthropic Messages` |
+| Provider name | `team-gateway` |
+| Base URL | `https://your-gateway.example.com/v1` |
+| Protocol | `OpenAI Completions` |
 | API key | `<your-api-key>` |
-| Models | `glm-5.2` |
+| Models | `your-model-id` |
 
-真实 key 只应保存在你的本地配置里。不要把 provider key 提交到 GitHub issue、文档、截图或仓库文件中。
+Base URL 必须与服务商文档完全一致。少写或多写一个 `/v1` 是测试时报 `404` 的最常见原因之一。
 
-## 上下文窗口
+## 示例：本地模型服务
 
-Provider 设置提供**自动**、**256K** 和 **1M** 三种上下文选项。1M 模式会在约 900K 时自动
-整理上下文，并保留最近 64K token，让长时间的工具任务继续带着有用的近期信息。请只选择模型和
-服务商实际支持的大小：该设置控制 BrainPilot 的运行预算，不能提高模型原生的上下文上限。修改后
-请新建会话，因为 Provider 设置会在创建会话时冻结。
+当 Prompt 和数据必须留在同一台机器上时，本地模型服务很有用。BrainPilot 通过 HTTP 连接它，和托管服务商走同一条路径，没有单独的"本地模型"代码分支。
+
+### Ollama
+
+```bash
+ollama serve
+ollama pull qwen2.5:7b
+```
+
+| 字段 | 值 |
+| --- | --- |
+| Provider name | `ollama` |
+| Base URL | `http://127.0.0.1:11434/v1` |
+| Protocol | `OpenAI Completions` |
+| API key | `ollama`（Ollama 会忽略，但表单要求填写） |
+| Models | `qwen2.5:7b` |
+
+### vLLM
+
+```bash
+vllm serve your-model --host 127.0.0.1 --port 8000
+```
+
+Base URL 使用 `http://127.0.0.1:8000/v1`，模型填服务实际提供的名称。如果服务要求 API key，启动时传 `--api-key`，并在 BrainPilot 中填同一个值。
+
+### LM Studio
+
+在 LM Studio 中启用本地服务器，然后使用 `http://127.0.0.1:1234/v1` 和服务器标签页显示的模型标识。
+
+### Docker 中的本地模型
+
+在主容器里，`127.0.0.1` 指向容器本身，不是宿主机。请使用：
+
+- macOS/Windows：`http://host.docker.internal:11434/v1`；
+- Linux：Docker bridge 网关地址（常见为 `http://172.17.0.1:11434/v1`），或把模型服务放进同一个 Compose 网络；
+- 确保模型服务监听容器可达的网卡，而不只是宿主机的 loopback。
+
+> **本地不等于自动私密。**模型服务可能记录 Prompt，远程 MCP 工具或数据下载仍可能离开本机。参见[隐私与安全](./privacy-security)。
 
 ## CLI 初始化
 
@@ -52,54 +102,47 @@ Provider 设置提供**自动**、**256K** 和 **1M** 三种上下文选项。1M
 brainpilot init --api-key <your-api-key>
 ```
 
-接入自定义端点：
+自定义端点和协议：
 
 ```bash
 brainpilot init \
+  --dir ./brainpilot \
   --api-key <your-api-key> \
-  --base-url https://api.openai.com/v1 \
-  --model <model-id> \
-  --api openai-responses
+  --base-url https://your-gateway.example.com/v1 \
+  --model your-model-id \
+  --api openai-completions
 ```
 
-`--api` 可取 `anthropic-messages`、`openai-completions`、`openai-responses` 或
-`azure-openai-responses`。省略时保留向后兼容默认值 `anthropic-messages`。如果需要多个
-provider 或模型列表，仍然建议使用 UI 配置。
+`--api` 可选 `anthropic-messages`、`openai-completions`、`openai-responses`、`azure-openai-responses`。需要测试多个模型或保留多个 profile 时，优先用界面。
 
-## 配置文件在哪里
+## 配置保存在哪里
 
-Provider 设置保存在 BrainPilot 数据目录下，通常是：
+服务商 profile（包括 key）保存在：
 
 ```text
-brainpilot/bp_template/providers.json
+<BP_DATA_DIR>/bp_template/providers.json
 ```
 
-如果启动时使用了 `--dir` 或 `BP_DATA_DIR`，请到对应数据目录下查找。
+POSIX 系统上文件权限为仅所有者可读写（`0600`）。HTTP API 返回的是掩码 key，但文件本身包含明文密钥；请保护好数据目录，并在同步或分享前阅读[隐私与安全](./privacy-security)。如果不想把 key 写盘，可以通过环境变量注入，启动时的 profile 会保存变量名而不是密钥本身。
 
-## 如何选择协议
+## 常见错误
 
-选择与你的模型网关匹配的协议：
+| 错误 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `401 Unauthorized` | key 错误、已撤销或缺少鉴权头 | 重新填写 key，检查控制台，注意首尾空格 |
+| `403 Forbidden` | key 没有该模型或端点权限 | 在服务商账户中启用模型，或换 key |
+| `404 Not Found` | Base URL 错误、少了 `/v1` 或协议不对 | 对照服务商的 curl 示例，检查 `/v1` |
+| `model not found` | 端点没有提供该模型 ID | 从服务商或本地服务列出模型，复制准确 ID |
+| `400` 提到 `messages` 或 `input` | 协议不匹配（Completions vs Responses） | 选择端点实际实现的协议 |
+| `context length exceeded` | Prompt 加历史超出模型窗口 | 新建会话、减少附件，或换更大上下文模型 |
+| 本地服务 connection refused | 服务没启动或监听在另一个网卡 | 启动服务、检查端口；Docker 中用 `host.docker.internal` |
+| TLS/证书错误 | 自签名证书或公司代理 | 在宿主机信任库安装 CA，或换正式签名端点 |
+| 测试通过但真实任务失败 | 模型不支持工具调用或输出被截断 | 换支持工具的模型，降低输出上限，在轨迹中看失败调用 |
 
-| 网关行为 | 协议 | Base URL 示例 | Model ID |
-| --- | --- | --- | --- |
-| Anthropic 兼容的 `/messages` API | `Anthropic Messages` | `https://api.anthropic.com` | 服务商模型 ID |
-| OpenAI 兼容的 chat/completions API | `OpenAI Completions` | `https://api.openai.com/v1` | 服务商模型 ID |
-| OpenAI Responses API | `OpenAI Responses` | `https://api.openai.com/v1` | 支持 Responses 的模型 ID |
-| Azure 托管的 Responses API | `Azure OpenAI Responses` | `https://<resource>.openai.azure.com` | Azure deployment 名称 |
+如果 mock 模式正常、真实请求失败，问题几乎总在服务商配置，而不是 BrainPilot 安装。日志命令和诊断清单见[故障排查](./troubleshooting)。
 
-Azure 建议填写资源根地址；BrainPilot 会将 Azure OpenAI 资源地址归一化到
-`/openai/v1`。如果 Azure 中的 deployment 名称与基础模型名称不同，请在 Model ID 中填写
-deployment 名称。
+## 下一步
 
-**Test** 会使用所选协议发起一次极小的真实模型请求，用于同时检查 URL、协议、模型和
-key。该请求可能产生少量模型用量。
-
-如果测试失败，先确认 base URL、协议、模型 ID 和 key 是否与服务商要求一致。
-
-## 新手检查清单
-
-- Base URL 不要随意带多余路径，除非网关明确要求。
-- OpenAI 官方接口通常填写包含 `/v1` 的 API 根地址；第三方兼容网关以其文档为准。
-- 模型 ID 必须与网关支持的 ID 完全一致。
-- 先保存，再点 **Use（使用）**。
-- 如果已有会话仍在使用旧配置，修改当前服务商后新建一个会话。
+- [跑第一个分析](./first-analysis)。
+- [通过 MCP 接入命令行工具](./mcp)。
+- [理解隐私边界](./privacy-security)。

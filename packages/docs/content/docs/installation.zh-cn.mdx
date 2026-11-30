@@ -1,87 +1,139 @@
 ---
-title: 安装与更新
-description: 安装、更新、运行和卸载 BrainPilot，同时避免影响不相关的本地环境。
+title: 安装
+description: 在 macOS、Linux 或 Windows 上用 npm、Docker 或源码安装 BrainPilot，并验证本地服务。
 ---
 
-## 推荐的 npm 安装方式
+BrainPilot 运行在你自己的机器上。我们支持三种安装路径，区别主要在于你希望接管多少环境管理：
 
-单用户本地使用时，推荐直接安装已发布的 npm 包：
+| 路径 | 适合 | 需要 | 数据位置 |
+| --- | --- | --- | --- |
+| npm 包 | 单个可信用户，最快上手 | Node.js 22+、npm | 本地 `./brainpilot` 目录（或 `--dir`） |
+| Docker Compose | 可复现运行时、进程隔离、GPU | Docker Engine/Desktop + Compose v2 | 挂载的 `./brainpilot` 目录 |
+| 源码 | 贡献者、需要使用未发布改动 | Node.js 22+、Git、构建工具链 | 本地数据目录 |
+
+三种方式默认都在 `http://127.0.0.1:9001` 提供同一个 Web UI。后端使用选定端口，运行时使用下一个端口（`port + 1`）。
+
+> **安装之前：**BrainPilot 是研究工具，不是经过认证的临床系统。不要把可识别的受试者数据、临床记录、密码或 API key 上传到公开 issue、截图或示例 Prompt。参见[隐私与安全](./privacy-security)。
+
+## 1. 检查前置条件
 
 ```bash
+node -v
+npm -v
+```
+
+你需要 **Node.js 22 或更高版本**。如果 `node -v` 显示 `v20` 或更旧，请先用包管理器或 `nvm`/`fnm` 之类的版本管理器安装 Node 22。不要只在一个终端里临时切换 Node，然后从另一个仍使用旧版本的终端启动 BrainPilot。
+
+磁盘和内存需求取决于模型与数据。本地 UI 会话本身很小，数据集和科学计算 Python 环境可能大得多。请至少留出几 GB 给应用、日志和第一份数据集。
+
+使用 Docker 时还要检查：
+
+```bash
+docker --version
+docker compose version
+```
+
+## 2. 用 npm 安装
+
+### macOS
+
+```bash
+# 先安装 Node 22（Homebrew 示例）
+brew install node@22
+node -v
+
+# 安装并启动 BrainPilot
 npm install -g @brainpilot/app@0.2.3
 brainpilot up
 ```
 
-这个包包含 CLI、后端、运行时、Web UI 和内置技能库，本机启动后即可在浏览器使用。
+打开终端打印的地址。`bnpt` 是 `brainpilot` 的别名。
 
-## 更新并保留数据
-
-先完成或取消活动任务，再停止旧进程。后台模式请指定启动时使用的同一数据目录：
+如果安装成功但命令找不到，通常是 npm 全局 `bin` 目录不在 `PATH` 中：
 
 ```bash
-brainpilot down --dir ./my-brainpilot-data
+npm prefix -g
+# Apple Silicon 示例：/opt/homebrew
+export PATH="$(npm prefix -g)/bin:$PATH"
 ```
 
-服务停止后备份该目录；如果检测到的知识库根目录在数据目录之外，也应单独备份。然后安装选定的已发布版本，并使用原路径重启：
+把这一行写进 shell 配置（`~/.zshrc` 或 `~/.bashrc`）才能持久生效。
+
+### Linux
 
 ```bash
-npm install -g @brainpilot/app@latest
-brainpilot --version
-brainpilot up --dir ./my-brainpilot-data
+# Debian/Ubuntu 示例；也可以使用你的发行版包管理器
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+npm install -g @brainpilot/app@0.2.3
+brainpilot up --no-open
 ```
 
-要固定升级结果，请把 `latest` 换成确认过的已发布版本。前台模式先按 `Ctrl-C` 停止。重启后检查历史会话、模型配置、持久文件和下载记录；中断的下载需要手动重试。升级不会自动搬迁数据。
-
-回退软件包时，先停止服务，重新安装已知可用的旧版本，再用保留的数据目录启动。不要在软件包回退时删除数据或覆盖备份；旧版本可能无法显示新版本的元数据。
-
-## 卸载
+在无头服务器上使用 `--no-open`，并通过 SSH 转发端口：
 
 ```bash
-npm uninstall -g @brainpilot/app
+ssh -L 9001:127.0.0.1:9001 user@server
+# 然后在自己的电脑打开 http://127.0.0.1:9001
 ```
 
-这只会删除 CLI 包，不会删除你的 BrainPilot 数据目录。
-
-## 数据目录
-
-BrainPilot 会把运行文件放在一个数据目录里。解析顺序是：
-
-1. `--dir <path>`
-2. `BP_DATA_DIR`
-3. 当前目录下的 `./brainpilot`
-
-示例：
+避免使用 `sudo npm install -g`。如果全局安装需要更高权限，请配置用户级 prefix：
 
 ```bash
-brainpilot up --dir ./my-brainpilot-data
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
+npm install -g @brainpilot/app@0.2.3
 ```
 
-常见结构：
+### Windows
 
-```text
-brainpilot/
-  bp_template/
-    providers.json
-    mcp_servers.json
-    settings.json
-    skills/
-  data/
-    datasets/
-      .jobs.json
-  workspaces/
-  .bp/
-  .runtime/
+在 PowerShell 中运行（除非你明确在 WSL 里安装了 Node，否则不要用 WSL shell）：
+
+```powershell
+node -v
+npm install -g @brainpilot/app@0.2.3
+brainpilot up
 ```
 
-## 本地隔离边界
+默认全局 prefix 通常是 `%APPDATA%\npm`。如果系统不识别 `brainpilot`，把这个目录加入用户 `PATH`，再打开新终端。Windows 上使用 Docker 时，请安装带 WSL 2 后端的 Docker Desktop，并在 PowerShell 或 Git Bash 中运行 Compose 命令。
 
-npm 方式是本地进程，不会自动创建 Docker 沙箱。智能体会在数据目录里的会话 workspace 下读写文件，所以请谨慎选择数据目录，不要把它指向你不希望智能体访问的私人目录。
+包含空格的路径通常可用，但 PowerShell 里的引号很容易写错。传 `--dir` 时优先使用短路径，例如 `C:\brainpilot-data`。
 
-如果需要更强的进程隔离，请使用 [Docker 部署](./docker)，而不是 npm 本地进程。
+## 3. 用 Docker 安装
 
-## 从源码运行
+Docker 方式会启动一个主进程和一个固定沙箱容器。如果你需要固定运行时，或不想让智能体直接在宿主机执行命令，这是更好的选择。
 
-如果你想使用 GitHub 上的最新代码，或准备参与开发：
+```bash
+git clone https://github.com/NeuroAIHub/BrainPilot.git
+cd BrainPilot
+cp .env.example .env
+```
+
+编辑 `.env`，至少设置其中一项：
+
+- `ANTHROPIC_API_KEY`：使用真实模型服务；
+- `BP_MOCK=1`：无 key 冒烟测试。
+
+然后构建并启动：
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+打开 `http://localhost:9001`。宿主机数据目录默认是 `./brainpilot`；修改 `.env` 中的 `BP_DATA_DIR` 可以换位置。停止：
+
+```bash
+docker compose down
+```
+
+如果不想本地构建，可以在 `.env` 中把 `BP_SANDBOX_IMAGE` 设为固定镜像，例如 `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3`，再运行 `docker compose up -d`。沙箱镜像只是运行时，不是独立 Web 应用；UI 仍由主容器提供。GPU 和托管变体见 [Docker 部署](./docker)。
+
+> **端口：**`BP_MAIN_PORT` 默认 `9001`，`BP_SANDBOX_PORT` 默认 `8081`。如果被占用，先在 `.env` 中修改再启动。
+
+## 4. 从源码运行
+
+需要贡献代码或使用尚未发布的改动时使用：
 
 ```bash
 git clone https://github.com/NeuroAIHub/BrainPilot.git
@@ -91,23 +143,88 @@ npm run build
 npm run bp -- up
 ```
 
-无 Key 冒烟测试：
+通过 `npm run` 调 CLI 时必须保留 `--` 分隔符，否则 npm 可能吞掉传给 `brainpilot` 的参数。
+
+无 key 冒烟测试：
 
 ```bash
 BP_MOCK=1 npm run bp -- up
 ```
 
-通过 `npm run` 传参数时，保留 `--` 分隔符，这样参数才会传给 BrainPilot CLI。
-
-## 后台模式
-
-让 BrainPilot 在后台运行：
+直接调用构建产物：
 
 ```bash
-brainpilot up --detach
-brainpilot status
-brainpilot logs
-brainpilot down
+node packages/cli/dist/bin.js up --port 9005
 ```
 
-刚上手时建议先用前台模式；熟悉后，如果希望命令返回后服务继续运行，再使用后台模式。
+## 5. 验证安装
+
+在另一个终端：
+
+```bash
+brainpilot --version
+brainpilot status
+```
+
+`status` 会报告后端是否运行以及使用的端口。后台模式可以查看日志：
+
+```bash
+brainpilot logs -n 200
+```
+
+打开 UI，确认：
+
+1. 首页正常加载，没有白屏。
+2. **Settings → Providers（服务商）**能打开，并显示已配置的服务商或空列表。
+3. **Settings → Tools（工具/MCP）**能打开且不报错。
+
+UI 正常不代表模型一定可用。请先配置服务商并跑一个小 Prompt，再开始长会话；见[配置模型服务](./providers)。
+
+## 6. 选择并保留数据目录
+
+BrainPilot 把配置、会话、文件、下载的数据集和日志都放在一个数据目录下。解析顺序：
+
+1. `--dir <path>`
+2. `BP_DATA_DIR`
+3. 当前目录下的 `./brainpilot`
+
+如果会从不同目录启动 BrainPilot，请显式指定路径：
+
+```bash
+brainpilot up --dir ~/brainpilot-data
+```
+
+升级时保留同一目录，并在服务停止后备份。不要把它放进可能被提交的 Git 仓库；如果里面有研究数据，也不要同步到公开云盘。
+
+## 7. 更新或卸载
+
+```bash
+# 先停止，再更新
+brainpilot down
+npm install -g @brainpilot/app@latest
+
+# 删除软件包，但保留数据
+npm uninstall -g @brainpilot/app
+```
+
+更新软件包不会迁移或删除数据目录。升级前阅读 release notes 中的配置变更；如果可能需要回退，记下旧版本号。
+
+## 安装问题
+
+| 现象 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `brainpilot: command not found` | 全局 npm `bin` 不在 `PATH` | 运行 `npm prefix -g`，把其下的 `bin`（macOS/Linux）或 prefix 本身（Windows）加入 `PATH` |
+| 全局安装报 `EACCES` | npm prefix 属于 root | 改用用户级 prefix 或 Node 版本管理器；不要用 `sudo npm` |
+| `Port 9001 is already in use` | 已有 BrainPilot 或其他服务 | 先 `brainpilot down`，再用 `--port 9010`（运行时用 9011） |
+| 浏览器连不上 | URL、端口或远程主机不对 | 检查打印的 URL、`brainpilot status`、防火墙和 SSH 转发 |
+| `docker compose` 连不上 | Docker daemon 未启动 | 启动 Docker Desktop/`dockerd` 后重试 |
+| Docker 首次构建很慢或失败 | 需要下载大层 | 检查磁盘、代理和镜像源，重试一次 |
+| UI 能打开但所有请求失败 | 后端进程已退出 | `brainpilot logs -n 200`，用同一 `--dir` 重启 |
+
+服务商和 MCP 的更多错误见[故障排查](./troubleshooting)。
+
+## 下一步
+
+- [配置模型服务](./providers)，包括本地模型。
+- [跑第一个分析](./first-analysis)。
+- [CLI 参考](./cli-reference)：后台模式、端口和日志。

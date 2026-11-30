@@ -65,7 +65,9 @@ npm run docs:check
 packages/docs/content/docs/
 ```
 
-英文页面使用 `page-name.mdx`，简体中文页面使用 `page-name.zh-cn.mdx`。
+英文页面使用 `page-name.mdx`，简体中文页面使用 `page-name.zh-cn.mdx`。七个侧栏分组和页面顺序由 `content/docs/meta.json`、`content/docs/meta.zh-cn.json` 定义。
+
+12 篇核心页的 slug 列在 `packages/docs/scripts/doc-manifest.mjs`。`npm run docs:build` 会在以下情况失败：任一语言缺核心页、页面缺 title/description/OG 图/改进此页链接，或站内 `href` 在静态导出中无法解析。`/docs/en/*` 和 `/docs/zh/*` 是为规范路径 `/docs/*`、`/docs/zh-cn/*` 生成的别名。
 
 不要把真实 provider key、MCP token 或内部专用端点写进公开文档。文档 CI 会做基础密钥扫描，但 reviewer 仍然需要人工检查示例。
 

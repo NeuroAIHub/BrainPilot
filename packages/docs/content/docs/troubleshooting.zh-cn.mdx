@@ -1,103 +1,228 @@
 ---
 title: 故障排查
-description: 处理常见的安装、启动、模型服务商和 MCP 问题。
+description: 修复真实的安装、启动、模型服务、MCP、数据和轨迹故障，包含要检查的确切命令和日志行。
 ---
 
-## `brainpilot: command not found`
+从最小可复现失败开始。一次只改一件事，诊断期间保持数据目录不变，避免丢失会话或日志。
 
-先确认全局包是否安装：
+## 先收集诊断信息
+
+```bash
+node -v
+npm -v
+brainpilot --version
+brainpilot status
+brainpilot logs -n 200
+```
+
+Docker：
+
+```bash
+docker compose ps
+docker compose logs --tail=200 main
+docker compose logs --tail=200 sandbox
+```
+
+分享日志前遮蔽服务商 key、token、受试者标识和私有路径。永远不要把真实 key 粘到 issue 里。
+
+## 1. `brainpilot: command not found`
+
+包可能已安装，但 npm 全局 `bin` 目录不在 `PATH`。
 
 ```bash
 npm list -g @brainpilot/app --depth=0
-```
-
-如果包已安装但命令找不到，查看 npm 全局安装前缀：
-
-```bash
 npm prefix -g
 ```
 
-macOS/Linux 将该前缀下的 `bin` 子目录加入 `PATH`；Windows 则加入该前缀目录本身。
+- macOS/Linux：把 `$(npm prefix -g)/bin` 加入 `PATH`。
+- Windows：把 prefix 目录本身（通常是 `%APPDATA%\npm`）加入用户 `PATH`，再打开新终端。
+- 使用 `nvm`/`fnm` 时，确认启动 BrainPilot 的 shell 里是同一个 Node 版本。
 
-## Node 版本太低
+## 2. 全局 npm 安装报 `EACCES`
 
-BrainPilot 要求 Node.js 22 或更高版本：
+不要用 `sudo npm install -g` 修；它会留下 root 拥有的文件，之后更麻烦。用用户级 prefix 或 Node 版本管理器：
+
+```bash
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
+npm install -g @brainpilot/app@0.2.3
+```
+
+Windows 上以普通用户运行终端，不要用 Administrator，并确认 `%APPDATA%\npm` 可写。
+
+## 3. 提示需要 Node.js 22 或更高
 
 ```bash
 node -v
 ```
 
-如果版本低于 `v22`，请先升级 Node.js。
+如果显示 `v20` 或更旧，安装 Node 22 并重启终端。如果 `node -v` 正确但 BrainPilot 仍报旧版本，检查 `PATH` 更前面是否有第二个 Node，或 GUI 启动器使用了不同环境。
 
-## npm 全局安装权限错误
+## 4. `Port 9001 is already in use`
 
-如果全局安装遇到权限错误，建议使用 Node 版本管理器，或配置 npm 用户级 prefix。除非你清楚安全影响，否则不要直接用 `sudo` 跑 npm。
-
-## 端口被占用
-
-尝试换一个端口：
+后端和运行时需要两个相邻端口。
 
 ```bash
-brainpilot up --port 9010
-```
-
-如果之前用后台模式启动过：
-
-```bash
-brainpilot status
 brainpilot down
+# 或换一对端口
+brainpilot up --port 9010   # 运行时用 9011
 ```
 
-## 启动成功但浏览器打不开
-
-先确认打开的是终端打印的 URL，然后查看日志：
+如果 `down` 说没有 pid 文件，端口被其他进程占用：
 
 ```bash
-brainpilot logs
+# macOS/Linux
+lsof -nP -iTCP:9001 -sTCP:LISTEN
+# Windows PowerShell
+Get-NetTCPConnection -LocalPort 9001
 ```
 
-如果 BrainPilot 跑在远程机器或容器里，确认端口已经暴露，并且你的浏览器能访问到。
+不要盲目杀掉无关服务，先确认它是什么。
 
-## Provider 测试失败
+## 5. 浏览器连不上或页面空白
 
-逐项检查：
+1. 确认打开的是 `up` 打印的确切 URL，包括端口。
+2. 运行 `brainpilot status`，它会探测 `/api/health`。
+3. 后端在跑但浏览器连不上时，检查防火墙、VPN 和 SSH 转发。
+4. Docker 下确认 `docker compose ps` 中 `main` 是 healthy，宿主机端口映射正确。
+5. 强制刷新页面，在浏览器控制台看失败的 `/api` 请求。
 
-- API key 是否有效，复制时是否带了多余空格
-- Base URL 是否符合服务商要求
-- 协议是否与服务商匹配
-- 模型 ID 是否存在，例如 `glm-5.2`
-- 当前机器是否能访问服务商网络
+UI 能打开但所有请求失败，通常后端进程已退出。读 `brainpilot logs -n 200`，用同一 `--dir` 重启。
 
-修改当前服务商后，如果已有会话仍在使用旧设置，请新建会话。
+## 6. 模型服务返回 `401 Unauthorized`
 
-## MCP 服务器没有显示工具
+- 在 **Settings → Providers** 重新填写 key，去掉首尾空格。
+- 确认 key 有效且有选中模型的权限。
+- 检查网关是否要求不同的鉴权 header 或 key 前缀。
+- Docker 下确认容器拿到的 key 是你以为的那个。`docker compose config` 可以查看解析后的环境，但注意不要投屏泄露。
 
-逐项检查：
+## 7. 模型服务返回 `403 Forbidden`
 
-- 服务器名称是否唯一且清晰
-- 传输方式是否匹配：`stdio`、`http` 或 `sse`
-- HTTP/SSE URL 是否可访问
-- 鉴权 headers 或 query token 是否正确
-- stdio 命令路径和参数是否有效
+key 有效但权限不足。在服务商控制台启用模型或端点，检查组织/项目限制，或换有相应 scope 的 key。即使上游 key 有效，网关也可能按策略屏蔽某个模型。
 
-修改 MCP 设置后，新建一个会话。
+## 8. 模型服务返回 `404 Not Found`
 
-## 干净的无 Key 冒烟测试
+通常是 Base URL，不是 key。
 
-用 mock 模式把安装问题和 provider 问题分开：
+- 逐字符对比服务商的 curl 示例。
+- 检查 `/v1` 是必需、重复还是缺失。
+- 确认选择了端点实际实现的协议。
+- Azure 要确认资源端点和 deployment 名称，而不只是模型名。
+
+## 9. `model not found`
+
+列出端点实际提供的模型：
 
 ```bash
-BP_MOCK=1 brainpilot up --dir ./bp-smoke-test --port 9011
+# OpenAI 兼容本地服务
+curl -s http://127.0.0.1:11434/v1/models
 ```
 
-如果 mock 模式可以正常启动，重点排查 provider 或 MCP 配置。
+复制准确 ID。Azure 的 deployment 名称可能不同于底层模型名；网关要检查模型别名。
 
-## 数据集下载失败
+## 10. `400` 提到 `messages`、`input` 或 `response_format`
 
-按[研究数据集](./datasets)指南检查所选范围的下载工具、访问要求和重试步骤。工具应安装在后端所在机器。HTTP 中断后保留 `.part` 文件；校验失败的文件会另存为唯一的 `.corrupt-…` 副本，让下次重试获取新文件。保留大体积排错副本时注意剩余磁盘空间。
+协议和端点不一致。BrainPilot 支持 Anthropic Messages、OpenAI Completions、OpenAI Responses、Azure OpenAI Responses。在 Completions 端点选 Responses（或反过来）会产生看似请求格式错误的 schema 错误。改协议，然后新建会话。
 
-如果已完成的数据集缺少文件，重新打开详情并运行相同范围。已有 HTTP 文件会复用，有校验值时会重新检查，缺失文件可以补下载；提供方命令型下载遵循其工具自身行为。
+## 11. `context length exceeded`
 
-## 本地知识库尚不可用
+Prompt、历史、附件和工具输出超出模型窗口。按顺序尝试：
 
-PDF 上传和建立搜索索引是不同步骤。查看**设置 → 知识库**中是否缺少环境／模型准备、OCR 或元数据凭证，以及是否有索引阶段失败。高级日志提供具体错误；暂停日志跟随不会停止构建。详见[技能与知识库](./skills-knowledge-base)。
+1. 新建会话。
+2. 去掉大附件，或先做摘要。
+3. 降低输出上限。
+4. 换上下文窗口更大的模型。
+
+1M 上下文选项控制 BrainPilot 的运行预算，不能超过模型原生上限。Provider 设置在会话创建时冻结，修改后要重建会话。
+
+## 12. 本地模型 connection refused（尤其 Docker）
+
+- 确认服务在跑并监听预期端口。
+- 在宿主机：`curl http://127.0.0.1:11434/v1/models`。
+- 在主容器里，`127.0.0.1` 是容器本身。macOS/Windows 用 `http://host.docker.internal:11434/v1`，Linux 用 bridge 网关。
+- 确保服务绑定容器可达的网卡，而不只是宿主机 loopback。
+- 检查容器到宿主机的防火墙规则。
+
+## 13. MCP 服务显示 `failed`
+
+打开 **Settings → Tools**，编辑服务，检查 stderr。常见原因：
+
+- 应用的 `PATH` 里找不到命令（GUI 应用的 `PATH` 通常更短）；
+- 脚本用了相对路径或 `cwd` 不对；
+- 缺少运行时或软件包；
+- 服务把日志写到 stdout，破坏 JSON-RPC。
+
+`command`、`args`、`cwd` 都用绝对路径。stdio 服务的 stdout 必须只用于协议消息。
+
+## 14. MCP 工具一直不出现
+
+- 保存服务后**新建会话**；已存在的会话不会自动加载新工具。
+- 确认服务初始化没有报错。
+- 检查工具暴露方式：`hidden` 和 deferred 工具不会直接可见。
+- 确认服务名和工具名组成的命名空间符合预期。
+- 修好配置后删除再重新添加服务。
+
+## 15. MCP 服务报 `Unexpected token` 或 JSON 解析错误
+
+服务往 stdout 写了非 JSON 文本。把所有日志改到 stderr，再重启会话。CLI 包装器在启动时打印 banner 时尤其常见。
+
+## 16. 数据目录报 `EACCES` 或 `EROFS`
+
+后端无法写 `<BP_DATA_DIR>`。
+
+```bash
+ls -ld "$BP_DATA_DIR"
+touch "$BP_DATA_DIR/.write-test" && rm "$BP_DATA_DIR/.write-test"
+```
+
+修正所有权，或用 `--dir` 选可写目录。Docker 下检查 bind mount 的宿主机权限，以及容器用户能否写入。不要为了绕过权限而用 root 跑服务。
+
+## 17. Docker daemon 或 Compose 错误
+
+- `Cannot connect to the Docker daemon`：启动 Docker Desktop 或 `dockerd`。
+- 找不到 `docker compose`：安装 Compose v2；命令是 `docker compose`，不是 `docker-compose`。
+- 端口冲突：修改 `.env` 中的 `BP_MAIN_PORT`/`BP_SANDBOX_PORT`。
+- 首次构建网络失败：检查代理、镜像源和磁盘空间。
+- `sandbox` unhealthy：重启前先看 `docker compose logs sandbox`。
+
+## 18. 数据集下载失败：缺少工具
+
+部分下载方案需要 `wget`、DataLad（`git`、`git-annex`）或提供方客户端。在运行后端的机器上安装指定工具，然后点**重新检测**或重启 BrainPilot，让它继承新的 `PATH`。
+
+## 19. 轨迹节点完成，但产物缺失
+
+- 打开产物条目，检查校验状态（`missing`、`unverified`）。
+- 检查文件是否在运行后被移动或删除。
+- 检查检查点；`partial` 可能跳过了该文件。
+- 重跑产生该产物的节点，不要手工重建文件；手工文件没有来源。
+- 如果恢复过检查点，检查变更日志和审计节点。
+
+## 20. 智能体停止或任务被取消
+
+等取消完成后再发新请求。在轨迹里找最后一个完成节点和错误信息。工具调用中途重启后端可能留下 `.part` 文件或不完整产物；重试前两者都要检查。参见[阅读轨迹](./traces)。
+
+## 21. 搜索没有结果
+
+静态文档搜索索引随站点构建。开发模式或构建失败后，`static.json` 可能缺失或为空。用 `npm run docs:build` 重建，再强制刷新。如果只有一个语言为空，确认译文页面存在，并列在对应的 `meta*.json` 中。
+
+## 22. Windows 路径或引号问题
+
+- 诊断期间优先用 `C:\brainpilot-data`，避免空格和非 ASCII 路径。
+- PowerShell 中含空格的路径要加引号，不要混用 `/` 和 `\`。
+- 如果你在 WSL 里装了 Node，却在 PowerShell 里运行 `brainpilot`（或反过来），数据目录和 `PATH` 是不同的。固定用一个环境。
+
+## Mock 正常但真实请求失败
+
+`BP_MOCK=1` 绕过模型服务。如果 mock 正常但真实运行失败，安装、UI 和运行时大概率没问题；重点查服务商 URL、协议、key、模型 ID 和网络出口。用服务商卡片上的 **Test** 和 `brainpilot logs -n 200` 看 HTTP 状态。
+
+## 仍然卡住？
+
+提交 bug report，包含：
+
+- 确切命令和版本；
+- OS 和架构；
+- 能复现的最小 Prompt 或文件；
+- 脱敏日志和轨迹节点 ID；
+- 已经尝试过什么。
+
+使用 [bug report 模板](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=bug_report.yml)。安全漏洞请用私有的 [Security 页面](https://github.com/NeuroAIHub/BrainPilot/security)，不要开公开 issue。

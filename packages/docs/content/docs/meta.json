@@ -1,15 +1,30 @@
 {
   "title": "Documentation",
   "pages": [
+    "---Start---",
     "getting-started",
     "installation",
-    "datasets",
-    "research-workspace",
-    "docker",
     "providers",
+    "---Guides---",
+    "data-inputs",
+    "skills",
     "mcp",
+    "datasets",
+    "docker",
     "skills-knowledge-base",
+    "---Concepts---",
+    "traces",
+    "privacy-security",
+    "---Reference---",
+    "cli-reference",
+    "reproducible-bundle",
+    "---Tutorials---",
+    "first-analysis",
+    "research-workspace",
+    "---Troubleshooting---",
     "troubleshooting",
+    "---Contributing---",
+    "contributing",
     "development"
   ]
 }

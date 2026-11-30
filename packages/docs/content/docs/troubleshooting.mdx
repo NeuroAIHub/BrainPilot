@@ -1,103 +1,228 @@
 ---
 title: Troubleshooting
-description: Fix common installation, startup, provider, and MCP issues.
+description: Fix real installation, startup, provider, MCP, data, and Trace failures, with the exact commands and log lines to check.
 ---
 
-## `brainpilot: command not found`
+Start with the smallest reproducible failure. Change one thing at a time, and keep the data directory unchanged while diagnosing so you do not lose the session or logs.
 
-Confirm the package is installed globally:
+## Collect diagnostics first
+
+```bash
+node -v
+npm -v
+brainpilot --version
+brainpilot status
+brainpilot logs -n 200
+```
+
+For Docker:
+
+```bash
+docker compose ps
+docker compose logs --tail=200 main
+docker compose logs --tail=200 sandbox
+```
+
+Redact provider keys, tokens, participant identifiers, and private paths before sharing logs. Never paste a real key into an issue.
+
+## 1. `brainpilot: command not found`
+
+The package may be installed while npm's global `bin` directory is not on `PATH`.
 
 ```bash
 npm list -g @brainpilot/app --depth=0
-```
-
-If it is installed but the command is missing, check your npm global installation prefix:
-
-```bash
 npm prefix -g
 ```
 
-On macOS/Linux, add the prefix's `bin` subdirectory to `PATH`; on Windows, add the prefix itself.
+- macOS/Linux: add `$(npm prefix -g)/bin` to `PATH`.
+- Windows: add the prefix directory itself (often `%APPDATA%\npm`) to the user `PATH`, then open a new terminal.
+- If you use `nvm`/`fnm`, confirm the same Node version is active in the shell that starts BrainPilot.
 
-## Node Version Is Too Old
+## 2. `EACCES` during a global npm install
 
-BrainPilot requires Node.js 22 or later:
+Do not fix this with `sudo npm install -g`; it creates root-owned files and future permission problems. Use a user-level prefix or a Node version manager:
+
+```bash
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
+npm install -g @brainpilot/app@0.2.3
+```
+
+On Windows, run the terminal as your user, not as Administrator, and check that `%APPDATA%\npm` is writable.
+
+## 3. `Node.js 22 or later is required`
 
 ```bash
 node -v
 ```
 
-Install a newer Node.js release if the version is below `v22`.
+If it prints `v20` or older, install Node 22 and restart the terminal. If `node -v` is correct but BrainPilot still reports an old version, check for a second Node installation earlier in `PATH`, or a GUI launcher that uses a different environment.
 
-## npm Global Permission Errors
+## 4. `Port 9001 is already in use`
 
-If global install fails with permission errors, use a Node version manager or configure an npm user prefix. Avoid running npm with `sudo` unless you understand the security tradeoff.
-
-## Port Already in Use
-
-Try another port:
+The backend and runtime need two adjacent ports.
 
 ```bash
-brainpilot up --port 9010
-```
-
-If you previously started BrainPilot in detached mode:
-
-```bash
-brainpilot status
 brainpilot down
+# or choose another pair
+brainpilot up --port 9010   # runtime uses 9011
 ```
 
-## Startup Works but the Browser Cannot Connect
-
-Check the printed URL, then inspect logs:
+If `down` says no pid file exists, another process owns the port:
 
 ```bash
-brainpilot logs
+# macOS/Linux
+lsof -nP -iTCP:9001 -sTCP:LISTEN
+# Windows PowerShell
+Get-NetTCPConnection -LocalPort 9001
 ```
 
-If you are running in a remote machine or container, make sure the port is exposed and reachable from your browser.
+Do not kill an unrelated service blindly. Identify it first.
 
-## Provider Test Fails
+## 5. Browser cannot connect, or the page is blank
 
-Check:
+1. Confirm you opened the exact URL printed by `up`, including the port.
+2. Run `brainpilot status`; it probes `/api/health`.
+3. If the backend is running but the browser cannot reach it, check firewall, VPN, and SSH forwarding.
+4. In Docker, confirm `docker compose ps` shows `main` as healthy and the host port mapping is correct.
+5. Hard-refresh the page and check the browser console for failed `/api` requests.
 
-- the API key is valid and not copied with extra spaces
-- the base URL matches your provider's expected endpoint
-- the selected protocol matches the provider
-- the model ID exists, for example `glm-5.2`
-- the machine can reach the provider network
+If the UI loads but every request fails, the backend process probably exited. Read `brainpilot logs -n 200` and restart with the same `--dir`.
 
-After changing the active provider, start a new session if the existing one still uses old settings.
+## 6. Provider returns `401 Unauthorized`
 
-## MCP Server Does Not Show Tools
+- Re-enter the key in **Settings → Providers**; remove leading/trailing spaces.
+- Confirm the key is active and has access to the selected model.
+- Check whether the gateway expects a different auth header or a key prefix.
+- In Docker, confirm the container received the key you think it did. `docker compose config` can show the resolved environment without printing secrets to a shared screen.
 
-Check:
+## 7. Provider returns `403 Forbidden`
 
-- the server name is unique and descriptive
-- the transport matches the server: `stdio`, `http`, or `sse`
-- the HTTP/SSE URL is reachable
-- auth headers or query tokens are correct
-- stdio command paths and arguments are valid
+The key is valid but lacks permission. Enable the model or endpoint in the provider console, check organization/project restrictions, or use a key with the required scope. A gateway may also block a model by policy even when the upstream key is valid.
 
-Create a new session after changing MCP settings.
+## 8. Provider returns `404 Not Found`
 
-## Clean No-key Smoke Run
+This is usually the base URL, not the key.
 
-Use mock mode to separate install problems from provider problems:
+- Compare the URL with the provider's curl example character by character.
+- Check whether `/v1` is required, duplicated, or missing.
+- Confirm you selected the protocol the endpoint implements.
+- For Azure, confirm the resource endpoint and deployment name, not just the model name.
+
+## 9. `model not found`
+
+List the models the endpoint actually serves:
 
 ```bash
-BP_MOCK=1 brainpilot up --dir ./bp-smoke-test --port 9011
+# OpenAI-compatible local server
+curl -s http://127.0.0.1:11434/v1/models
 ```
 
-If mock mode works, focus on provider or MCP configuration.
+Copy the exact ID. For Azure, the deployment name may differ from the underlying model name. For a gateway, check its model aliases.
 
-## Dataset download failed
+## 10. `400` mentioning `messages`, `input`, or `response_format`
 
-Use [Research datasets](./datasets) to check the selected download tools, access requirements, and retry flow. Tools must be installed on the machine running the backend. For an interrupted HTTP transfer, retain the `.part` file. A checksum-invalid file is preserved under a unique `.corrupt-…` name so the next retry can fetch fresh data. Check disk space before retaining large diagnostic copies.
+The protocol and the endpoint disagree. BrainPilot supports Anthropic Messages, OpenAI Completions, OpenAI Responses, and Azure OpenAI Responses. Selecting Responses against a Completions endpoint (or the reverse) produces schema errors that look like malformed requests. Change the protocol, then start a new session.
 
-If a completed dataset is missing files, reopen its details and rerun the same selection. Existing HTTP files are reused (and checked when a checksum is available); absent files can be fetched again. Provider-specific command downloads follow their tool's behavior.
+## 11. `context length exceeded`
 
-## Local knowledge base is not ready
+The prompt, history, attachments, and tool output exceed the model window. Try, in order:
 
-Uploading a PDF and preparing a searchable index are separate steps. Check **Settings → Knowledge Base** for missing environment/model setup, OCR or metadata credentials, and a failed indexing stage. The advanced log area shows technical details. Pausing log following does not stop an active build. See [Skills and Knowledge Base](./skills-knowledge-base).
+1. Start a new session.
+2. Remove large attachments or summarize them first.
+3. Lower the output limit.
+4. Choose a model with a larger context window.
+
+The 1M context option controls BrainPilot's runtime budget; it cannot exceed the model's native limit. Provider settings are frozen when a session starts, so recreate the session after changing them.
+
+## 12. Local model connection refused (especially in Docker)
+
+- Confirm the server is running and listening on the expected port.
+- From the host: `curl http://127.0.0.1:11434/v1/models`.
+- From the main container, `127.0.0.1` is the container itself. Use `http://host.docker.internal:11434/v1` on macOS/Windows, or the bridge gateway on Linux.
+- Make sure the server binds an interface reachable from the container, not only host loopback.
+- Check firewall rules between the container and the host.
+
+## 13. MCP server shows `failed`
+
+Open **Settings → Tools**, edit the server, and check its stderr. Common causes:
+
+- the command is not on the app's `PATH` (GUI apps often have a shorter `PATH`);
+- a relative script path or `cwd`;
+- a missing runtime or package;
+- the server writes logs to stdout, corrupting JSON-RPC.
+
+Use absolute paths for `command`, `args`, and `cwd`. A stdio server must keep stdout clean for protocol messages.
+
+## 14. MCP tools never appear
+
+- Save the server and **start a new session**; existing sessions do not pick up new tools.
+- Check that the server initialized without errors.
+- Check the tool's exposure: `hidden` and deferred tools are not directly visible.
+- Confirm the server name and tool name form the expected namespace.
+- Remove and re-add the server after fixing its configuration.
+
+## 15. `Unexpected token` or JSON parse errors from an MCP server
+
+The server wrote non-JSON text to stdout. Move all logging to stderr, then restart the session. This is especially common with CLI wrappers that print a banner on startup.
+
+## 16. `EACCES` or `EROFS` in the data directory
+
+The backend cannot write to `<BP_DATA_DIR>`.
+
+```bash
+ls -ld "$BP_DATA_DIR"
+touch "$BP_DATA_DIR/.write-test" && rm "$BP_DATA_DIR/.write-test"
+```
+
+Fix ownership or choose a writable directory with `--dir`. In Docker, check the bind mount's host permissions and whether the container user can write to it. Do not run the service as root just to bypass permissions.
+
+## 17. Docker daemon or Compose errors
+
+- `Cannot connect to the Docker daemon`: start Docker Desktop or `dockerd`.
+- `docker compose` not found: install Compose v2; the plugin is invoked as `docker compose`, not `docker-compose`.
+- Port conflict: change `BP_MAIN_PORT`/`BP_SANDBOX_PORT` in `.env`.
+- First build fails on network: check proxy, registry mirror, and free disk space.
+- `sandbox` unhealthy: inspect `docker compose logs sandbox` before restarting.
+
+## 18. Dataset download fails: missing tool
+
+Some dataset recipes require `wget`, DataLad (`git`, `git-annex`), or a provider-specific client. Install the named tool on the machine running the backend, then select **Check again** or restart BrainPilot so it picks up the new `PATH`.
+
+## 19. Trace shows a completed node but the artifact is missing
+
+- Open the artifact entry and check its verification status (`missing`, `unverified`).
+- Check whether the file was moved or deleted after the run.
+- Inspect the checkpoint; a `partial` checkpoint may have skipped the file.
+- Rerun the producing node instead of recreating the file by hand; a hand-made file has no provenance.
+- If you restored a checkpoint, check the change log and audit node.
+
+## 20. The agent stopped or the task was cancelled
+
+Wait for cancellation to settle before sending a new request. Check the Trace for the last completed node and any error message. Restarting the backend mid-tool-call can leave a `.part` file or an incomplete artifact; verify both before retrying. See [Read a Trace](./traces).
+
+## 21. Search returns no results
+
+The static docs search index is built with the site. In development or after a failed build, `static.json` may be missing or empty. Rebuild with `npm run docs:build`, then hard-refresh. If only one locale is empty, confirm that the translated pages exist and are listed in the matching `meta*.json`.
+
+## 22. Windows path or quoting problems
+
+- Prefer `C:\brainpilot-data` over a path with spaces or non-ASCII characters while diagnosing.
+- In PowerShell, quote paths containing spaces and avoid mixing `/` and `\`.
+- If you installed Node inside WSL but run `brainpilot` in PowerShell (or the reverse), the data directory and `PATH` are different. Pick one environment.
+
+## Mock works, real requests fail
+
+`BP_MOCK=1` bypasses the model provider. If mock mode works but a real run fails, the installation, UI, and runtime are probably fine; focus on provider URL, protocol, key, model ID, and network egress. Use **Test** on the provider card and `brainpilot logs -n 200` to see the HTTP status.
+
+## Still stuck?
+
+Open a bug report with:
+
+- the exact command and version;
+- OS and architecture;
+- the smallest prompt or file that reproduces it;
+- redacted logs and the Trace node ID;
+- what you already tried.
+
+Use the [bug report template](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=bug_report.yml). For a security vulnerability, use the private [Security tab](https://github.com/NeuroAIHub/BrainPilot/security) instead of a public issue.

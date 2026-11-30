@@ -1,0 +1,224 @@
+---
+title: CLI reference
+description: Commands, flags, environment variables, exit codes, and data paths for the brainpilot / bnpt command-line interface.
+---
+
+The `brainpilot` command starts and stops the local service, scaffolds configuration, tails logs, manages prompt overrides, and packages preview plugins. `bnpt` is an alias for the same executable.
+
+```bash
+brainpilot --help
+brainpilot up --help
+```
+
+When you call the CLI through `npm run`, put `--` before its flags:
+
+```bash
+npm run bp -- up --port 9005
+```
+
+## Global behavior
+
+| Item | Value |
+| --- | --- |
+| Default backend port | `9001` (`BP_PORT` overrides) |
+| Runtime port | backend port + 1 (`9002` by default) |
+| Default host | `127.0.0.1` |
+| Default data directory | `./brainpilot` |
+| Process model | Foreground by default; `up --detach` for background |
+| Success / failure | Exit code `0` on success, non-zero on error |
+
+Data directory resolution, highest priority first:
+
+1. `--dir <path>`
+2. `BP_DATA_DIR`
+3. `./brainpilot` in the current working directory
+
+## `brainpilot up`
+
+Start the backend and runtime, then open the UI.
+
+```bash
+brainpilot up [options]
+```
+
+| Option | Description |
+| --- | --- |
+| `-d, --dir <path>` | Data directory |
+| `-p, --port <n>` | Backend port; must be 1–65535. The runtime uses `port + 1` |
+| `--detach` | Run the backend in the background and return |
+| `--no-open` | Do not open the browser |
+| `--mode <mode>` | `local` (default), `static`, or `docker` |
+
+`--mode static` connects to an existing runtime through `BP_RUNTIME_URL`; it does not start a local sandbox. `--mode docker` selects the Docker orchestrator. For normal local use, omit `--mode`; a stray `BP_RUNTIME_URL` no longer changes the mode unless `BP_ORCHESTRATOR` is set explicitly.
+
+Examples:
+
+```bash
+# Foreground, custom data directory
+brainpilot up --dir ~/brainpilot-data
+
+# Background on a different port
+brainpilot up --detach --port 9010
+
+# Headless server
+brainpilot up --no-open
+```
+
+If a port is occupied, the command fails before starting. Stop the old process with `down`, or choose another port. The runtime port must also be free.
+
+## `brainpilot down`
+
+Stop the background backend and the runtime pid it recorded.
+
+```bash
+brainpilot down [-d <path>]
+```
+
+| Option | Description |
+| --- | --- |
+| `-d, --dir <path>` | Data directory used when the service was started |
+
+Use the same data directory as `up`. `down` is idempotent: if no pid file exists, it reports that no backend was found. Foreground processes are stopped with `Ctrl-C` instead.
+
+## `brainpilot status`
+
+Report process liveness, ports, health, and optional session/agent metrics.
+
+```bash
+brainpilot status [-d <path>] [-p <port>]
+```
+
+| Option | Description |
+| --- | --- |
+| `-d, --dir <path>` | Data directory |
+| `-p, --port <n>` | Override the persisted port |
+
+Port precedence is `--port`, then the persisted server state, then `BP_PORT`, then `9001`.
+
+## `brainpilot init`
+
+Scaffold the data directory and optionally persist provider settings without starting the server.
+
+```bash
+brainpilot init [options]
+```
+
+| Option | Description |
+| --- | --- |
+| `-d, --dir <path>` | Data directory |
+| `-p, --port <n>` | Default backend port to write into the scaffold |
+| `--api-key <key>` | Persist a provider key |
+| `--base-url <url>` | Persist a provider base URL |
+| `--model <id>` | Persist a default model ID |
+| `--api <protocol>` | `anthropic-messages`, `openai-completions`, `openai-responses`, or `azure-openai-responses` |
+
+Passing `--api-key` on the command line can leave the key in shell history. Prefer the Settings UI or an environment variable for real credentials.
+
+## `brainpilot logs`
+
+Print or follow the backend or runtime log.
+
+```bash
+brainpilot logs [options]
+```
+
+| Option | Description |
+| --- | --- |
+| `-d, --dir <path>` | Data directory |
+| `--runtime` | Read the runtime log instead of the backend log |
+| `-n, --lines <n>` | Number of trailing lines (default `200`) |
+| `-f, --follow` | Keep following the file (like `tail -f`) |
+
+Logs live under `<BP_DATA_DIR>/.runtime/logs/`. Redact keys, tokens, and participant identifiers before sharing a log excerpt.
+
+## `brainpilot template`
+
+Inspect and manage per-agent prompt overrides under `<BP_DATA_DIR>/bp_template/agents/<name>/prompt.md`.
+
+```bash
+brainpilot template list [-d <path>]
+brainpilot template diff [agent] [-d <path>]
+brainpilot template reset [agent] [-d <path>] [-y]
+```
+
+| Subcommand | Description |
+| --- | --- |
+| `list` | Show each built-in agent's drift state (`no-local`, `in-sync`, `drift`) |
+| `diff [agent]` | Show a unified diff between the local override and the built-in prompt |
+| `reset [agent]` | Write the built-in prompt to disk, backing up an existing override |
+
+`reset` without an agent resets every drifted agent. `-y, --yes` skips the confirmation prompt. Reset is destructive to local prompt edits; review the diff first.
+
+## `brainpilot plugin`
+
+Create, validate, test, and package Preview Plugin SDK v1 projects.
+
+```bash
+brainpilot plugin create <directory> --id <reverse-domain-id>
+brainpilot plugin validate [directory]
+brainpilot plugin pack [directory] [-o <output>]
+brainpilot plugin test [directory] [--environment local|cloud|browser]
+brainpilot plugin import <directory> [--format auto|codex|claude-code|pi-package] [-d <path>]
+```
+
+| Subcommand | Description |
+| --- | --- |
+| `create` | Scaffold a previewer plugin; `--id` is required and should be reverse-domain, for example `org.example.viewer` |
+| `validate` | Validate the plugin manifest |
+| `pack` | Validate and write a marketplace bundle; prints the output path and SHA-256 |
+| `test` | Run conformance and host-compatibility checks; exits non-zero on failure |
+| `import` | Import a local Codex, Claude Code, or Pi package into a data directory |
+
+`plugin import` resolves `-d` against the current directory and defaults to `./brainpilot`. `--format auto` detects the source format.
+
+## Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `BP_DATA_DIR` | Default data directory |
+| `BP_PORT` | Default backend port |
+| `BP_MOCK=1` | Deterministic mock agent; no provider key or API quota needed |
+| `BP_RUNTIME_URL` | Runtime URL for `--mode static` / hosted-style setups |
+| `BP_ORCHESTRATOR` | `local`, `static`, or `docker`; used when `--mode` is absent |
+| `ANTHROPIC_API_KEY` | Provider key fallback |
+| `ANTHROPIC_BASE_URL` | Anthropic-compatible gateway URL |
+| `ANTHROPIC_MODEL` | Default model ID |
+| `ANTHROPIC_CONTEXT_WINDOW` | Context-window budget |
+| `ANTHROPIC_MAX_TOKENS` | Output limit |
+| `BP_MODELS_JSON` | Path to a multi-provider model configuration |
+| `BP_MODEL_PROVIDER` | Provider name inside `BP_MODELS_JSON` |
+
+Precedence for provider settings is generally: user-configured `bp_template` settings, `brainpilot.config.json`, real environment variables, then `.env`. The selected provider profile is resolved first for a session; the legacy chain is a fallback.
+
+## Exit codes and automation
+
+- `0`: the command completed successfully.
+- Non-zero: invalid arguments, port conflict, missing runtime, plugin validation failure, or an unhandled error.
+- `Ctrl-C` stops a foreground process; shell exit status is typically `130`.
+
+For automation, prefer `up --detach` followed by `status` and a health check, and always pass the same `--dir`. Do not parse colored log output as a stable API.
+
+## Data paths
+
+```text
+<BP_DATA_DIR>/
+  bp_template/
+    providers.json
+    settings.json
+    mcp_servers.json
+    skills/
+    agents/<name>/prompt.md
+  workspaces/<session-id>/
+  data/
+  .runtime/
+    logs/
+    backend.pid
+    runtime.pid
+    server.json
+```
+
+## Next steps
+
+- [Install BrainPilot](./installation) if the command is not available yet.
+- [Configure providers](./providers) for model and protocol details.
+- [Troubleshoot](./troubleshooting) port, provider, and MCP failures.

@@ -1,0 +1,141 @@
+---
+title: Contributing
+description: Six ways to contribute to BrainPilot, the exact templates to use, and the checks to run before opening a pull request.
+---
+
+BrainPilot improves through code, documentation, skills, plugins, datasets, and precise bug reports. You do not need to be a maintainer to contribute, and you do not need to write code to make the docs better.
+
+## Six entry points
+
+| Entry | Good for | Start here |
+| --- | --- | --- |
+| **1. Report a bug** | A reproducible failure, crash, or wrong behavior | [Bug report template](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=bug_report.yml) |
+| **2. Request a feature** | A new capability or a design discussion | [Feature request template](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=feature_request.yml) |
+| **3. Improve documentation** | Fix a confusing step, add an example, translate a page | **Improve this page** at the bottom of any docs page, then open a PR |
+| **4. Contribute a skill** | Encode a validated methodology so agents can reuse it | [Skill contribution guide](./skills) and the `contribute-skill` [template](https://github.com/NeuroAIHub/BrainPilot/blob/main/packages/skills/skills/01_Meta-Skills/contribute-skill/SKILL.md) |
+| **5. Build a plugin** | Add a file previewer or an integration with a defined manifest | `brainpilot plugin create` and the [plugin SDK](https://github.com/NeuroAIHub/BrainPilot/tree/main/packages/plugin-sdk) |
+| **6. Contribute code** | Fix an issue, improve the runtime, or add a test | [Contributing guide](https://github.com/NeuroAIHub/BrainPilot/blob/main/CONTRIBUTING.md) and the [PR template](https://github.com/NeuroAIHub/BrainPilot/blob/main/.github/pull_request_template.md) |
+
+Security vulnerabilities are not a public issue. Use the private [Security tab](https://github.com/NeuroAIHub/BrainPilot/security).
+
+## Before you start
+
+- Search existing issues and pull requests to avoid duplicate work.
+- For a new feature or architecture change, open an issue **before** writing a large patch.
+- For a refactor-only change, ask a maintainer first; these are not accepted without a concrete reason.
+- Follow the project's respectful-collaboration expectations in the contributing guide.
+- Never put provider keys, MCP tokens, internal endpoints, or identifiable participant data in an issue, PR, screenshot, or test fixture.
+
+## Contribute documentation
+
+Documentation lives in `packages/docs`. English pages are `<slug>.mdx`; Simplified Chinese pages are `<slug>.zh-cn.mdx`. The sidebar is defined by `content/docs/meta.json` and `content/docs/meta.zh-cn.json`.
+
+1. Use **Improve this page** at the bottom of the page. It opens the exact source file on GitHub.
+2. Make the smallest coherent edit. Keep commands copy-pasteable and label placeholders such as `<your-api-key>`.
+3. Keep both languages aligned. Add or update the slug in both `meta*.json` files.
+4. If you add a page, add it to the docs page contract in `packages/docs/scripts/doc-manifest.mjs` when it is one of the core pages.
+5. Run:
+
+```bash
+npm run docs:check
+npm run docs:build
+```
+
+`docs:build` runs the static export, the locale alias generation, the page-presence checker, and the internal-link checker. A missing translation or a broken internal `href` fails the build.
+
+For a local preview:
+
+```bash
+npm run docs:dev -- --port 9692
+```
+
+Open `http://localhost:9692/docs/`. The docs dev server is separate from the product backend; do not reuse the product ports.
+
+## Contribute a skill
+
+A skill is a `SKILL.md` plus optional `references/` and `scripts/`. The full format, a minimal example, and a test checklist are in [Skills](./skills).
+
+1. Add `packages/skills/skills/<category>/<name>/SKILL.md`.
+2. Keep `description` specific enough that the agent can decide when to read it.
+3. Put long tables and literature notes under `references/`; keep numerical parameters cited.
+4. Build the package:
+
+```bash
+npm run build -w @brainpilot/skills
+```
+
+5. Open a PR with the test fixture and the observed output.
+
+If you prefer not to use Git, the `contribute-skill` meta-skill can draft a `SKILL.md` and submit it as an issue for review.
+
+## Build a plugin
+
+Preview plugins use the Plugin SDK v1 manifest and a constrained runtime. Start with the scaffold:
+
+```bash
+brainpilot plugin create ./my-plugin --id org.example.my-plugin
+brainpilot plugin validate ./my-plugin
+brainpilot plugin test ./my-plugin --environment local
+brainpilot plugin pack ./my-plugin
+```
+
+Include the manifest, the conformance output, and a screenshot or fixture in the PR. A plugin that reads files must document its path scope and failure behavior. Do not request broader permissions than the preview needs.
+
+## Contribute code
+
+```bash
+git clone https://github.com/NeuroAIHub/BrainPilot.git
+cd BrainPilot
+npm install
+npm run build
+```
+
+Create a branch from `main`:
+
+```bash
+git checkout -b fix/short-description main
+# or: feat/, docs/, ci/, chore/
+```
+
+Run the checks that match your change:
+
+```bash
+npm run typecheck
+BP_MOCK=1 npx vitest run
+( cd packages/web && npm test && npm run build )
+npm run docs:check && npm run docs:build
+```
+
+`BP_MOCK=1` selects a deterministic agent and does not consume API quota. If a check is not relevant, say why in the PR instead of skipping it silently.
+
+### Pull request checklist
+
+- Link the issue (`Closes #123`).
+- Explain the user-visible change and the risk.
+- Include a test that fails before the fix and passes after it, when the change is testable.
+- Update docs for new commands, flags, formats, or limitations.
+- Note what you did **not** verify, especially provider- or GPU-specific behavior.
+- Disclose AI assistance and confirm that you reviewed the generated code.
+- Keep the PR focused; separate refactors from behavior changes.
+
+## Review and merge
+
+A maintainer reviews the PR and CI must pass. Public CI is the merge gate; a maintainer may also run a broader regression before a release. Review comments are about the change, not the person. If a review request is unclear, ask for a concrete example or a failing test.
+
+## Translations
+
+Chinese pages are not a word-for-word mirror. Keep commands, field names, and error strings identical; translate the explanation. If a term has no settled translation, keep the English term in parentheses on first use. When you change a command in English, change it in Chinese in the same PR.
+
+## Template links
+
+- [Bug report](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=bug_report.yml)
+- [Feature request](https://github.com/NeuroAIHub/BrainPilot/issues/new?template=feature_request.yml)
+- [Pull request template](https://github.com/NeuroAIHub/BrainPilot/blob/main/.github/pull_request_template.md)
+- [Contributing guide](https://github.com/NeuroAIHub/BrainPilot/blob/main/CONTRIBUTING.md)
+- [Security policy](https://github.com/NeuroAIHub/BrainPilot/blob/main/SECURITY.md)
+
+## Next steps
+
+- [Write your first skill](./skills).
+- [Understand the docs IA and link checks](./development).
+- [Read a Trace](./traces) so your bug report includes the right evidence.

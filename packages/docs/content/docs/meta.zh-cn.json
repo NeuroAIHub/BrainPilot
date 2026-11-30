@@ -1,15 +1,30 @@
 {
   "title": "文档",
   "pages": [
+    "---开始---",
     "getting-started",
     "installation",
-    "datasets",
-    "research-workspace",
-    "docker",
     "providers",
+    "---指南---",
+    "data-inputs",
+    "skills",
     "mcp",
+    "datasets",
+    "docker",
     "skills-knowledge-base",
+    "---概念---",
+    "traces",
+    "privacy-security",
+    "---参考---",
+    "cli-reference",
+    "reproducible-bundle",
+    "---教程---",
+    "first-analysis",
+    "research-workspace",
+    "---故障排查---",
     "troubleshooting",
+    "---贡献---",
+    "contributing",
     "development"
   ]
 }

@@ -1,0 +1,224 @@
+---
+title: CLI 参考
+description: brainpilot / bnpt 命令、参数、环境变量、退出码和数据路径。
+---
+
+`brainpilot` 命令用于启动和停止本地服务、初始化配置、查看日志、管理 prompt 覆盖和打包预览插件。`bnpt` 是同一可执行文件的别名。
+
+```bash
+brainpilot --help
+brainpilot up --help
+```
+
+通过 `npm run` 调用 CLI 时，在参数前加 `--`：
+
+```bash
+npm run bp -- up --port 9005
+```
+
+## 全局行为
+
+| 项 | 值 |
+| --- | --- |
+| 默认后端端口 | `9001`（`BP_PORT` 可覆盖） |
+| 运行时端口 | 后端端口 + 1（默认 `9002`） |
+| 默认 host | `127.0.0.1` |
+| 默认数据目录 | `./brainpilot` |
+| 进程模型 | 默认前台；`up --detach` 后台 |
+| 成功/失败 | 成功退出码 `0`，错误非零 |
+
+数据目录解析优先级从高到低：
+
+1. `--dir <path>`
+2. `BP_DATA_DIR`
+3. 当前工作目录下的 `./brainpilot`
+
+## `brainpilot up`
+
+启动后端和运行时，然后打开 UI。
+
+```bash
+brainpilot up [options]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <path>` | 数据目录 |
+| `-p, --port <n>` | 后端端口，1–65535；运行时使用 `port + 1` |
+| `--detach` | 后台运行后端并返回 |
+| `--no-open` | 不打开浏览器 |
+| `--mode <mode>` | `local`（默认）、`static`、`docker` |
+
+`--mode static` 通过 `BP_RUNTIME_URL` 连接已有运行时，不启动本地沙箱。`--mode docker` 选择 Docker 编排器。正常本地使用不要传 `--mode`；除非显式设置 `BP_ORCHESTRATOR`，残留的 `BP_RUNTIME_URL` 不会再改变模式。
+
+示例：
+
+```bash
+# 前台，自定义数据目录
+brainpilot up --dir ~/brainpilot-data
+
+# 后台，换端口
+brainpilot up --detach --port 9010
+
+# 无头服务器
+brainpilot up --no-open
+```
+
+端口被占用时，命令会在启动前失败。先 `down` 停掉旧进程，或换端口。运行时端口也必须空闲。
+
+## `brainpilot down`
+
+停止后台后端及其记录的运行时 pid。
+
+```bash
+brainpilot down [-d <path>]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <path>` | 启动时使用的数据目录 |
+
+必须与 `up` 使用同一数据目录。`down` 是幂等的：没有 pid 文件时会报告未找到后端。前台进程用 `Ctrl-C` 停止。
+
+## `brainpilot status`
+
+报告进程存活、端口、健康状态，以及可选的会话/智能体指标。
+
+```bash
+brainpilot status [-d <path>] [-p <port>]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <path>` | 数据目录 |
+| `-p, --port <n>` | 覆盖持久化的端口 |
+
+端口优先级：`--port`，然后持久化 server state，然后 `BP_PORT`，最后 `9001`。
+
+## `brainpilot init`
+
+初始化数据目录，可选写入服务商配置，但不启动服务。
+
+```bash
+brainpilot init [options]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <path>` | 数据目录 |
+| `-p, --port <n>` | 写入脚手架的默认后端端口 |
+| `--api-key <key>` | 持久化服务商 key |
+| `--base-url <url>` | 持久化服务商 Base URL |
+| `--model <id>` | 持久化默认模型 ID |
+| `--api <protocol>` | `anthropic-messages`、`openai-completions`、`openai-responses`、`azure-openai-responses` |
+
+在命令行传 `--api-key` 可能留在 shell 历史里。真实凭证优先用 Settings UI 或环境变量。
+
+## `brainpilot logs`
+
+打印或跟随后端/运行时日志。
+
+```bash
+brainpilot logs [options]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <path>` | 数据目录 |
+| `--runtime` | 读运行时日志而不是后端日志 |
+| `-n, --lines <n>` | 末尾行数（默认 `200`） |
+| `-f, --follow` | 持续跟随（类似 `tail -f`） |
+
+日志位于 `<BP_DATA_DIR>/.runtime/logs/`。分享日志前先遮蔽 key、token 和受试者标识。
+
+## `brainpilot template`
+
+管理每个智能体的 prompt 覆盖：`<BP_DATA_DIR>/bp_template/agents/<name>/prompt.md`。
+
+```bash
+brainpilot template list [-d <path>]
+brainpilot template diff [agent] [-d <path>]
+brainpilot template reset [agent] [-d <path>] [-y]
+```
+
+| 子命令 | 说明 |
+| --- | --- |
+| `list` | 显示每个内置智能体的 drift 状态（`no-local`、`in-sync`、`drift`） |
+| `diff [agent]` | 显示本地覆盖与内置 prompt 的 unified diff |
+| `reset [agent]` | 把内置 prompt 写到磁盘，并备份已有覆盖 |
+
+不带 agent 的 `reset` 会重置所有 drift 的智能体。`-y, --yes` 跳过确认。reset 会破坏本地 prompt 修改；先看 diff。
+
+## `brainpilot plugin`
+
+创建、校验、测试和打包 Preview Plugin SDK v1 项目。
+
+```bash
+brainpilot plugin create <directory> --id <reverse-domain-id>
+brainpilot plugin validate [directory]
+brainpilot plugin pack [directory] [-o <output>]
+brainpilot plugin test [directory] [--environment local|cloud|browser]
+brainpilot plugin import <directory> [--format auto|codex|claude-code|pi-package] [-d <path>]
+```
+
+| 子命令 | 说明 |
+| --- | --- |
+| `create` | 生成预览插件脚手架；`--id` 必填，使用反向域名，例如 `org.example.viewer` |
+| `validate` | 校验插件 manifest |
+| `pack` | 校验并写出 marketplace bundle；打印输出路径和 SHA-256 |
+| `test` | 运行一致性和宿主兼容检查；失败时退出非零 |
+| `import` | 把本地 Codex、Claude Code 或 Pi 包导入数据目录 |
+
+`plugin import` 的 `-d` 相对当前目录解析，默认 `./brainpilot`。`--format auto` 自动检测来源格式。
+
+## 环境变量
+
+| 变量 | 作用 |
+| --- | --- |
+| `BP_DATA_DIR` | 默认数据目录 |
+| `BP_PORT` | 默认后端端口 |
+| `BP_MOCK=1` | 确定性 mock 智能体；不需要服务商 key，也不消耗 API 配额 |
+| `BP_RUNTIME_URL` | `--mode static`/托管式部署的运行时 URL |
+| `BP_ORCHESTRATOR` | `local`、`static`、`docker`；`--mode` 缺省时使用 |
+| `ANTHROPIC_API_KEY` | 服务商 key 回退 |
+| `ANTHROPIC_BASE_URL` | Anthropic 兼容网关 URL |
+| `ANTHROPIC_MODEL` | 默认模型 ID |
+| `ANTHROPIC_CONTEXT_WINDOW` | 上下文字预算 |
+| `ANTHROPIC_MAX_TOKENS` | 输出上限 |
+| `BP_MODELS_JSON` | 多服务商模型配置路径 |
+| `BP_MODEL_PROVIDER` | `BP_MODELS_JSON` 中的服务商名称 |
+
+服务商配置的优先级大致是：用户配置的 `bp_template`、`brainpilot.config.json`、真实环境变量、`.env`。会话优先解析选中的服务商 profile；旧链路是回退。
+
+## 退出码与自动化
+
+- `0`：命令成功。
+- 非零：参数错误、端口冲突、运行时缺失、插件校验失败或未处理错误。
+- `Ctrl-C` 停止前台进程；shell 退出状态通常是 `130`。
+
+自动化时优先 `up --detach`，再用 `status` 和健康检查；始终传同一个 `--dir`。不要把带颜色的日志输出当作稳定 API 解析。
+
+## 数据路径
+
+```text
+<BP_DATA_DIR>/
+  bp_template/
+    providers.json
+    settings.json
+    mcp_servers.json
+    skills/
+    agents/<name>/prompt.md
+  workspaces/<session-id>/
+  data/
+  .runtime/
+    logs/
+    backend.pid
+    runtime.pid
+    server.json
+```
+
+## 下一步
+
+- 命令还不存在时先[安装 BrainPilot](./installation)。
+- [配置模型服务](./providers)了解模型和协议。
+- [故障排查](./troubleshooting)处理端口、服务商和 MCP 问题。
