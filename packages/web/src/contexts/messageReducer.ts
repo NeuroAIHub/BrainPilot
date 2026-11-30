@@ -26,9 +26,7 @@ export function stripInternalTraceNarration(text: string): string {
 }
 
 function splitNoRenderContent(raw: string): { visible: string; pending?: string } {
-  let visible = stripInternalTraceNarration(
-    raw.replace(/<!--NO-RENDER-->[\s\S]*?<!--\/NO-RENDER-->/g, ""),
-  );
+  let visible = raw.replace(/<!--NO-RENDER-->[\s\S]*?<!--\/NO-RENDER-->/g, "");
   const openIndex = visible.indexOf(NO_RENDER_OPEN);
   if (openIndex >= 0) {
     return { visible: visible.slice(0, openIndex), pending: visible.slice(openIndex) };
@@ -42,7 +40,7 @@ function splitNoRenderContent(raw: string): { visible: string; pending?: string 
       return { visible: visible.slice(0, -length), pending: suffix };
     }
   }
-  return { visible: stripInternalTraceNarration(visible) };
+  return { visible };
 }
 
 /**
@@ -366,6 +364,7 @@ export function reduceMessagesForEvent(existing: ChatMessage[], event: WebSocket
       // replies. Synthesize the message so the content still renders.
       if (!existing.some((m) => m.id === id)) {
         const next = splitNoRenderContent(delta);
+        next.visible = stripInternalTraceNarration(next.visible);
         if (!next.visible && !next.pending) return existing;
         return [
           ...existing,
@@ -392,9 +391,10 @@ export function reduceMessagesForEvent(existing: ChatMessage[], event: WebSocket
         if (key && m.appliedStreamKeys?.includes(key)) return m;
         const raw = (m.content ?? "") + (m.suppressedContent ?? "") + delta;
         const next = splitNoRenderContent(raw);
+        const visible = m.role === "user" ? next.visible : stripInternalTraceNarration(next.visible);
         return withAppliedStreamKey({
           ...m,
-          content: next.visible,
+          content: visible,
           suppressedContent: next.pending,
         }, key);
       });
@@ -408,7 +408,8 @@ export function reduceMessagesForEvent(existing: ChatMessage[], event: WebSocket
         .map((m) => {
           if (m.id !== id) return m;
           const next = splitNoRenderContent((m.content ?? "") + (m.suppressedContent ?? ""));
-          return finalizeStreamMessage({ ...m, content: next.visible, suppressedContent: undefined });
+          const visible = m.role === "user" ? next.visible : stripInternalTraceNarration(next.visible);
+          return finalizeStreamMessage({ ...m, content: visible, suppressedContent: undefined });
         })
         .filter((m) => !(m.id === id && (m.content ?? "").trim() === ""));
     }
@@ -433,7 +434,8 @@ export function reduceMessagesForEvent(existing: ChatMessage[], event: WebSocket
       }
       const role = event.role === "assistant" || event.role === "system" ? event.role : "user";
       const rawContent = typeof event.delta === "string" ? event.delta : "";
-      const content = splitNoRenderContent(rawContent).visible;
+      const visible = splitNoRenderContent(rawContent).visible;
+      const content = role === "user" ? visible : stripInternalTraceNarration(visible);
       if (!content.trim() && rawContent.includes(NO_RENDER_OPEN)) return existing;
       return [
         ...existing,

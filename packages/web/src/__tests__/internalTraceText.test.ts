@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripInternalTraceNarration } from "../contexts/messageReducer";
+import { reduceMessagesForEvent, stripInternalTraceNarration } from "../contexts/messageReducer";
 
 describe("internal trace acknowledgements never reach the user", () => {
   it("removes a leaked acknowledgement and keeps the user-facing question", () => {
@@ -20,5 +20,15 @@ describe("internal trace acknowledgements never reach the user", () => {
   it("leaves ordinary scientific prose untouched", () => {
     const text = "位置野稳定性用 session1 与 session2 的 Pearson 相关衡量。";
     expect(stripInternalTraceNarration(text)).toBe(text);
+  });
+
+  it("never rewrites a user prompt", () => {
+    const next = reduceMessagesForEvent([], {
+      type: "TEXT_MESSAGE_CHUNK",
+      messageId: "user-1",
+      role: "user",
+      delta: "Trace recorded. 这是我自己写的提示词。",
+    } as never);
+    expect(next[0]?.content).toBe("Trace recorded. 这是我自己写的提示词。");
   });
 });

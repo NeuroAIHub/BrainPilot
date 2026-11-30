@@ -170,6 +170,17 @@ Stale local routing rule.`;
     expect(PERSONAS.engineer).not.toMatch(/auditor|audit-feedback-loop/i);
   });
 
+  it("principal defaults to a standard method when data and an analysis request are already supplied", () => {
+    const p = PERSONAS.principal!;
+    expect(p).toContain("Default method for supplied-data analysis");
+    expect(p).toMatch(/standard (?:method|approach)/i);
+    expect(p).toMatch(/state (?:the )?method and assumptions/i);
+    expect(p).toMatch(/ask (?:first )?only when/i);
+    expect(p).toMatch(/data (?:is|are) insufficient|materially ambiguous/i);
+    // A general policy, not a special case for one dataset.
+    expect(p).not.toMatch(/place cell|hippocamp|海马|place_cells/i);
+  });
+
   it("principal and writer personas keep internal status out of user-facing prose", () => {
     const pi = PERSONAS.principal!;
     const writer = PERSONAS.writer!;
