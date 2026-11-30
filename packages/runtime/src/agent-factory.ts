@@ -240,9 +240,34 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
 };
 
 type BashDefinition = ReturnType<PiSdk["createBashToolDefinition"]>;
-const MAX_FOREGROUND_BASH_TIMEOUT_SECONDS = 300;
 
-/** Preserve Pi's official Bash behavior while requiring a bounded foreground command. */
+export const DEFAULT_FOREGROUND_BASH_TIMEOUT_SECONDS = 120;
+export const MAX_FOREGROUND_BASH_TIMEOUT_SECONDS = 300;
+const BASH_TIMEOUT_LIMIT_NOTE =
+  "Timeout exceeded the maximum (300 seconds); the command was executed with a 300 second deadline.";
+
+function prependTimeoutLimitNote(result: unknown): unknown {
+  if (typeof result === "string") return `${BASH_TIMEOUT_LIMIT_NOTE}\n${result}`;
+  if (!result || typeof result !== "object") return result;
+  const record = result as Record<string, unknown>;
+  if (Array.isArray(record.content)) {
+    return {
+      ...record,
+      content: [{ type: "text", text: BASH_TIMEOUT_LIMIT_NOTE }, ...record.content],
+    };
+  }
+  if (typeof record.content === "string") {
+    return { ...record, content: `${BASH_TIMEOUT_LIMIT_NOTE}\n${record.content}` };
+  }
+  return result;
+}
+
+/**
+ * Preserve Pi's official Bash behavior while always bounding a foreground
+ * command. `timeout` is optional here (the successful production traffic
+ * overwhelmingly omits it); an omitted value means 120s and an oversized value
+ * is clamped to 300s. Non-numeric or sub-second deadlines still fail.
+ */
 export function wrapCancellableBash(
   officialBash: BashDefinition,
   controllers: Map<string, AbortController>,
@@ -261,11 +286,23 @@ export function wrapCancellableBash(
         timeout: {
           type: "number",
           minimum: 1,
-          maximum: MAX_FOREGROUND_BASH_TIMEOUT_SECONDS,
-          description: "Required foreground command deadline in seconds (maximum 300).",
+          description:
+            "Optional foreground command deadline in seconds (default 120, maximum 300; values above 300 run as 300).",
         },
       },
-      required: [...new Set([...required, "timeout"])],
+      required: required.filter((name) => name !== "timeout"),
+    },
+    // Pi coerces schema values before `execute` ("30" -> 30, true -> 1,
+    // null -> omitted). Reject a raw non-number here so the documented
+    // "must be a number" contract is enforced before that coercion.
+    prepareArguments: (input: unknown) => {
+      if (input && typeof input === "object" && !Array.isArray(input)) {
+        const timeout = (input as Record<string, unknown>).timeout;
+        if (timeout !== undefined && typeof timeout !== "number") {
+          throw new Error("bash timeout must be a number of at least 1 second");
+        }
+      }
+      return input;
     },
     async execute(
       toolCallId: string,
@@ -274,24 +311,31 @@ export function wrapCancellableBash(
       onUpdate?: (update: unknown) => void,
       context?: unknown,
     ): Promise<unknown> {
-      if (args.timeout === undefined) {
-        throw new Error("bash timeout is required; provide a deadline between 1 and 300 seconds");
-      }
+      const requestedTimeout = args.timeout;
+      const timeout = requestedTimeout === undefined
+        ? DEFAULT_FOREGROUND_BASH_TIMEOUT_SECONDS
+        : requestedTimeout;
       if (
-        typeof args.timeout !== "number"
-        || !Number.isFinite(args.timeout)
-        || args.timeout < 1
-        || args.timeout > MAX_FOREGROUND_BASH_TIMEOUT_SECONDS
+        typeof timeout !== "number"
+        || !Number.isFinite(timeout)
+        || timeout < 1
       ) {
-        throw new Error("bash timeout must be between 1 and 300 seconds");
+        throw new Error("bash timeout must be a number of at least 1 second");
       }
+      const exceededMaximum = timeout > MAX_FOREGROUND_BASH_TIMEOUT_SECONDS;
+      const effectiveArgs = exceededMaximum
+        ? { ...args, timeout: MAX_FOREGROUND_BASH_TIMEOUT_SECONDS }
+        : timeout === requestedTimeout
+          ? args
+          : { ...args, timeout };
       const controller = new AbortController();
       controllers.set(toolCallId, controller);
       try {
         const signal = runSignal
           ? AbortSignal.any([runSignal, controller.signal])
           : controller.signal;
-        return await officialBash.execute(toolCallId, args, signal, onUpdate, context);
+        const result = await officialBash.execute(toolCallId, effectiveArgs, signal, onUpdate, context);
+        return exceededMaximum ? prependTimeoutLimitNote(result) : result;
       } catch (error) {
         const raw = error instanceof Error ? error.message.trim() : String(error).trim();
         if (controller.signal.aborted && !runSignal?.aborted) {
