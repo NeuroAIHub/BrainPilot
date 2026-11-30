@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, CheckCircle2, Download, ExternalLink, Loader2, Power, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
 import type { InstalledPlugin, MarketplaceEntry } from "@brainpilot/plugin-sdk";
 import type { Locale } from "../../i18n/types";
 import type { TranslateVars } from "../../i18n/translate";
@@ -102,7 +102,7 @@ export function PluginDetailView({
               </span>
             ) : null}
           </div>
-          <button className="plugin-detail__close" onClick={onClose} title={t("marketplace.close")} type="button"><X size={17} /><span className="sr-only">{t("marketplace.close")}</span></button>
+          <button className="plugin-detail__close" onClick={onClose} title={t("marketplace.close")} type="button"><X size={16} /><span className="sr-only">{t("marketplace.close")}</span></button>
         </header>
         <div className="plugin-detail__body">
           <section>
@@ -141,7 +141,7 @@ export function PluginDetailView({
           {update?.previousVersion ? (
             <div className="plugin-detail__rollback">
               <button className="plugin-card__button plugin-card__button--ghost" disabled={busy} onClick={() => onRollback(entry.manifest.id)} type="button">
-                {t("marketplace.rollback")} · v{update.previousVersion}
+                <RotateCcw size={16} aria-hidden="true" />{t("marketplace.rollback")} · v{update.previousVersion}
               </button>
             </div>
           ) : null}
@@ -228,7 +228,7 @@ export function PluginDetailView({
               onClick={(event) => onUninstall(event.currentTarget, entry.manifest.id)}
               type="button"
             >
-              {t("marketplace.uninstall")}
+              <Trash2 size={16} aria-hidden="true" />{t("marketplace.uninstall")}
             </button>
           ) : null}
           <button
@@ -247,7 +247,7 @@ export function PluginDetailView({
             title={action === "enabled" ? t("marketplace.primary.disableHint") : undefined}
             type="button"
           >
-            {busy ? <Loader2 className="is-spinning" size={14} /> : action === "enabled" ? <CheckCircle2 size={14} /> : null}
+            {busy ? <Loader2 className="is-spinning" size={16} /> : action === "enabled" ? <CheckCircle2 size={16} /> : action === "install" ? <Download size={16} /> : action === "update" ? <ArrowUpCircle size={16} /> : <Power size={16} />}
             {t(primaryActionLabelKey(action))}
           </button>
         </footer>

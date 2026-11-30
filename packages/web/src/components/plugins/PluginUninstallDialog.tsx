@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { AlertTriangle, Trash2, X } from "lucide-react";
 import type { MarketplaceEntry } from "@brainpilot/plugin-sdk";
 import type { Locale } from "../../i18n/types";
 import type { TranslateVars } from "../../i18n/translate";
@@ -59,10 +59,10 @@ export function PluginUninstallDialog({
         </div>
         <footer className="plugin-detail__actions">
           <button ref={cancelRef} className="plugin-card__button plugin-card__button--ghost" onClick={onCancel} type="button">
-            {t("marketplace.uninstallCancel")}
+            <X size={16} aria-hidden="true" />{t("marketplace.uninstallCancel")}
           </button>
           <button className="plugin-card__button plugin-card__button--danger" onClick={onConfirm} type="button">
-            {t("marketplace.uninstall")}
+            <Trash2 size={16} aria-hidden="true" />{t("marketplace.uninstall")}
           </button>
         </footer>
       </section>

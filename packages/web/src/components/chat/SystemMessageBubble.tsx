@@ -75,7 +75,7 @@ export function SystemMessageBubble({
       data-level={level}
     >
       <div className="system-message__head">
-        <Icon size={15} className="system-message__icon" aria-hidden="true" />
+        <Icon size={16} className="system-message__icon" aria-hidden="true" />
         <span className="system-message__label">{restorePresentation?.title ?? t(labelKey)}</span>
         {agentLabel ? <span className="system-message__agent">{agentLabel}</span> : null}
       </div>
@@ -84,31 +84,31 @@ export function SystemMessageBubble({
         <div className="system-message__actions" aria-label={t("chat.errorRecovery.actions")}>
           {canRetry ? (
             <button disabled={busy} onClick={() => onRetry?.(failedPrompt!)} type="button">
-              <RefreshCw aria-hidden="true" size={13} />
+              <RefreshCw aria-hidden="true" size={16} />
               <span>{t("chat.errorRecovery.retry")}</span>
             </button>
           ) : null}
           {canEdit ? (
             <button disabled={busy} onClick={() => onEdit?.(failedPrompt!)} type="button">
-              <Pencil aria-hidden="true" size={13} />
+              <Pencil aria-hidden="true" size={16} />
               <span>{t("chat.errorRecovery.edit")}</span>
             </button>
           ) : null}
           {canStartNewChat ? (
             <button disabled={busy} onClick={() => onNewChat?.(failedPrompt)} type="button">
-              <MessageSquarePlus aria-hidden="true" size={13} />
+              <MessageSquarePlus aria-hidden="true" size={16} />
               <span>{t("chat.errorRecovery.newChat")}</span>
             </button>
           ) : null}
           {canChangeModel ? (
             <button disabled={busy} onClick={() => onChangeModel?.(failedPrompt)} type="button">
-              <SlidersHorizontal aria-hidden="true" size={13} />
+              <SlidersHorizontal aria-hidden="true" size={16} />
               <span>{t("chat.errorRecovery.changeModel")}</span>
             </button>
           ) : null}
           {canOpenSettings ? (
             <button disabled={busy} onClick={onOpenProviderSettings} type="button">
-              <Settings2 aria-hidden="true" size={13} />
+              <Settings2 aria-hidden="true" size={16} />
               <span>{t("chat.errorRecovery.providerSettings")}</span>
             </button>
           ) : null}

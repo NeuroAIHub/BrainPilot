@@ -47,14 +47,18 @@ function render(providers: ProviderProfile[]) {
 describe("UX3 — removing the only default model service", () => {
   it("keeps the remove button enabled for the only active provider", () => {
     const html = render([profile("only", { isActive: true })]);
-    const remove = html.match(/<button[^>]*>settings\.providers\.remove<\/button>/)?.[0] ?? "";
+    const remove = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
+      .map((match) => match[0])
+      .find((button) => button.includes("settings.providers.remove")) ?? "";
     expect(remove).toContain("settings.providers.remove");
     expect(remove).not.toContain("disabled");
   });
 
   it("keeps the active row's remove button disabled when another provider exists", () => {
     const html = render([profile("active", { isActive: true }), profile("other")]);
-    const buttons = [...html.matchAll(/<button[^>]*>settings\.providers\.remove<\/button>/g)].map((m) => m[0]);
+    const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
+      .map((match) => match[0])
+      .filter((button) => button.includes("settings.providers.remove"));
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toContain("disabled");
     expect(buttons[1]).not.toContain("disabled");

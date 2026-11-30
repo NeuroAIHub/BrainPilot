@@ -266,7 +266,7 @@ describe("hard requirement 3 — detail has the three fixed sections and folded 
       manifest: manifest({ permissions: ["read:workspace", "future:thing" as never] }),
     });
     const html = renderDetail(custom);
-    expect(html).toContain("其他能力：future:thing");
+    expect(html).toContain("其他权限：future:thing");
   });
 
   it("uses distinct upstream branch and upstream commit labels", () => {

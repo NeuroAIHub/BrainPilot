@@ -1,4 +1,4 @@
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Minus, Plus, RotateCcw, Route } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TraceNode } from "../../contracts/backend";
 import {
@@ -181,6 +181,7 @@ export function TraceGraphView({
   if (nodes.length === 0) {
     return (
       <div className="trace-empty">
+        <Route size={32} aria-hidden="true" />
         {emptyLabel ? <p>{emptyLabel}</p> : null}
         {emptyAction}
       </div>

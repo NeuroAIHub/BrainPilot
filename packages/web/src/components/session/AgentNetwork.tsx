@@ -7,6 +7,7 @@ import {
   Filter,
   Inbox,
   MessageSquare,
+  MessageSquarePlus,
   Network,
   Plus,
   Send,
@@ -40,6 +41,7 @@ import { GlobalOverview } from "./GlobalOverview";
 import { AnalyticsTab } from "./AnalyticsTab";
 import { TimelineTab } from "./TimelineTab";
 import { useT } from "../../i18n/useT";
+import { StatusIcon } from "../primitives/StatusIcon";
 import { HIDE_NON_FATAL_AGENT_ERRORS } from "../../contexts/messageFilters";
 import { useSessions } from "../../contexts/SessionContext";
 import {
@@ -470,13 +472,14 @@ export function AgentNetwork({
     return (
       <div className="agent-network agent-network--empty">
         <div className="agent-network__empty-state">
-          <Network size={28} />
+          <Network size={32} aria-hidden="true" />
           <p>{t("network.empty")}</p>
           <button
             className="agent-network__empty-action"
             onClick={startNewConversation}
             type="button"
           >
+            <MessageSquarePlus size={16} aria-hidden="true" />
             {t("network.emptyAction")}
           </button>
         </div>
@@ -569,6 +572,7 @@ export function AgentNetwork({
           <div className="agent-network__sparse-hint">
             <span>{t("network.sparseHint")}</span>
             <button className="agent-network__empty-action" onClick={startNewConversation} type="button">
+              <MessageSquarePlus size={16} aria-hidden="true" />
               {t("network.emptyAction")}
             </button>
           </div>
@@ -985,6 +989,7 @@ export function AgentDetail({
         </span>
         <h3>{displayAgentName(agent.name, t)}</h3>
         <span className={`agent-network__status-pill agent-network__status-pill--${isLive ? status : "dormant"}`}>
+          <StatusIcon status={isLive ? status : "idle"} />
           {statusLabel}
         </span>
       </header>
