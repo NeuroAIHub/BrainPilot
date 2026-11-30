@@ -48,19 +48,27 @@ describe("feedback-case-02 send feedback", () => {
     expect(translate("zh-CN", toast.key, toast.vars)).toContain("正在工作");
   });
 
-  it.fails("still shows a waiting line after 15 seconds with no model event", () => {
-    // Current behavior: after the POST is accepted `canSend` is true again and
-    // `resolveComposerStatus` returns no line at all; the optimistic user row
-    // is not a running agent and no assistant row is streaming yet, so the
-    // "正在工作" toast is not rendered either.
-    // Expected behavior: an awaiting-first-event state keeps an explicit
-    // waiting line visible until the first model event (or timeout) arrives.
-    const lines = resolveComposerStatus({
+  it("still shows a waiting line after 15 seconds with no model event", () => {
+    // After the POST is accepted the composer keeps one informational line
+    // until a model event (or another dismissal condition) arrives.
+    const justSent = resolveComposerStatus({
+      ...base,
+      canSend: true,
+      awaitingFirstEvent: true,
+      silentForMs: 0,
+    });
+    expect(hintText(justSent)).toContain("已发送");
+    expect(hintText(justSent)).toContain("等模型回应");
+    expect(hintText(justSent)).not.toContain("模型还没回应");
+
+    const silent = resolveComposerStatus({
       ...base,
       canSend: true,
       awaitingFirstEvent: true,
       silentForMs: 15_000,
-    } as never);
-    expect(hintText(lines)).toMatch(/等待|仍在|处理中/);
+    });
+    expect(hintText(silent)).toContain("模型还没回应");
+    expect(hintText(silent)).toContain("还在等");
+    expect(hintText(silent)).toContain("可以先停下");
   });
 });

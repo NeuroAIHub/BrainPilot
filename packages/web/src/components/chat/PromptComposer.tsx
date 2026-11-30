@@ -53,7 +53,8 @@ import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { RunningScriptsPanel } from "./RunningScriptsPanel";
 import { selectActiveScripts } from "./runningScripts";
 import { resolveComposerProviderNotice, type ProviderListPhase } from "./noProviderBanner";
-import { resolveComposerStatus } from "./composerStatus";
+import { resolveComposerStatus, SENT_WAIT_SLOW_MS } from "./composerStatus";
+import { reduceSentWait, type SentWaitState } from "./sentWait";
 import { DEFAULT_SUGGESTION_ICONS, DEFAULT_SUGGESTION_KEYS } from "./defaultSuggestions";
 import { OnboardingCard } from "./OnboardingCard";
 import {
@@ -356,6 +357,53 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const removeResourceChip = (tab: SessionResourceTab, id: string) => {
     persistResourceSelection(toggleResource(resourceSelection, tab, id, false));
   };
+  // "Sent, waiting for the model" is display-only. The 15s timer below switches
+  // the copy; it never aborts, retries or mutates the request (the idle timeout
+  // belongs to the runtime's BP_PROMPT_IDLE_TIMEOUT_MS).
+  const [sentWait, setSentWait] = useState<SentWaitState | null>(null);
+  const [sentWaitSlow, setSentWaitSlow] = useState(false);
+  useEffect(() => {
+    setSentWait((current) => reduceSentWait(current, {
+      type: "session-changed",
+      sessionId: sessionId ?? DRAFT_SESSION_ID,
+    }));
+  }, [sessionId]);
+  useEffect(() => {
+    if (!sentWait) {
+      setSentWaitSlow(false);
+      return;
+    }
+    const remaining = SENT_WAIT_SLOW_MS - (Date.now() - sentWait.startedAt);
+    if (remaining <= 0) {
+      setSentWaitSlow(true);
+      return;
+    }
+    setSentWaitSlow(false);
+    const timer = window.setTimeout(() => setSentWaitSlow(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [sentWait]);
+  useEffect(() => {
+    if (!sentWait || sentWait.sessionId !== sessionId) return;
+    const userIndex = messages.findIndex((message) => message.id === sentWait.userMessageId);
+    if (userIndex < 0) return;
+    if (messages.slice(userIndex + 1).some((message) => message.role !== "user")) {
+      setSentWait((current) => reduceSentWait(current, { type: "model-event" }));
+    }
+  }, [messages, sentWait, sessionId]);
+  useEffect(() => {
+    if (!sentWait) return;
+    if (runActive && !runActive.active) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-ended", atMs: runActive.atMs }));
+    } else if (workActive && !workActive.active) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-ended", atMs: workActive.atMs }));
+    }
+  }, [runActive, workActive, sentWait]);
+  useEffect(() => {
+    if (sentWait && error) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-error" }));
+    }
+  }, [error, sentWait]);
+
   const resourceChips = selectedResourceChips(resourceSelection, resourceCatalog);
   const resourceChipView = visibleResourceChips(resourceChips, resourceChipsExpanded);
   const showResourceChips = resourceChips.length > 0;
@@ -891,6 +939,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     // Make sure the latest resource replacement has landed before the turn
     // starts; the message POST itself carries no resource scope.
     await resourcePersistRef.current.catch(() => {});
+    setSentWait(null);
     const result = await sendPrompt(`${notice}${content}`, {
       providerId: activeProvider?.id,
       modelId: selectedModel || undefined,
@@ -902,6 +951,15 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
         ...current,
         [sessionId]: [...(current[sessionId] ?? []), { id: result.messageId!, content }],
       }));
+    }
+    if (result.ok && !result.queued && result.sessionId && result.messageId) {
+      // Only after the runtime accepted the POST: from here the composer keeps
+      // one informational line until the first model event (or an exit below).
+      setSentWait({
+        sessionId: result.sessionId,
+        startedAt: Date.now(),
+        userMessageId: result.messageId,
+      });
     }
     // #106: a failed/timed-out send must not silently eat the user's input.
     // Restore the draft (and attachment chips) so they can retry without
@@ -1222,6 +1280,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     requestAnimationFrame(focusComposerAtEnd);
   };
 
+  const sentWaitActive = Boolean(sentWait && sentWait.sessionId === sessionId);
   const statusLines = resolveComposerStatus({
     runError: error,
     operationError: composerError,
@@ -1234,7 +1293,14 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     draftModelUnavailable,
     sandboxRunning: sandboxStatus === "running",
     isConnected,
+    awaitingFirstEvent: sentWaitActive,
+    silentForMs: sentWaitActive && sentWaitSlow ? SENT_WAIT_SLOW_MS : 0,
   });
+
+  const stopCurrentRun = () => {
+    setSentWait((current) => reduceSentWait(current, { type: "stopped" }));
+    void interruptCurrent();
+  };
 
   const recoveryBusy = !canSend || workActive?.active === true;
   return (
@@ -1354,7 +1420,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             turnTiming={turnTiming}
             runningAgents={runningAgents}
             groupExpertActivity
-            onRetryCancel={() => void interruptCurrent()}
+            onRetryCancel={stopCurrentRun}
             onRetryMessage={(prompt) => void retryFailedPrompt(prompt)}
             onEditMessage={editFailedPrompt}
             onChangeModel={changeModelForFailedPrompt}
@@ -1384,7 +1450,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               <button
                 className="agent-running-toast__stop"
                 type="button"
-                onClick={() => void interruptCurrent()}
+                onClick={stopCurrentRun}
                 disabled={isInterrupting}
                 aria-label={t("chat.aria.stop")}
                 title={t("chat.aria.stop")}
@@ -1400,7 +1466,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           messages={visibleMessages}
           activeTools={activeTools}
           onStopScript={(id) => void interruptTool(id)}
-          onStopTask={() => void interruptCurrent()}
+          onStopTask={stopCurrentRun}
           isStoppingTask={isInterrupting}
           stoppingToolIds={interruptingToolIds}
         />
