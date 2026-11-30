@@ -65,7 +65,6 @@ describe("feedback-case-03 reconnect", () => {
 
     // Current behavior: "正在连接实时通道。" (no explicit disconnect copy).
     // Expected behavior: name the break and the automatic reconnect.
-    expect(text).toContain("连接断了");
-    expect(text).toContain("正在重连");
+    expect(text).toBe("重新连接中…");
   });
 });

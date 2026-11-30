@@ -696,7 +696,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
           <header className="demo-landing__header">
             <span className="workspace-panel__eyebrow">{t("demo.eyebrow")}</span>
             <h1>{t("demo.landing.heading")}</h1>
-            <p>{t("demo.landing.subtitle")}</p>
           </header>
           {error ? <p className="demo-landing__error">{error}</p> : null}
           <div className="demo-landing__cards">
@@ -705,7 +704,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 <MessageSquare size={16} />
                 <h2>{t("demo.landing.fromSession.title")}</h2>
               </div>
-              <p>{t("demo.landing.fromSession.desc")}</p>
               <p className="demo-card__privacy">{t("demo.privacyNotice")}</p>
               <div className="demo-card__sessions">
                 {sessions.length === 0 ? (
@@ -731,7 +729,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 <FileUp size={16} />
                 <h2>{t("demo.landing.import.title")}</h2>
               </div>
-              <p>{t("demo.landing.import.desc")}</p>
               <button
                 className={`demo-dropzone ${dragOver ? "is-dragover" : ""}`}
                 disabled={busy}

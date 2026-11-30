@@ -50,6 +50,8 @@ export function SessionResourcesPanel({
 }) {
   const items = filterResourceItems(catalogItemsForTab(catalog, tab), query);
   const count = selectedResourceCount(selection);
+  // A per-row source badge only carries information when the list mixes sources.
+  const showSource = tab !== "datasets" && new Set(items.map((item) => item.source)).size > 1;
 
   return (
     <div
@@ -70,7 +72,9 @@ export function SessionResourcesPanel({
         </button>
       </header>
 
-      <p className="session-resources-hint">{t("chat.resources.hint")}</p>
+      <p className="session-resources-hint">
+        {t(tab === "datasets" ? "chat.resources.unsupported" : "chat.resources.hint")}
+      </p>
 
       <div aria-label={t("chat.resources.title")} className="session-resources-tabs" role="tablist">
         {TABS.map((item) => (
@@ -127,14 +131,12 @@ export function SessionResourcesPanel({
                 <span className="session-resource-row__name">{item.name}</span>
                 <small>{item.description}</small>
               </span>
-              <span className={`session-resource-row__source ${item.source === "installed" ? "is-installed" : ""}`}>
-                {t(item.source === "installed" ? "chat.resources.source.installed" : "chat.resources.source.builtin")}
-              </span>
-              {disabled ? (
-                <span className="session-resource-row__unsupported">
-                  {item.disabledReason ?? t("chat.resources.unsupported")}
+              {showSource ? (
+                <span className={`session-resource-row__source ${item.source === "installed" ? "is-installed" : ""}`}>
+                  {t(item.source === "installed" ? "chat.resources.source.installed" : "chat.resources.source.builtin")}
                 </span>
-              ) : checked ? (
+              ) : null}
+              {checked && !disabled ? (
                 <Check aria-hidden="true" className="session-resource-row__check" size={13} />
               ) : null}
             </label>

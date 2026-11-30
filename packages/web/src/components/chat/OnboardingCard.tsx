@@ -1,10 +1,10 @@
-import { Check, Lightbulb, Server, Sparkles, X, type LucideIcon } from "lucide-react";
+import { Server, Sparkles, X, type LucideIcon } from "lucide-react";
 import type { OnboardingStepDone } from "./onboarding";
 
 export type { OnboardingStepDone } from "./onboarding";
 
 interface OnboardingCardProps {
-  /** Completion for steps 1–2; the third item is a tip and never ticks. */
+  /** Completion for steps 1–2. Completed steps are not rendered. */
   steps: OnboardingStepDone;
   /** Same handler as the existing "Add model service" banner CTA. */
   onAddProvider: (trigger: HTMLButtonElement) => void;
@@ -26,9 +26,8 @@ const STEPS: readonly OnboardingStepDefinition[] = [
 ];
 
 /**
- * Compact first-screen guide. Steps 1 and 2 are actionable checklist items;
- * the Process explanation is a tip (D02), not a third step that can never be
- * ticked. Keeping it outside the ordered list removes the checkbox semantics.
+ * Compact first-screen checklist. Completed items disappear; when every item
+ * is done the whole card disappears, so the first screen carries no leftovers.
  */
 export function OnboardingCard({
   steps,
@@ -37,6 +36,11 @@ export function OnboardingCard({
   onDismiss,
   t,
 }: OnboardingCardProps) {
+  const visible = STEPS.map((step, index) => ({ step, index })).filter(
+    ({ index }) => steps[index] !== true,
+  );
+  if (visible.length === 0) return null;
+
   return (
     <section
       className="onboarding-card"
@@ -57,22 +61,14 @@ export function OnboardingCard({
         </button>
       </div>
       <ol className="onboarding-card__steps">
-        {STEPS.map((step, index) => {
-          const done = steps[index] === true;
+        {visible.map(({ step }) => {
           const Icon = step.icon;
-          const className = `onboarding-card__step${done ? " onboarding-card__step--done" : ""}`;
           const body = (
             <>
               <span className="onboarding-card__icon">
                 <Icon aria-hidden="true" size={16} />
               </span>
               <span className="onboarding-card__label">{t(step.labelKey)}</span>
-              {done ? (
-                <span className="onboarding-card__status">
-                  <Check aria-hidden="true" className="onboarding-card__check" size={14} />
-                  <span className="sr-only">{t("chat.onboarding.completed")}</span>
-                </span>
-              ) : null}
             </>
           );
 
@@ -81,8 +77,7 @@ export function OnboardingCard({
               {step.action === "provider" ? (
                 <button
                   type="button"
-                  className={className}
-                  data-done={done ? "true" : undefined}
+                  className="onboarding-card__step"
                   onClick={(event) => onAddProvider(event.currentTarget)}
                 >
                   {body}
@@ -90,8 +85,7 @@ export function OnboardingCard({
               ) : (
                 <button
                   type="button"
-                  className={className}
-                  data-done={done ? "true" : undefined}
+                  className="onboarding-card__step"
                   onClick={onFocusComposer}
                 >
                   {body}
@@ -101,11 +95,6 @@ export function OnboardingCard({
           );
         })}
       </ol>
-      <p className="onboarding-card__tip" data-testid="onboarding-tip">
-        <span className="onboarding-card__tip-badge">{t("chat.onboarding.tip")}</span>
-        <Lightbulb aria-hidden="true" className="onboarding-card__icon" size={16} />
-        <span className="onboarding-card__label">{t("chat.onboarding.step.track")}</span>
-      </p>
     </section>
   );
 }

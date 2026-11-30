@@ -68,8 +68,7 @@ export function classifyAgentError(raw: string): AgentErrorKind {
 }
 
 /** Product-level recovery message for a missing provider/key. */
-const NO_PROVIDER_MESSAGE =
-  "还没有模型服务。请打开 设置 → 模型服务 添加一个。";
+const NO_PROVIDER_MESSAGE = "未配置模型服务";
 
 /** Heuristics for the "no key / no provider configured" class of error. */
 function isNoProviderError(raw: string): boolean {
@@ -100,48 +99,10 @@ function parseProviderError(raw: string): NormalizedAgentError | undefined {
   if (!m) return undefined;
   const status = m[1];
 
-  let providerMsg = extractProviderMessage(raw);
-  // Guard against echoing the whole blob back as the "message" — if the
-  // extracted text still looks like a JSON dump, drop it and keep only the code.
-  if (providerMsg && /[{}]/.test(providerMsg)) providerMsg = undefined;
-
-  const headline = providerMsg
-    ? `provider 拒绝请求 (${status}): ${providerMsg}`
-    : `provider 拒绝请求 (HTTP ${status})。详情见下方展开。`;
+  // Provider internals stay in `details`; the headline is a short status line.
+  const headline = `请求被拒绝（${status}）`;
 
   return { message: headline, details: raw.trim() };
-}
-
-/**
- * Best-effort pull of the provider's own human-readable message out of an
- * error blob. Tries to JSON.parse a `{...}` substring and read common shapes
- * (`error.message`, `message`, `error` as string); falls back to undefined.
- */
-function extractProviderMessage(raw: string): string | undefined {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return undefined;
-  try {
-    const obj = JSON.parse(raw.slice(start, end + 1)) as unknown;
-    const msg = pickMessage(obj);
-    return msg?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function pickMessage(obj: unknown): string | undefined {
-  if (!obj || typeof obj !== "object") return undefined;
-  const o = obj as Record<string, unknown>;
-  if (typeof o.message === "string") return o.message;
-  const err = o.error;
-  if (typeof err === "string") return err;
-  if (err && typeof err === "object") {
-    const e = err as Record<string, unknown>;
-    if (typeof e.message === "string") return e.message;
-    if (typeof e.code === "string") return e.code;
-  }
-  return undefined;
 }
 
 /**

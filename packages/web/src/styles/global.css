@@ -3380,6 +3380,12 @@ button.onboarding-card__step:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+.system-message__hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
 .system-message__actions {
   display: flex;
   flex-wrap: wrap;

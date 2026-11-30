@@ -585,7 +585,6 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
       <header className="plugin-market__hero">
         <div>
           <h1 id="plugin-market-title">{t(header.titleKey)}</h1>
-          <p>{t(header.subtitleKey)}</p>
         </div>
         <button className="plugin-market__refresh" disabled={loading} onClick={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()} title={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")} type="button">
           <RefreshCw className={loading ? "is-spinning" : ""} size={16} />
@@ -651,10 +650,6 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
             />
           ) : null}
         </div>
-
-        {header.noteKey ? (
-          <p className="plugin-market__tab-note">{t(header.noteKey)}</p>
-        ) : null}
 
         {category !== "datasets" ? (
           category === "plugins" ? (

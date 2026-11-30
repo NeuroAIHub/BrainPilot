@@ -107,6 +107,9 @@ export function SystemMessageBubble({
         {agentLabel ? <span className="system-message__agent">{agentLabel}</span> : null}
       </div>
       <p className="system-message__text">{message}</p>
+      {writeDenied ? (
+        <p className="system-message__hint">{t("chat.system.writeDeniedHint")}</p>
+      ) : null}
       {category ? (
         <div className="system-message__actions" aria-label={t("chat.errorRecovery.actions")}>
           {canRetry ? (

@@ -3,7 +3,7 @@ import { defineMessages } from "../types";
 export default defineMessages(
   {
     // AnalyticsTab
-    "analytics.empty": "暂无数据。智能体开始通信后这里会出现统计图表。",
+    "analytics.empty": "暂无数据",
     "analytics.card.totalMessages": "消息总数",
     "analytics.card.activeAgents": "活跃智能体",
     "analytics.card.runningNow": "{count} 个正在运行",
@@ -34,7 +34,7 @@ export default defineMessages(
     "analytics.aria.latency": "响应延迟箱线图",
     "analytics.aria.heatmap": "智能体活动热力图",
     // TimelineTab
-    "timeline.empty": "暂无消息。智能体开始通信后这里会出现时间轴。",
+    "timeline.empty": "暂无消息",
     "timeline.fit": "适应",
     "timeline.filter.delegate": "委派",
     "timeline.filter.result": "结果",
@@ -50,11 +50,11 @@ export default defineMessages(
     "overview.avgResponse": "平均响应",
     "overview.median": "中位数 {value}",
     "overview.lastActivity": "最近活动",
-    "overview.tipPrefix": "点击步骤或消息链接查看详情，或切换到 ",
-    "overview.tipSuffix": " 看更多。",
+    "overview.tipPrefix": "",
+    "overview.tipSuffix": "",
   },
   {
-    "analytics.empty": "No data yet. Charts will appear here once agents start communicating.",
+    "analytics.empty": "No data",
     "analytics.card.totalMessages": "Total messages",
     "analytics.card.activeAgents": "Active agents",
     "analytics.card.runningNow": "{count} running now",
@@ -84,7 +84,7 @@ export default defineMessages(
     "analytics.aria.types": "Message type distribution",
     "analytics.aria.latency": "Response latency box plot",
     "analytics.aria.heatmap": "Agent activity heatmap",
-    "timeline.empty": "No messages yet. A timeline will appear here once agents start communicating.",
+    "timeline.empty": "No messages",
     "timeline.fit": "Fit",
     "timeline.filter.delegate": "delegate",
     "timeline.filter.result": "result",
@@ -100,7 +100,7 @@ export default defineMessages(
     "overview.avgResponse": "Avg response",
     "overview.median": "median {value}",
     "overview.lastActivity": "Last activity",
-    "overview.tipPrefix": "Open a step or message to see details, or switch to ",
-    "overview.tipSuffix": " for more.",
+    "overview.tipPrefix": "",
+    "overview.tipSuffix": "",
   },
 );

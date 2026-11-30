@@ -10,10 +10,9 @@ describe("normalizeAgentError (#45)", () => {
     "  /home/u/app/node_modules/@earendil-works/pi-coding-agent/docs/models.md",
   ].join("\n");
 
-  it("replaces the no-key SDK error with a Settings → 模型服务 message", () => {
+  it("replaces the no-key SDK error with a short product status", () => {
     const out = normalizeAgentError(noKeyRaw);
-    expect(out.message).toContain("还没有模型服务");
-    expect(out.message).toContain("设置 → 模型服务");
+    expect(out.message).toBe("未配置模型服务");
   });
 
   it("never leaks /login or node_modules paths for the no-key case", () => {
@@ -90,8 +89,8 @@ describe("normalizeAgentError — provider HTTP errors (#97)", () => {
 
   it("produces a concise localized headline, not the raw blob", () => {
     const out = normalizeAgentError(raw401);
-    expect(out.message).toContain("401");
-    expect(out.message).toContain("invalid api key");
+    expect(out.message).toBe("请求被拒绝（401）");
+    expect(out.details).toContain("invalid api key");
     // The primary message must not be the full escaped JSON dump.
     expect(out.message).not.toContain('{"error"');
   });
@@ -112,8 +111,8 @@ describe("normalizeAgentError — provider HTTP errors (#97)", () => {
   it("handles a 5xx with a string error field", () => {
     const raw = '503 {"error":"service unavailable"}';
     const out = normalizeAgentError(raw);
-    expect(out.message).toContain("503");
-    expect(out.message).toContain("service unavailable");
+    expect(out.message).toBe("请求被拒绝（503）");
+    expect(out.details).toContain("service unavailable");
     expect(out.details).toBe(raw);
   });
 
@@ -128,7 +127,7 @@ describe("normalizeAgentError — provider HTTP errors (#97)", () => {
 
 describe("compaction failure classification", () => {
   it("keeps a provider error code when its HTTP body has no message", () => {
-    expect(normalizeAgentError('400 {"error":{"code":"data_inspection_failed"}}').message)
+    expect(normalizeAgentError('400 {"error":{"code":"data_inspection_failed"}}').details)
       .toContain("data_inspection_failed");
   });
   it("treats a rejected summary as fatal while preserving Pi's narrow transient 400", () => {

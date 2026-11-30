@@ -235,8 +235,8 @@ describe("hard requirement 2 — built-in Chinese names and purposes override th
 describe("hard requirement 3 — detail has the three fixed sections and folded advanced info", () => {
   it("orders what-it-does, what-it-accesses, advanced, with advanced collapsed by default", () => {
     const html = renderDetail(nifti);
-    const does = html.indexOf("它能帮你做什么");
-    const accesses = html.indexOf("它会访问什么");
+    const does = html.indexOf(zh["marketplace.details.whatItDoes"]);
+    const accesses = html.indexOf(zh["marketplace.details.whatItAccesses"]);
     const advanced = html.indexOf("高级信息");
     expect(does).toBeGreaterThan(-1);
     expect(accesses).toBeGreaterThan(does);
@@ -249,7 +249,7 @@ describe("hard requirement 3 — detail has the three fixed sections and folded 
     const html = renderDetail(nifti);
     const advanced = html.indexOf("高级信息");
     const main = html.slice(0, html.lastIndexOf("<details", advanced));
-    expect(main).toContain("读取你工作区里的文件");
+    expect(main).toContain("读取工作区文件");
     expect(main).not.toContain("read:workspace");
     expect(html.slice(advanced)).toContain("read:workspace");
   });
@@ -298,11 +298,11 @@ describe("hard requirement 4 — local-code plugins confirm trust before enablin
     );
     expect(html).toContain("启用前确认");
     expect(html).toContain("后台任务监控");
-    expect(html).toContain("读取你工作区里的文件");
-    expect(html).toContain("在后台运行程序并汇报结果");
-    expect(html).toContain("在你的电脑上运行代码");
+    expect(html).toContain("读取工作区文件");
+    expect(html).toContain("后台运行并汇报");
+    expect(html).toContain("插件将在本机运行代码");
     expect(html).toContain("取消");
-    expect(html).toContain("信任并启用");
+    expect(html).toContain("信任启用");
   });
 
   it("closes on Escape and returns focus to the trigger or its replacement", () => {
@@ -361,7 +361,7 @@ describe("hard requirement 5 — marketplace and settings report the same instal
   });
 
   it("announces that the change takes effect in new conversations", () => {
-    expect(zh["marketplace.enabledNotice"]).toContain("新对话起生效");
+    expect(zh["marketplace.enabledNotice"]).toBe("新对话生效");
     expect(en["marketplace.enabledNotice"]).toMatch(/new conversations/i);
     const text = source("../components/plugins/PluginMarketplace.tsx");
     expect(text).toContain('aria-live="polite"');
@@ -475,7 +475,7 @@ describe("hard requirement 8 — zh/en parity and jargon-free plugin copy", () =
   });
 
   it("keeps the required trust phrase without the old question ending", () => {
-    expect(zh["marketplace.executionTrustConfirm"]).toContain("在你的电脑上运行代码");
+    expect(zh["marketplace.executionTrustConfirm"]).toContain("在本机运行代码");
     expect(zh["marketplace.executionTrustConfirm"]).not.toContain("是否继续");
     expect(zh["marketplace.executionTrustConfirm"]).not.toContain("宿主进程");
   });

@@ -28,17 +28,17 @@ describe("agent dir error notice", () => {
   it("explains the permission problem and the concrete fix in Chinese", () => {
     const { renderer, output } = renderNotice("zh-CN");
     expect(output).toContain("/tmp/bp-data/.runtime/pi-agent");
-    expect(output).toContain("没有权限写入它的配置目录");
-    expect(output).toContain("请检查该文件夹的权限，或在启动时指定另一个数据目录");
-    expect(output).toContain("复制诊断信息");
+    expect(output).toContain("无法写入配置目录");
+    expect(output).toContain("检查目录权限或更换数据目录");
+    expect(output).toContain("复制诊断");
     expect(output).not.toContain("Internal Server Error");
     act(() => renderer.unmount());
   });
 
   it("is localized in English", () => {
     const { renderer, output } = renderNotice("en-US");
-    expect(output).toContain("cannot write to its configuration directory");
-    expect(output).toContain("Check the folder permissions");
+    expect(output).toContain("Cannot write to the config directory");
+    expect(output).toContain("Check the folder permissions or use another data directory");
     expect(output).toContain("Copy diagnostics");
     expect(output).not.toContain("Internal Server Error");
     act(() => renderer.unmount());

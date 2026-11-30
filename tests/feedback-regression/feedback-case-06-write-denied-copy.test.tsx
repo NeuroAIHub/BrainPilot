@@ -95,8 +95,8 @@ describe("feedback-case-06 write outside durable storage", () => {
     const html = renderToStaticMarkup(<SystemMessageBubble view={view} />);
     const primary = html.split("<details")[0]!;
 
-    expect(primary).toContain("这个位置不能写");
-    expect(primary).toContain("可以写到");
+    expect(primary).toContain("无法写入此位置");
+    expect(primary).toContain("可写入：当前会话、长期资料库");
     // Naming the same tiers the file panel shows, not a container path.
     expect(primary).toContain("当前会话");
     expect(primary).toContain("长期资料库");
@@ -130,7 +130,7 @@ describe("feedback-case-06 write outside durable storage", () => {
     const newHtml = renderToStaticMarkup(<SystemMessageBubble view={newView} />);
     const oldHtml = renderToStaticMarkup(<SystemMessageBubble view={oldView} />);
     expect(oldHtml).toBe(newHtml);
-    expect(oldHtml).toContain("这个位置不能写");
+    expect(oldHtml).toContain("无法写入此位置");
     expect(oldHtml).not.toContain("/root/.bp-root");
     expect(oldHtml).not.toContain("Refusing write");
     expect(oldHtml).not.toContain("<details");
@@ -157,7 +157,7 @@ describe("feedback-case-06 write outside durable storage", () => {
     const view = captured.find((event) => event.type === "system_message") as unknown as SystemMessageView;
     expect(view).toBeDefined();
     expect(view.code).toBe("TOOL_FAILED");
-    expect(view.message).toBe("这一步失败了，正在换方式");
+    expect(view.message).toBe("步骤失败，改用其他方式");
     expect(view.details).toBe(TRACEBACK);
 
     // Not scrubbed, not translated, not hidden: only the write denial changes.

@@ -10,7 +10,7 @@ describe("user-facing compaction copy", () => {
       estimatedTokensAfter: 19_752,
     });
     expect(copy.level).toBe("info");
-    expect(copy.message).toBe("已整理前面的对话，可以继续了。");
+    expect(copy.message).toBe("已整理，可继续");
     expect(copy.message).not.toMatch(/token|Agent|principal|上下文|压缩/i);
     expect(copy.details).toContain("25,857");
     expect(copy.details).toContain("19,752");
@@ -19,7 +19,7 @@ describe("user-facing compaction copy", () => {
 
   it("describes the in-progress cleanup without engineering jargon", () => {
     const copy = compactionCopy({ phase: "start", reason: "threshold" });
-    expect(copy.message).toBe("正在整理前面的对话，以便继续…");
+    expect(copy.message).toBe("整理对话中…");
     expect(copy.message).not.toMatch(/token|Agent|principal|上下文|压缩/i);
     expect(copy.details).toContain("接近上下文上限");
   });
@@ -31,7 +31,7 @@ describe("user-facing compaction copy", () => {
       detail: "upstream 500",
     });
     expect(copy.level).toBe("warning");
-    expect(copy.message).toBe("前面的对话暂时没能整理完成，可以重试或新开一段对话。");
+    expect(copy.message).toBe("整理失败");
     expect(copy.details).toContain("upstream 500");
   });
 });

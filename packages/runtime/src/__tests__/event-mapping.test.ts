@@ -520,8 +520,8 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
         message: string;
         details?: string;
       }>;
-      expect(sys.some((s) => s.level === "info" && /正在整理前面的对话/.test(s.message))).toBe(true);
-      expect(sys.some((s) => s.level === "info" && /已整理前面的对话/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /整理对话中/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /已整理/.test(s.message))).toBe(true);
       for (const s of sys) {
         expect(s.message).not.toMatch(/token|Agent|principal|上下文/);
       }
@@ -542,7 +542,7 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       const warn = captured.find(
         (e) => e.type === "system_message" && (e as { level?: string }).level === "warning",
       ) as { message: string; details?: string } | undefined;
-      expect(warn?.message).toMatch(/没能整理完成/);
+      expect(warn?.message).toMatch(/整理失败/);
       expect(warn?.details).toContain("provider 429");
     });
   });
@@ -663,7 +663,8 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       | { code?: string; message?: string }
       | undefined;
     expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
-    expect(error?.message).toContain("data_inspection_failed");
+    expect(error?.message).toContain("请求被拒绝（400）");
+    expect(error?.message).not.toContain("data_inspection_failed");
     expect(agent.lastErrorKind).toBe("fatal");
   });
 

@@ -148,7 +148,6 @@ export function BuiltinToolsSection() {
       </p>
 
       <DetailsSection className="settings-subsection__tech" summary={t("settings.builtinTools.techDetails")}>
-        <p>{t("settings.builtinTools.techIntro")}</p>
         <dl className="settings-technical-list">
           <div>
             <dt><code>skill_search</code></dt>
@@ -159,7 +158,6 @@ export function BuiltinToolsSection() {
             <dd>{t("settings.builtinTools.techId.get_domain_knowledge_local")}</dd>
           </div>
         </dl>
-        <p>{t("settings.builtinTools.techPaperIndex")}</p>
       </DetailsSection>
 
       {error ? (

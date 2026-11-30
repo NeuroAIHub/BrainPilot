@@ -72,8 +72,7 @@ const TOOL_INTERRUPT_TIMEOUT_MS = 10_000;
 const OUTPUT_LIMIT_ERROR_CODE = "OUTPUT_LIMIT_EXCEEDED";
 const OUTPUT_LIMIT_ERROR_MESSAGE =
   "Model reached the maximum output token limit after one recovery attempt.";
-export const REQUEST_TIMEOUT_MESSAGE =
-  "这次等太久了（请求超时）。可以重试，或先停下。";
+export const REQUEST_TIMEOUT_MESSAGE = "请求超时";
 const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
 /**
  * How long one provider turn may stay completely silent before BrainPilot
@@ -123,8 +122,7 @@ function resolvePromptIdleTimeoutMs(explicit: number | undefined): number {
   return parsed;
 }
 
-export const OUTPUT_TOOL_SKIPPED_MESSAGE =
-  "有一步因为输出太长被跳过（输出过长），这一轮会继续。";
+export const OUTPUT_TOOL_SKIPPED_MESSAGE = "输出过长，已跳过一步";
 const OUTPUT_LIMIT_RECOVERY_PROMPT =
   "[SYSTEM-MESSAGE:output_limit_recovery] The previous response hit the output token limit. " +
   "Any final tool call truncated by that limit did not execute. Do not repeat operations that already have " +
@@ -495,10 +493,10 @@ export class MasAgent {
       const writeDenied = isDurableWriteDenial(resultStr);
       const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
       const headline = writeDenied
-        ? "这个位置不能写。"
+        ? "无法写入此位置"
         : timedOut
-          ? `${toolName === "bash" ? "命令超时" : "这一步等太久了"}（已有输出已保留）`
-          : "这一步失败了，正在换方式";
+          ? `${toolName === "bash" ? "命令超时" : "步骤超时"}（已有输出已保留）`
+          : "步骤失败，改用其他方式";
       this.bus.emit(
         ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,

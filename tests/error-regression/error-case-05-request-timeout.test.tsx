@@ -45,7 +45,7 @@ describe("error-case-05 request timeout", () => {
       | undefined;
     expect(error?.code).toBe("REQUEST_TIMEOUT");
     expect(error?.message).toBe(REQUEST_TIMEOUT_MESSAGE);
-    expect(error?.message).toContain("这次等太久");
+    expect(error?.message).toBe("请求超时");
 
     const { primary } = renderBubble({
       level: "error",
@@ -53,7 +53,7 @@ describe("error-case-05 request timeout", () => {
       terminal: true,
       recoverable: true,
     }, { failedPrompt: "please answer", onRetry: () => {} });
-    expect(primary).toContain("这次等太久");
+    expect(primary).toContain("请求超时");
     expect(primary).toContain("重试");
     expect(primary).not.toMatch(/ECONN|stack|at \w+\./);
   });

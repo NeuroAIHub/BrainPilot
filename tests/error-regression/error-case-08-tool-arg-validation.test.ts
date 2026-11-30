@@ -49,7 +49,7 @@ describe("error-case-08 tool argument validation", () => {
     await agent.prompt("edit the report");
 
     const warning = captured.find((event) => event.type === "system_message");
-    expect(warning?.message).toBe("这一步失败了，正在换方式");
+    expect(warning?.message).toBe("步骤失败，改用其他方式");
     expect(warning?.message).not.toMatch(/missing required|invalid arguments/);
     expect(warning?.details).toContain("missing required parameter");
     expect(warning?.code).toBe("TOOL_FAILED");
