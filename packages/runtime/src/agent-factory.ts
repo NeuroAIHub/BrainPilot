@@ -59,6 +59,7 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
     createBashToolDefinition,
     createEditToolDefinition,
     createGrepToolDefinition,
+    createWriteToolDefinition,
     defineTool,
     SessionManager,
     SettingsManager,
@@ -86,11 +87,13 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   // before schema validation, so a call that is already correct reaches the
   // official tool definition byte-for-byte unchanged.
   const compatibleEdit = wrapEditArgumentCompatibility(createEditToolDefinition(params.cwd));
+  const compatibleWrite = wrapWriteArgumentCompatibility(createWriteToolDefinition(params.cwd));
   const customTools = [
     ...params.systemTools.map((t) => adaptTool(defineTool, t)),
     ...(params.allowedToolNames.includes("bash") ? [cancellableBash] : []),
     ...(params.allowedToolNames.includes("edit") ? [compatibleEdit] : []),
     ...(params.allowedToolNames.includes("grep") ? [fallbackGrep] : []),
+    ...(params.allowedToolNames.includes("write") ? [compatibleWrite] : []),
   ];
 
   // Target a custom Anthropic-compatible gateway. A per-session providerConfig
@@ -304,8 +307,23 @@ function liftEditPathArgument(input: unknown): unknown {
   return { ...args, path, edits: strippedEdits };
 }
 
+/** Accept only the `file_path` spelling; a real `path` always wins. */
+function aliasWriteFilePathArgument(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const args = input as Record<string, unknown>;
+  if (args.path !== undefined) return args;
+  const filePath = args.file_path;
+  if (typeof filePath !== "string") return args;
+  const { file_path: _filePath, ...rest } = args;
+  return { ...rest, path: filePath };
+}
+
 export function wrapEditArgumentCompatibility<T extends PreparableToolDefinition>(definition: T): T {
   return withPreparedArguments(definition, liftEditPathArgument);
+}
+
+export function wrapWriteArgumentCompatibility<T extends PreparableToolDefinition>(definition: T): T {
+  return withPreparedArguments(definition, aliasWriteFilePathArgument);
 }
 
 function prependTimeoutLimitNote(result: unknown): unknown {
@@ -698,6 +716,7 @@ interface PiSdk {
     [key: string]: unknown;
   };
   createEditToolDefinition(cwd: string): PiToolDefinition;
+  createWriteToolDefinition(cwd: string): PiToolDefinition;
   createGrepToolDefinition(cwd: string): {
     name: string;
     execute(
