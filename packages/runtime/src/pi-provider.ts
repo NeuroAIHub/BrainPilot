@@ -136,7 +136,7 @@ export function resolveCompactionSettings(
   if (!contextWindow || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
 
   const known: Record<number, { reserveTokens: number; keepRecentTokens: number }> = {
-    32_768: { reserveTokens: 8_192, keepRecentTokens: 8_192 },
+    32_768: { reserveTokens: 8_192, keepRecentTokens: 4_096 },
     65_536: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
     131_072: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
     262_144: { reserveTokens: 16_384, keepRecentTokens: 20_000 },

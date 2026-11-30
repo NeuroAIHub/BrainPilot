@@ -504,7 +504,7 @@ describe("resolveCompactionSettings", () => {
     expect(resolveCompactionSettings(32_768)).toEqual({
       enabled: true,
       reserveTokens: 8_192,
-      keepRecentTokens: 8_192,
+      keepRecentTokens: 4_096,
     });
     expect(resolveCompactionSettings(262_144)).toEqual({
       enabled: true,

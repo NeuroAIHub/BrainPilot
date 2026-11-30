@@ -270,27 +270,19 @@ export function installContextCompactionGuard(
     if (lastContextEntry?.type === "compaction") return previous(messages, signal);
 
     // A new user message after the latest compaction makes the branch end in
-    // "message", so the check above misses it. Those post-compaction entries
-    // are only the current user turn (retained messages belong to older branch
-    // entries). The stale pre-compaction usage can still look over budget;
-    // trust the rebuilt full estimate and release the request when it fits.
-    // If it does not fit, fall through: Pi may still have a cut, and the
-    // post-check below reports a budget overrun if compaction succeeds.
+    // "message", so the check above misses it. The provider-reported usage can
+    // still describe the post-compaction request, and for CJK-heavy history it
+    // is materially larger than the character-based estimate that Pi used to
+    // choose how much recent context to keep. That is the D-final-conversation
+    // shape: usage crossed the trigger while the rebuilt conversation already
+    // fit. Pi cannot cut a second time immediately because the branch after
+    // the compaction entry is just the new turn, so asking it again yields no
+    // event. Trust the full rebuilt estimate here and release whenever it fits;
+    // if it does not fit, fall through and report the real budget overrun.
     const lastCompactionBranchIndex = branch.map((entry) => entry.type).lastIndexOf("compaction");
     if (lastCompactionBranchIndex >= 0) {
-      const afterIds = new Set(
-        branch.slice(lastCompactionBranchIndex + 1)
-          .map((entry) => entry.id)
-          .filter((id): id is string => Boolean(id)),
-      );
-      const afterMessages = projection?.entries
-        .filter((entry) => entry.sourceEntry.id && afterIds.has(entry.sourceEntry.id))
-        .flatMap((entry) => entry.messages) ?? [];
-      if (afterMessages.length > 0
-        && afterMessages.every((message) => message.role === "user" || message.role === "system")) {
-        const after = estimateRequestTokens(latest, estimateTokens, true);
-        if (after <= window - reserve) return previous(messages, signal);
-      }
+      const after = estimateRequestTokens(latest, estimateTokens, true);
+      if (after <= window - reserve) return previous(messages, signal);
     }
 
     // Pi needs keepRecentTokens of non-system history to place a cut. System

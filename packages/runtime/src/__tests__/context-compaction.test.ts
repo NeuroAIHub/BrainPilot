@@ -199,7 +199,7 @@ describe("small model context windows (A2)", () => {
   // history below the trigger and system + keepRecent + summary headroom above
   // it. These are the resulting caps; the 32K case is the diagnostic window.
   it.each([
-    ["32k", 32_768, 11_468],
+    ["32k", 32_768, 15_564],
     ["64k", 65_536, 19_321],
     ["128k", 131_072, 32_768],
   ])("caps a %s window's oversized maxTokens reserve at a feasible cut point", async (_label, window, expectedReserve) => {
@@ -363,5 +363,78 @@ describe("Pi 1.7.0 usage invalidation by entry order (A4)", () => {
     // Full estimate = 100 + 0 + 10 = 110; trusting the stale usage would be 1000.
     expect(await runAtThreshold(109, messages, branch, projection)).toHaveBeenCalledOnce();
     expect(await runAtThreshold(110, messages, branch, projection)).not.toHaveBeenCalled();
+  });
+});
+
+describe("post-compaction request growth (D-final-conversation)", () => {
+  it("releases a request whose provider usage exceeds the trigger but whose rebuilt estimate fits", async () => {
+    const session = fakeSession("success");
+    session.model = { contextWindow: 32_768, maxTokens: 8_192 };
+    session.settingsManager = {
+      getCompactionSettings: () => ({ enabled: true, reserveTokens: 8_192, keepRecentTokens: 4_096 }),
+    };
+    const system = { role: "system", tokens: 10_915 };
+    const summary = { role: "compactionSummary", tokens: 1_000 };
+    const retained = { role: "assistant", tokens: 4_000 };
+    const answerBeforeCompaction = { role: "user", tokens: 20 };
+    // The provider reports the real CJK-heavy context, which is larger than the
+    // character-based estimate that produced the compaction.
+    const answerAfterCompaction = {
+      role: "assistant", tokens: 0, stopReason: "stop", usage: { totalTokens: 28_840 },
+    };
+    const current = { role: "user", tokens: 20 };
+    const messages = [
+      system, summary, retained, answerBeforeCompaction, answerAfterCompaction, current,
+    ];
+    const branch = [
+      { id: "c1", type: "compaction", timestamp: "2026-11-30T05:08:03.764Z" },
+      { id: "m1", type: "message", timestamp: "2026-11-30T05:08:22.905Z" },
+      { id: "m2", type: "message", timestamp: "2026-11-30T05:08:24.626Z" },
+    ];
+    const projection = {
+      messages,
+      entries: [
+        { sourceEntry: { id: "c1", type: "compaction" }, messages: [summary] },
+        { sourceEntry: { id: "m1", type: "message" }, messages: [retained, answerBeforeCompaction, answerAfterCompaction] },
+        { sourceEntry: { id: "m2", type: "message" }, messages: [current] },
+      ],
+    };
+    session.sessionManager = {
+      getBranch: () => branch,
+      buildSessionProjection: () => projection,
+    };
+    session.agent.state.messages = messages as never;
+    installContextCompactionGuard(session, estimate as never);
+
+    // Trusting the post-compaction usage (28,840 + 20) crosses the 24,576
+    // trigger. The full estimate (15,955) fits, so a second compaction cannot
+    // have a cut point and must not turn normal growth into a failed run.
+    const sent = await session.agent.transformContext(messages as never);
+    expect(session._runAutoCompaction).not.toHaveBeenCalled();
+    expect(sent).toEqual(messages);
+  });
+
+  it("still reports no-cut-point when the rebuilt context itself exceeds the budget", async () => {
+    const noEvent = fakeSession("noevent");
+    noEvent.model = { contextWindow: 32_768, maxTokens: 8_192 };
+    noEvent.settingsManager = {
+      getCompactionSettings: () => ({ enabled: true, reserveTokens: 8_192, keepRecentTokens: 4_096 }),
+    };
+    const messages = [
+      { role: "system", tokens: 10_915 },
+      { role: "compactionSummary", tokens: 4_000 },
+      { role: "user", tokens: 18_000 },
+    ];
+    noEvent.sessionManager = {
+      getBranch: () => [
+        { id: "c1", type: "compaction" },
+        { id: "m1", type: "message" },
+      ],
+    };
+    noEvent.agent.state.messages = messages as never;
+    installContextCompactionGuard(noEvent, estimate as never);
+    const error = await noEvent.agent.transformContext(messages as never)
+      .catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_NO_CUT_POINT" });
   });
 });

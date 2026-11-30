@@ -14,10 +14,10 @@ import { resolveCompactionSettings } from "../pi-provider.js";
 const SYSTEM_PROMPT_TOKENS = 10_915;
 /** Room for the summary and the next assistant turn. */
 const SUMMARY_HEADROOM = 4_096;
-const MIN_KEEP_RECENT = 8_192;
+const MIN_KEEP_RECENT = 4_096;
 
 const KNOWN_WINDOWS = [
-  ["32K", 32_768, 8_192, 8_192],
+  ["32K", 32_768, 8_192, 4_096],
   ["64K", 65_536, 16_384, 20_000],
   ["128K", 131_072, 16_384, 20_000],
   ["256K", 262_144, 16_384, 20_000],
@@ -65,8 +65,23 @@ describe("resolveCompactionSettings — feasible budgets for every window", () =
     expect(resolveCompactionSettings(32_768)).toEqual({
       enabled: true,
       reserveTokens: 8_192,
-      keepRecentTokens: 8_192,
+      keepRecentTokens: 4_096,
     });
+  });
+
+  it("keeps the 32K post-compaction floor below the trigger for CJK text", () => {
+    // Real D-final-conversation usage showed ~1.46 real provider tokens per
+    // character-based estimate for Chinese notes. The retained recent context
+    // and summary both carry that inflation; the ASCII-ish system prompt does
+    // not. A halved recent budget is what keeps the rebuilt context under the
+    // window - reserve trigger instead of immediately re-arming compaction.
+    const settings = resolveCompactionSettings(32_768)!;
+    const cjkInflation = 1.46;
+    const trigger = 32_768 - settings.reserveTokens;
+    const realFloor = SYSTEM_PROMPT_TOKENS
+      + Math.ceil((settings.keepRecentTokens + SUMMARY_HEADROOM) * cjkInflation);
+    expect(realFloor).toBeLessThanOrEqual(trigger);
+    expect(trigger - realFloor).toBeGreaterThanOrEqual(1_500);
   });
 
   it.each([
