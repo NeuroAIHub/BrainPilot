@@ -11,6 +11,35 @@ type Message = {
   usage?: { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
 };
 
+export type ContextCompactionFailureCode =
+  | "CONTEXT_COMPACTION_NO_CUT_POINT"
+  | "CONTEXT_COMPACTION_SUMMARY_FAILED"
+  | "CONTEXT_COMPACTION_EMPTY_SUMMARY"
+  | "CONTEXT_COMPACTION_BUDGET_EXCEEDED";
+
+/**
+ * Compaction failures carry a machine-readable code in the message so it
+ * survives Pi's string-only error plumbing and reaches the AG-UI RUN_ERROR.
+ * The detail stays human-readable; the UI replaces the headline with localized
+ * copy and keeps this text under "details".
+ */
+export class ContextCompactionError extends Error {
+  readonly code: ContextCompactionFailureCode;
+
+  constructor(code: ContextCompactionFailureCode, detail: string) {
+    super(`Context compaction failed: [${code}] ${detail}`);
+    this.name = "ContextCompactionError";
+    this.code = code;
+  }
+}
+
+export function contextCompactionFailureCode(
+  message: string | undefined,
+): ContextCompactionFailureCode | undefined {
+  return /\[(CONTEXT_COMPACTION_(?:NO_CUT_POINT|SUMMARY_FAILED|EMPTY_SUMMARY|BUDGET_EXCEEDED))\]/
+    .exec(message ?? "")?.[1] as ContextCompactionFailureCode | undefined;
+}
+
 type SessionEntry = { id?: string; type: string; timestamp?: string };
 
 type SessionProjection = {
@@ -20,7 +49,7 @@ type SessionProjection = {
 
 type PiContextSession = {
   model?: { contextWindow?: number; maxTokens?: number };
-  settingsManager: { getCompactionSettings(): { enabled: boolean; reserveTokens: number } };
+  settingsManager: { getCompactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens?: number } };
   sessionManager: {
     getBranch(): SessionEntry[];
     buildSessionProjection?(): SessionProjection;
@@ -161,7 +190,7 @@ export function installContextCompactionGuard(
   pi._checkCompaction = async (message, skipAbortedCheck) => {
     // Pi otherwise tries the same failed summary again in _handlePostAgentRun
     // after agent-core converts our boundary error into an assistant message.
-    if (message.errorMessage?.startsWith("Context compaction failed:")) return false;
+    if (message.errorMessage?.startsWith("Context compaction failed")) return false;
     return previousCheck(message, skipAbortedCheck);
   };
   const previousPrepare = pi.agent.prepareNextTurnWithContext?.bind(pi.agent);
@@ -182,18 +211,6 @@ export function installContextCompactionGuard(
     const model = pi.model;
     const window = model?.contextWindow ?? 0;
     if (!settings.enabled || window <= 0) return previous(messages, signal);
-    // The reserve protects the model's output budget, but it must also leave
-    // room for the request itself. Pi's native threshold is
-    // contextTokens > contextWindow - settings.reserveTokens
-    // (compaction.js:173-176). A reserve >= window makes that threshold <= 0
-    // and used to hard-fail every request here. Because the default maxTokens
-    // is 32,768 (pi-provider.ts:54), every window <= 32,768 hit that error
-    // before its first model request. Cap the guard reserve at half the window:
-    // compaction still runs, and at least half the window stays available for
-    // input. Wider windows (64k+) keep their existing reserve.
-    const requestedReserve = Math.max(settings.reserveTokens, model?.maxTokens ?? 0);
-    const reserve = Math.min(requestedReserve, Math.max(1, Math.floor(window / 2)));
-
     const branch = pi.sessionManager.getBranch();
     // Only a compaction/context_edit can invalidate a usage. Building the full
     // projection is otherwise unnecessary on every request.
@@ -208,6 +225,35 @@ export function installContextCompactionGuard(
       .reverse()
       .find((entry) => entry.type === "message" || entry.type === "compaction");
     const latest = pi.agent.state.messages;
+    // Pi's native threshold is contextTokens > contextWindow - reserveTokens
+    // (compaction.js:173-176). The guard historically also reserved
+    // model.maxTokens so output could not consume the request budget. Keep that
+    // protection only while a cut point is still reachable: at the trigger,
+    // non-system history must exceed keepRecent, and after compaction the
+    // system prompt + retained history + summary must fit. Otherwise lower the
+    // reserve to the largest feasible value instead of firing before Pi can
+    // find anything to summarize (the 32K / 16K-default dead zone).
+    const keepRecent = settings.keepRecentTokens ?? 0;
+    const systemTokens = latest
+      .filter((message) => message.role === "system")
+      .reduce((sum, message) => sum + estimateTokens(message), 0);
+    const summaryHeadroom = Math.min(4_096, Math.max(1, Math.floor(window * 0.125)));
+    const requestedReserve = Math.max(settings.reserveTokens, model?.maxTokens ?? 0);
+    const cutReserve = keepRecent > 0
+      ? window - systemTokens - keepRecent - summaryHeadroom
+      : Number.POSITIVE_INFINITY;
+    const budgetReserve = keepRecent > 0
+      ? Math.floor(window * 0.6) - keepRecent
+      : Number.POSITIVE_INFINITY;
+    const reserve = Math.max(
+      1,
+      Math.min(
+        requestedReserve,
+        Math.max(1, Math.floor(window / 2)),
+        cutReserve,
+        budgetReserve,
+      ),
+    );
     // Pi invalidates usage by entry order, not by timestamp
     // (compaction.js:137-169); a post-compaction usage can legitimately carry an
     // older timestamp. Only a usage whose source entry predates the latest
@@ -222,6 +268,46 @@ export function installContextCompactionGuard(
     // report "no usable summary was produced". Release the request instead;
     // Pi's overflow recovery handles any provider-side budget mismatch.
     if (lastContextEntry?.type === "compaction") return previous(messages, signal);
+
+    // A new user message after the latest compaction makes the branch end in
+    // "message", so the check above misses it. Those post-compaction entries
+    // are only the current user turn (retained messages belong to older branch
+    // entries). The stale pre-compaction usage can still look over budget;
+    // trust the rebuilt full estimate and release the request when it fits.
+    // If it does not fit, fall through: Pi may still have a cut, and the
+    // post-check below reports a budget overrun if compaction succeeds.
+    const lastCompactionBranchIndex = branch.map((entry) => entry.type).lastIndexOf("compaction");
+    if (lastCompactionBranchIndex >= 0) {
+      const afterIds = new Set(
+        branch.slice(lastCompactionBranchIndex + 1)
+          .map((entry) => entry.id)
+          .filter((id): id is string => Boolean(id)),
+      );
+      const afterMessages = projection?.entries
+        .filter((entry) => entry.sourceEntry.id && afterIds.has(entry.sourceEntry.id))
+        .flatMap((entry) => entry.messages) ?? [];
+      if (afterMessages.length > 0
+        && afterMessages.every((message) => message.role === "user" || message.role === "system")) {
+        const after = estimateRequestTokens(latest, estimateTokens, true);
+        if (after <= window - reserve) return previous(messages, signal);
+      }
+    }
+
+    // Pi needs keepRecentTokens of non-system history to place a cut. System
+    // messages participate in its accumulator but are never cut points, so a
+    // large system prompt can make the trigger no-op. Detect that here and
+    // report a distinct cause instead of asking Pi for a summary it cannot
+    // build.
+    if (keepRecent > 0) {
+      const nonSystemTokens = estimated - systemTokens;
+      if (nonSystemTokens <= keepRecent) {
+        throw new ContextCompactionError(
+          "CONTEXT_COMPACTION_NO_CUT_POINT",
+          "the conversation is too short to summarize, but the request already exceeds the safe context budget "
+            + `(only ${nonSystemTokens} recent tokens are available, ${keepRecent} must be kept)`,
+        );
+      }
+    }
 
     let outcome: { aborted?: boolean; errorMessage?: string; result?: unknown } | undefined;
     const unsubscribe = pi.subscribe((event) => {
@@ -238,11 +324,36 @@ export function installContextCompactionGuard(
       unsubscribe();
     }
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    if (!outcome?.result || outcome.aborted || outcome.errorMessage) {
+    if (outcome?.aborted) {
+      throw new Error("Context compaction failed: cancelled");
+    }
+    if (outcome?.errorMessage) {
       // Pi reports summary failures on compaction_end but otherwise swallows
-      // them. Raise the actual cause so the run terminates and cannot request
-      // the same overfull context repeatedly.
-      throw new Error(`Context compaction failed: ${outcome?.errorMessage ?? (outcome?.aborted ? "cancelled" : "no usable summary was produced")}`);
+      // them. Raise the actual upstream cause so the run terminates and cannot
+      // request the same overfull context repeatedly.
+      const detail = outcome.errorMessage.replace(/^Auto-compaction failed:\s*/i, "");
+      throw new ContextCompactionError(
+        "CONTEXT_COMPACTION_SUMMARY_FAILED",
+        `Summary request failed: ${detail}`,
+      );
+    }
+    if (!outcome?.result) {
+      // No event at all: prepareCompaction() returned undefined. This is the
+      // 32K dead zone, not an upstream summary error.
+      throw new ContextCompactionError(
+        "CONTEXT_COMPACTION_NO_CUT_POINT",
+        "the conversation is too short to summarize, but the request already exceeds the safe context budget "
+          + "(no compaction event was produced)",
+      );
+    }
+    const summary = (outcome.result as { summary?: unknown }).summary;
+    if (typeof summary !== "string" || summary.trim() === "") {
+      // A normal stop with empty text used to be accepted and written as a
+      // checkpoint, silently dropping the conversation. Reject it explicitly.
+      throw new ContextCompactionError(
+        "CONTEXT_COMPACTION_EMPTY_SUMMARY",
+        "Summary request returned an empty summary",
+      );
     }
     needsContextRefresh = true;
     const rebuilt = pi.agent.state.messages.slice();
@@ -251,7 +362,10 @@ export function installContextCompactionGuard(
     // estimate rather than trusting those pre-compaction usages.
     const after = estimateRequestTokens(rebuilt, estimateTokens, true);
     if (after > window - reserve) {
-      throw new Error(`Context compaction failed: summary still exceeds the safe model-request budget (${after} > ${window - reserve} tokens).`);
+      throw new ContextCompactionError(
+        "CONTEXT_COMPACTION_BUDGET_EXCEEDED",
+        `summary still exceeds the safe model-request budget (${after} > ${window - reserve} tokens)`,
+      );
     }
     return previous(rebuilt, signal);
   };

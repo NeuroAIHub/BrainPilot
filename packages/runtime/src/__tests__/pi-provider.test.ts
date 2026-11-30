@@ -500,8 +500,21 @@ describe("resolveCompactionSettings", () => {
     });
   });
 
-  it("leaves auto and 256K profiles on Pi defaults", () => {
+  it("gives every known window a feasible budget instead of Pi's 32K-breaking defaults", () => {
+    expect(resolveCompactionSettings(32_768)).toEqual({
+      enabled: true,
+      reserveTokens: 8_192,
+      keepRecentTokens: 8_192,
+    });
+    expect(resolveCompactionSettings(262_144)).toEqual({
+      enabled: true,
+      reserveTokens: 16_384,
+      keepRecentTokens: 20_000,
+    });
+  });
+
+  it("leaves a truly unknown window at Pi defaults", () => {
     expect(resolveCompactionSettings(undefined)).toBeUndefined();
-    expect(resolveCompactionSettings(262_144)).toBeUndefined();
+    expect(resolveCompactionSettings({})).toBeUndefined();
   });
 });

@@ -31,6 +31,7 @@ import {
 import type { EventBus } from "./event-bus.js";
 import { ev, newMessageId, newRunId } from "./events.js";
 import { normalizeAgentError, classifyAgentError, type AgentErrorKind } from "./agent-error.js";
+import { contextCompactionFailureCode } from "./context-compaction.js";
 import {
   cloneAgentStats,
   emptyAgentStats,
@@ -570,11 +571,19 @@ export class MasAgent {
           : `Context compaction failed: ${normalized.message}`;
         const message = `${cause} History remains saved; try another provider or start a new session.`;
         const details = normalized.details;
+        // Preserve the guard's distinct cause (no cut point / upstream summary
+        // failure / empty summary) on the terminal run error. Read the raw
+        // message first: provider-error normalization can replace the headline
+        // (and drop the bracket) when a 4xx/5xx body is present. Older or
+        // unclassified strings keep the generic product code.
+        const code = contextCompactionFailureCode(raw)
+          ?? contextCompactionFailureCode(cause)
+          ?? "CONTEXT_COMPACTION_FAILED";
         this.recordError(message, details, raw);
         this.bus.emit(ev.runError(
           { sessionId: this.sessionId, agentName: this.name, runId },
           message,
-          { code: "CONTEXT_COMPACTION_FAILED", terminal: this.currentErrorTerminal },
+          { code, terminal: this.currentErrorTerminal },
         ));
         this.setStatus("error");
         runOutcome = "error";
@@ -816,7 +825,7 @@ export class MasAgent {
         const reason = normalizeCompactionReason(ce.reason);
         const { aborted, willRetry, errorMessage } = ce;
         const r = ce.result as
-          | { tokensBefore?: number; estimatedTokensAfter?: number; firstKeptEntryId?: string }
+          | { summary?: string; tokensBefore?: number; estimatedTokensAfter?: number; firstKeptEntryId?: string }
           | undefined;
         this.bus.emit(
           ev.compactionEnd(ctx, {
@@ -831,10 +840,25 @@ export class MasAgent {
         );
         const label = COMPACTION_REASON_LABEL[reason];
         if (errorMessage) {
-          if (!aborted) this.pendingCompactionError = `Context compaction failed: ${errorMessage}`;
+          if (!aborted) {
+            const existingCode = contextCompactionFailureCode(errorMessage);
+            this.pendingCompactionError = existingCode
+              ? errorMessage
+              : "Context compaction failed: [CONTEXT_COMPACTION_SUMMARY_FAILED] "
+                + `Summary request failed: ${errorMessage.replace(/^Auto-compaction failed:\s*/i, "")}`;
+          }
           this.emitCompactionSystemMessage("warning", `⚠️ Agent ${this.name} 上下文压缩失败 (${label})`, errorMessage);
         } else if (aborted) {
           this.emitCompactionSystemMessage("info", `🛑 Agent ${this.name} 上下文压缩已中止`);
+        } else if (typeof r?.summary === "string" && r.summary.trim() === "") {
+          // Pi 1.7.0 accepts an empty summary on a normal stop and appends an
+          // empty compaction checkpoint. Treat it as a failure instead of
+          // silently dropping the conversation.
+          this.pendingCompactionError =
+            "Context compaction failed: [CONTEXT_COMPACTION_EMPTY_SUMMARY] Summary request returned an empty summary";
+          this.emitCompactionSystemMessage(
+            "warning", `⚠️ Agent ${this.name} 上下文压缩失败 (${label})`, "empty summary",
+          );
         } else {
           this.pendingCompactionError = undefined;
           const delta =
@@ -894,7 +918,7 @@ export class MasAgent {
           // error until session.prompt settles so transient attempts do not
           // produce red bubbles or briefly flip the agent out of "running".
           this.pendingProviderError = msg.errorMessage || "provider request failed";
-          if (msg.errorMessage?.startsWith("Context compaction failed:")) {
+          if (msg.errorMessage?.startsWith("Context compaction failed")) {
             this.pendingCompactionError = msg.errorMessage;
           }
           this.outputLimitReached = false;

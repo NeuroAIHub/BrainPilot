@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { estimateRequestTokens, installContextCompactionGuard } from "../context-compaction.js";
+import { resolveCompactionSettings } from "../pi-provider.js";
 
 const estimate = (message: { tokens?: number }) => message.tokens ?? 0;
 
-function fakeSession(compaction: "success" | "error" | "abort" = "success") {
+function fakeSession(compaction: "success" | "error" | "abort" | "noevent" | "empty" = "success") {
   const listeners = new Set<(event: unknown) => void>();
   const emit = (event: unknown) => listeners.forEach((listener) => listener(event));
   let releaseAbort: (() => void) | undefined;
@@ -28,6 +29,12 @@ function fakeSession(compaction: "success" | "error" | "abort" = "success") {
           toolResult,
         ];
         emit({ type: "compaction_end", reason: "threshold", result: { summary: "short" } });
+      } else if (compaction === "noevent") {
+        // Pi's prepareCompaction() returned undefined: no compaction_end at all.
+        return false;
+      } else if (compaction === "empty") {
+        session.agent.state.messages = [toolResult];
+        emit({ type: "compaction_end", reason: "threshold", result: { summary: "   " } });
       } else {
         if (compaction === "abort") await new Promise<void>((resolve) => { releaseAbort = resolve; });
         emit({
@@ -81,12 +88,38 @@ describe("model-request context compaction", () => {
     const session = fakeSession("error");
     const providerContext = session.agent.transformContext;
     installContextCompactionGuard(session, estimate as never);
-    await expect(session.agent.transformContext(session.agent.state.messages))
-      .rejects.toThrow(/400.*data_inspection_failed/);
+    const error = await session.agent.transformContext(session.agent.state.messages)
+      .catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
+    expect((error as Error).message).toMatch(/400.*data_inspection_failed/);
     expect(providerContext).not.toHaveBeenCalled();
     expect(await session._checkCompaction({ errorMessage: "Context compaction failed: 400 data_inspection_failed" }))
       .toBe(false);
     expect(session._runAutoCompaction).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes a missing cut point (no compaction event) from an upstream summary failure", async () => {
+    const noEvent = fakeSession("noevent");
+    installContextCompactionGuard(noEvent, estimate as never);
+    const noCutPoint = await noEvent.agent.transformContext(noEvent.agent.state.messages)
+      .catch((cause: unknown) => cause);
+    expect(noCutPoint).toMatchObject({ code: "CONTEXT_COMPACTION_NO_CUT_POINT" });
+    expect((noCutPoint as Error).message).toMatch(/too short to summarize/i);
+
+    const upstream = fakeSession("error");
+    installContextCompactionGuard(upstream, estimate as never);
+    const upstreamError = await upstream.agent.transformContext(upstream.agent.state.messages)
+      .catch((cause: unknown) => cause);
+    expect(upstreamError).toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
+  });
+
+  it("rejects an empty summary returned with a normal stop reason", async () => {
+    const session = fakeSession("empty");
+    installContextCompactionGuard(session, estimate as never);
+    const error = await session.agent.transformContext(session.agent.state.messages)
+      .catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_EMPTY_SUMMARY" });
+    expect((error as Error).message).toMatch(/empty summary/i);
   });
 
   it("links Stop to Pi's in-flight summary abort", async () => {
@@ -137,7 +170,11 @@ describe("small model context windows (A2)", () => {
   // the reserve clamp rather than the post-compaction budget check.
   function smallWindowSession(window: number) {
     const session = fakeSession();
+    const settings = resolveCompactionSettings(window)!;
     session.model = { contextWindow: window, maxTokens: MAX_TOKENS };
+    session.settingsManager = {
+      getCompactionSettings: () => ({ enabled: true, ...settings }),
+    };
     const listeners = new Set<(event: unknown) => void>();
     session.subscribe = (listener: (event: unknown) => void) => {
       listeners.add(listener);
@@ -157,23 +194,23 @@ describe("small model context windows (A2)", () => {
     return session;
   }
 
-  // Default maxTokens is 32,768 (pi-provider.ts:54), so a window <= 32,768 used
-  // to make max(reserveTokens, maxTokens) >= window and hard-fail every request
-  // (context-compaction.ts:105-108). The guard now caps the reserve at half the
-  // window, which keeps a full half-window of input budget. 64k/128k keep their
-  // existing 32,768 reserve; only smaller/misconfigured windows change.
+  // model.maxTokens is 32,768 in this fixture. The guard may reserve it for
+  // output, but only up to the largest value that still leaves keepRecent
+  // history below the trigger and system + keepRecent + summary headroom above
+  // it. These are the resulting caps; the 32K case is the diagnostic window.
   it.each([
-    ["32k", 32_768, 16_384],
-    ["64k", 65_536, 32_768],
+    ["32k", 32_768, 11_468],
+    ["64k", 65_536, 19_321],
     ["128k", 131_072, 32_768],
-  ])("keeps a %s window usable and bounds the reserve", async (_label, window, expectedReserve) => {
-    // A reserve larger than half the window would leave less than half the
-    // window for the request itself.
+  ])("caps a %s window's oversized maxTokens reserve at a feasible cut point", async (_label, window, expectedReserve) => {
     expect(expectedReserve).toBeLessThanOrEqual(Math.floor(window / 2));
     const session = smallWindowSession(window);
+    const settings = session.settingsManager.getCompactionSettings();
     installContextCompactionGuard(session, estimate as never);
 
     const threshold = window - expectedReserve;
+    // A cut point exists at the trigger: non-system history > keepRecent.
+    expect(threshold).toBeGreaterThan(settings.keepRecentTokens ?? 0);
     session.agent.state.messages = [{ role: "user", tokens: threshold }];
     await expect(session.agent.transformContext(session.agent.state.messages))
       .resolves.toEqual(session.agent.state.messages);

@@ -657,7 +657,7 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
     const error = captured.find((event) => event.type === "RUN_ERROR") as
       | { code?: string; message?: string }
       | undefined;
-    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_FAILED" });
+    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
     expect(error?.message).toContain("data_inspection_failed");
     expect(agent.lastErrorKind).toBe("fatal");
   });
@@ -684,7 +684,54 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       .toMatchObject({ code: "CONTEXT_COMPACTION_FAILED" });
   });
 
-  it("clears a held compaction failure if a later compaction succeeds in the same prompt", async () => {
+  it.each([
+    ["missing cut point",
+      "Context compaction failed: [CONTEXT_COMPACTION_NO_CUT_POINT] the conversation is too short to summarize, but the request already exceeds the safe context budget",
+      "CONTEXT_COMPACTION_NO_CUT_POINT"],
+    ["upstream summary failure",
+      "Context compaction failed: [CONTEXT_COMPACTION_SUMMARY_FAILED] Summary request failed: upstream 500",
+      "CONTEXT_COMPACTION_SUMMARY_FAILED"],
+  ])("keeps the distinct %s code on the terminal run error", async (_label, errorMessage, code) => {
+    const bus = new EventBus();
+    const captured: AgUiEvent[] = [];
+    bus.subscribe((event) => captured.push(event));
+    let listener: ((event: unknown) => void) | undefined;
+    const session = {
+      subscribe(next: (event: unknown) => void) { listener = next; return () => {}; },
+      async prompt() {
+        listener?.({ type: "message_end", message: {
+          role: "assistant", stopReason: "error", errorMessage,
+        } });
+      },
+      async abort() {}, dispose() {},
+    };
+    const agent = new MasAgent({ sessionId: `code-${code}`, name: "Engineer", role: "expert",
+      session: session as never, bus });
+    await agent.prompt("write the report");
+    expect(captured.find((event) => event.type === "RUN_ERROR"))
+      .toMatchObject({ code });
+  });
+
+  it("treats an empty summary with a normal stop as a compaction failure", async () => {
+    const bus = new EventBus();
+    const captured: AgUiEvent[] = [];
+    bus.subscribe((event) => captured.push(event));
+    let listener: ((event: unknown) => void) | undefined;
+    const session = {
+      subscribe(next: (event: unknown) => void) { listener = next; return () => {}; },
+      async prompt() {
+        listener?.({ type: "compaction_end", reason: "threshold", aborted: false,
+          willRetry: false, result: { summary: "   " } });
+        listener?.({ type: "message_end", message: { role: "assistant", stopReason: "stop" } });
+      },
+      async abort() {}, dispose() {},
+    };
+    const agent = new MasAgent({ sessionId: "empty-summary", name: "Engineer", role: "expert",
+      session: session as never, bus });
+    await agent.prompt("continue");
+    expect(captured.find((event) => event.type === "RUN_ERROR"))
+      .toMatchObject({ code: "CONTEXT_COMPACTION_EMPTY_SUMMARY" });
+  });  it("clears a held compaction failure if a later compaction succeeds in the same prompt", async () => {
     const bus = new EventBus();
     const captured: AgUiEvent[] = [];
     bus.subscribe((event) => captured.push(event));

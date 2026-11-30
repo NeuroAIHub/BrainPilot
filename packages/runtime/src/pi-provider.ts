@@ -101,16 +101,30 @@ export interface CompactionSettings {
 }
 
 /**
- * A 1M context needs a proportionally larger safety margin than Pi's 16K
- * default. This triggers compaction at 900K and retains one full 64K tool
- * result plus nearby reasoning. Smaller/automatic contexts keep Pi defaults.
+ * Pi's defaults (reserve 16,384 + keepRecent 20,000) only work on large
+ * windows. Every supported window gets an explicit budget that satisfies:
  *
- * Accepts either the final Pi model descriptor (`model.contextWindow`, the
- * value the request actually uses) or a bare number. The optional second
- * argument preserves the raw providerConfig value as a fallback for models
- * whose descriptor omits `contextWindow`. Both the env and providerConfig
- * paths end up in `model.contextWindow` (see the models.json entries below),
- * so reading the descriptor keeps them consistent.
+ *   reserve + keepRecent <= 60% of the window
+ *   systemPrompt + keepRecent + summaryHeadroom <= window - reserve
+ *
+ * The second invariant is what makes a cut point possible: Pi triggers at
+ * `window - reserve` and needs `keepRecent` tokens of non-system history below
+ * that trigger. A 32K window with the diagnostic's ≈10.9K system prompt has
+ * 24,576 - 10,915 ≈ 13.6K tokens available at the trigger, so an 8,192-token
+ * keepRecent leaves a real cut point while reserving 8,192 for output and the
+ * summary.
+ *
+ * Tier values:
+ *   32K   → 8,192 / 8,192  (50%; the measured failing window)
+ *   64K   → 16,384 / 20,000 (55.5%; Pi's defaults, which already fit)
+ *   128K  → 16,384 / 20,000 (28%)
+ *   256K  → 16,384 / 20,000 (14%)
+ *   1M    → 100,000 / 64,000 (16.4%; existing 90% trigger)
+ *
+ * Any other positive window is derived from the final model descriptor at the
+ * same 25%/25% ratio with the 60% cap, so a custom/auto window cannot recreate
+ * the 36,384 > 32,768 dead zone. With no window at all, return undefined and
+ * leave Pi's own defaults in place.
  */
 export function resolveCompactionSettings(
   windowSource?: number | { contextWindow?: number } | null,
@@ -119,8 +133,28 @@ export function resolveCompactionSettings(
   const contextWindow = typeof windowSource === "number"
     ? windowSource
     : windowSource?.contextWindow ?? fallbackContextWindow;
-  if (contextWindow !== 1_000_000) return undefined;
-  return { enabled: true, reserveTokens: 100_000, keepRecentTokens: 64_000 };
+  if (!contextWindow || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
+
+  const known: Record<number, { reserveTokens: number; keepRecentTokens: number }> = {
+    32_768: { reserveTokens: 8_192, keepRecentTokens: 8_192 },
+    65_536: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    131_072: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    262_144: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    1_000_000: { reserveTokens: 100_000, keepRecentTokens: 64_000 },
+  };
+  const exact = known[contextWindow];
+  if (exact) return { enabled: true, ...exact };
+
+  // Custom/auto windows: 25% output reserve + 25% recent context, capped at 60%
+  // so there is always input budget left. Tiny windows shrink proportionally.
+  const budget = Math.max(2, Math.floor(contextWindow * 0.6));
+  const ratioReserve = Math.max(1, Math.floor(contextWindow * 0.25));
+  const ratioKeep = Math.max(1, Math.floor(contextWindow * 0.25));
+  if (ratioReserve + ratioKeep <= budget) {
+    return { enabled: true, reserveTokens: ratioReserve, keepRecentTokens: ratioKeep };
+  }
+  const reserveTokens = Math.max(1, Math.floor((budget * ratioReserve) / (ratioReserve + ratioKeep)));
+  return { enabled: true, reserveTokens, keepRecentTokens: Math.max(1, budget - reserveTokens) };
 }
 
 export interface ResolvedProvider {

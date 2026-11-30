@@ -305,7 +305,7 @@ describe("Pi 0.84.2 backport context recovery integration (no network)", () => {
     expect(summaries).toBe(1);
     expect(providerRequests).toBe(1);
     expect(captured.find((event) => event.type === "RUN_ERROR"))
-      .toMatchObject({ code: "CONTEXT_COMPACTION_FAILED" });
+      .toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
     expect(agent.lastErrorKind).toBe("fatal");
     agent.stop();
   });
