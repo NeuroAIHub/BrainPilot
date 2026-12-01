@@ -5,7 +5,7 @@
   "displayName": "Playwright Browser Automation",
   "description": "Microsoft Playwright MCP tools for isolated, headless browser navigation, inspection, interaction, and screenshots.",
   "categories": ["workflow", "analysis"],
-  "engines": { "brainpilot": ">=0.3.0 <0.4.0" },
+  "engines": { "brainpilot": ">=0.3.0-rc.1 <0.4.0" },
   "environments": ["local"],
   "permissions": ["read:workspace", "read:data", "compute:worker", "network"]
 }

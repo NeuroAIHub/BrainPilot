@@ -7,9 +7,12 @@ import { parsePluginManifest, parsePublishablePluginManifest, type PluginManifes
 const sdkVersion = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
 function compatibleBrainPilotRange(version: string): string {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+  // Keep a prerelease/build suffix in the lower bound: semver does not consider
+  // 0.3.0-rc.1 to satisfy ">=0.3.0", so an rc SDK must generate an rc range for
+  // its own generated plugins. Final versions produce the same range as before.
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/.exec(version);
   if (!match) return `=${version}`;
-  return `>=${match[1]}.${match[2]}.${match[3]} <${match[1]}.${Number(match[2]) + 1}.0`;
+  return `>=${version} <${match[1]}.${Number(match[2]) + 1}.0`;
 }
 
 export async function readPluginManifest(root: string): Promise<PluginManifest> {

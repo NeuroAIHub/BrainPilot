@@ -5,7 +5,7 @@
   "displayName": "Superpowers",
   "description": "Planning, TDD, systematic debugging, code review, and delivery workflows for coding agents.",
   "categories": ["skills", "workflow"],
-  "engines": { "brainpilot": ">=0.3.0 <0.4.0" },
+  "engines": { "brainpilot": ">=0.3.0-rc.1 <0.4.0" },
   "environments": ["local"],
   "permissions": ["read:workspace", "read:data", "compute:worker", "network"],
   "contributes": {

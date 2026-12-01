@@ -6,7 +6,7 @@
   "description": "Read-only metadata and central axial slice previews for uncompressed NIfTI-1 neuroimaging files.",
   "categories": ["visualization"],
   "kind": "previewer",
-  "engines": { "brainpilot": ">=0.3.0 <0.4.0" },
+  "engines": { "brainpilot": ">=0.3.0-rc.1 <0.4.0" },
   "protocols": { "preview": "1" },
   "environments": ["local", "cloud", "browser"],
   "permissions": ["read:workspace"],

@@ -5,7 +5,7 @@
   "displayName": "Monitor",
   "description": "Run bounded session-scoped background commands and notify the owning agent about output and terminal status.",
   "categories": ["workflow"],
-  "engines": { "brainpilot": ">=0.3.0 <0.4.0" },
+  "engines": { "brainpilot": ">=0.3.0-rc.1 <0.4.0" },
   "environments": ["local"],
   "protocols": {
     "runtimeTools": "1"
