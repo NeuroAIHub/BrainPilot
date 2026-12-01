@@ -75,14 +75,17 @@ CMD ["node", "packages/runtime/dist/server.js"]
 #   不在此安装 → monorepo 代码变更只重建下面的业务层，base 层完全复用。
 #   ⚠️ base tag 写死（经典构建器不支持 FROM ${ARG}）；升级须同步三处（见文件头）。
 FROM ghcr.io/neuroaihub/brainpilot-gpu-base:cu124-torch2.6.0 AS gpu
-# Older published GPU base tags may predate workspace checkpoints and the
-# agent's code/file inspection tools, so the thin image guarantees all three.
+# Older published GPU base tags may predate workspace checkpoints, the agent's
+# code/file inspection tools, and the python/xxd commands from _python-base.sh,
+# so the thin image guarantees all of them here.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ripgrep file \
+    && apt-get install -y --no-install-recommends git ripgrep file python-is-python3 xxd \
     && rm -rf /var/lib/apt/lists/* \
     && git --version >/dev/null \
     && rg --version >/dev/null \
-    && file --version >/dev/null
+    && file --version >/dev/null \
+    && python --version >/dev/null \
+    && xxd -v >/dev/null
 WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages
