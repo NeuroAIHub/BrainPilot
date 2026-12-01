@@ -1,9 +1,10 @@
-import { Check, MessageCircle, PenLine, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, MessageCircle, PenLine, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Session } from "../../contracts/backend";
 import type { SessionsListStatus } from "../../contexts/sessionSelection";
 import { useT } from "../../i18n/useT";
 import { IconButton } from "../primitives/IconButton";
+import { displaySessionTitle } from "../shell/sessionDisplay";
 import {
   canCommitRename,
   isCancelKey,
@@ -77,7 +78,7 @@ export function SessionList({
   /** Title + last-updated date: the row's accessible name and hover tooltip. */
   const rowLabel = (session: Session) =>
     t("sidebar.row.label", {
-      title: session.title,
+      title: displaySessionTitle(session.title, t),
       date: new Date(session.updatedAt).toLocaleDateString(),
     });
 
@@ -92,9 +93,11 @@ export function SessionList({
   const hasRows = sessions.length > 0;
   const isPending = isLoading || listStatus === "loading" || listStatus === "idle";
   const hasLoadError = listStatus === "error" || !!loadError;
+  // A settled empty list shows only "No conversations yet" — a "0 sessions"
+  // count above it repeats the same fact in a colder voice.
   const countLabel = isPending
     ? t("sidebar.loading")
-    : hasRows || !hasLoadError
+    : hasRows
       ? t("sidebar.sessionCount", { count: sessions.length })
       : null;
   const showEmpty = !hasRows && !isPending && !hasLoadError;
@@ -196,6 +199,7 @@ export function SessionList({
       {hasLoadError ? (
         <div className="composer-notice sidebar-list-error" role="alert" data-testid="session-list-error">
           <span className="composer-notice__text">
+            <AlertTriangle size={16} aria-hidden="true" />
             {t(hasRows ? "sidebar.list.refreshFailed" : "sidebar.list.unavailable")}
             {loadError ? (
               <details>
@@ -214,6 +218,7 @@ export function SessionList({
               data-testid="session-list-retry"
               onClick={() => { if (!isPending) onRetry(); }}
             >
+              <RefreshCw size={16} aria-hidden="true" />
               {t(isPending ? "sidebar.list.retrying" : "sidebar.list.retry")}
             </button>
           ) : null}
@@ -293,14 +298,14 @@ export function SessionList({
                   type="button"
                 >
                   <MessageCircle size={16} />
-                  <span className="conversation-row__title">{session.title}</span>
+                  <span className="conversation-row__title">{displaySessionTitle(session.title, t)}</span>
                 </button>
                 <div className="conversation-actions">
                   {isConfirming ? (
                     <div
                       className="conversation-delete-confirm"
                       role="group"
-                      aria-label={t("sidebar.delete.confirmGroup", { title: session.title })}
+                      aria-label={t("sidebar.delete.confirmGroup", { title: displaySessionTitle(session.title, t) })}
                       onKeyDown={(e) => onDeleteConfirmKeyDown(e, session.id)}
                     >
                       <p className="conversation-delete-confirm__text">

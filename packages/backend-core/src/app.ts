@@ -83,6 +83,8 @@ import {
   updatePlugin,
 } from "./plugins.js";
 import { cancelDatasetDownload, datasetDownloadRequirements, listDatasetJobs, listDatasets, startDatasetDownload } from "./datasets.js";
+import { listSkillCatalog } from "./skills.js";
+import { materializeSkills } from "@brainpilot/runtime";
 
 export interface CreateAppOptions {
   orchestrator: Orchestrator;
@@ -244,6 +246,17 @@ export function createApp(options: CreateAppOptions): Hono {
   // instead of being flattened into an opaque 500.
   app.onError((err, c) => {
     const message = err instanceof Error ? err.message : String(err);
+    const typed = err as Error & { code?: string; path?: string; reason?: string };
+    // The runtime normally returns this code as JSON (and this backend relays
+    // it verbatim). Keep the code/path/reason if the error is raised in-process
+    // instead, so the web still gets the actionable notice rather than a
+    // generic "runtime_unavailable".
+    if (typed.code === "PI_AGENT_DIR_NOT_WRITABLE") {
+      return c.json(
+        { error: message, code: typed.code, path: typed.path, reason: typed.reason },
+        500,
+      );
+    }
     return c.json(
       {
         error: message,
@@ -693,6 +706,18 @@ export function createApp(options: CreateAppOptions): Hono {
 
   // ---- Curated dataset catalogue and local downloads ------------------
   api.get("/datasets", (c) => c.json(listDatasets()));
+  // Read-only skill inventory for the in-conversation resource picker. It
+  // mirrors <dataDir>/bp_template/{skills,skills-router}; no mutation here.
+  api.get("/skills", async (c) => {
+    let skills = await listSkillCatalog(dataDir);
+    if (skills.length === 0) {
+      // A fresh data dir is materialized by the runtime on first boot. The
+      // picker may be opened before that lazy boot, so seed it here.
+      await materializeSkills(dataDir).catch(() => undefined);
+      skills = await listSkillCatalog(dataDir);
+    }
+    return c.json(skills);
+  });
   api.get("/datasets/:id/requirements", async (c) => {
     if (!localMode) return c.json({ error: "Dataset downloads are available only in local mode" }, 403);
     try { return c.json(await datasetDownloadRequirements(c.req.param("id"), c.req.query("selectionId") ?? "full")); }

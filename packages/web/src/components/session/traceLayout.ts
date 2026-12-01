@@ -1,3 +1,4 @@
+import { formatToolName } from "../../utils/toolDisplay";
 import { TraceNode } from "../../contracts/backend";
 
 /**
@@ -191,4 +192,97 @@ export function buildTraceLayout(nodes: TraceNode[], direction: TraceLayoutDirec
     width: Math.max(720, maxX + 96),
     height: Math.max(360, maxY + 76),
   };
+}
+
+/**
+ * Display-only vocabulary for tool-generated Trace node titles.
+ *
+ * Node titles are authored by the trace agent and sometimes arrive as the raw
+ * tool id (`file_read`, `bash`) or as `tool + JSON arguments`. Those strings are
+ * meaningful to developers but read like debug output to a researcher. Only the
+ * presentation is translated here: node data, tool calls and trace events stay
+ * untouched, and the raw title is still available as a hover tooltip.
+ */
+const TRACE_TOOL_LABEL_KEYS: Record<string, string> = {
+  read: "trace.tool.read",
+  file_read: "trace.tool.read",
+  read_file: "trace.tool.read",
+  bash: "trace.tool.bash",
+  shell: "trace.tool.bash",
+  run_command: "trace.tool.bash",
+  write: "trace.tool.write",
+  file_write: "trace.tool.write",
+  write_file: "trace.tool.write",
+  edit: "trace.tool.edit",
+  file_edit: "trace.tool.edit",
+  edit_file: "trace.tool.edit",
+  grep: "trace.tool.grep",
+  search: "trace.tool.grep",
+  glob: "trace.tool.glob",
+  find: "trace.tool.glob",
+  ls: "trace.tool.ls",
+  list: "trace.tool.ls",
+  web_search: "trace.tool.webSearch",
+  web_fetch: "trace.tool.webFetch",
+  fetch: "trace.tool.webFetch",
+};
+
+function translateTool(raw: string, t: (key: string) => string): string | null {
+  const key = TRACE_TOOL_LABEL_KEYS[raw.trim().toLowerCase()];
+  return key ? t(key) : null;
+}
+
+/** Pull the one human-meaningful argument out of `{...}` / `key=value` noise. */
+function readableDetail(raw: string): string {
+  let detail = raw.trim().replace(/^[-–—:：·]\s*/, "");
+  if (!detail) return "";
+  if (detail.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(detail) as Record<string, unknown>;
+      for (const key of ["path", "file_path", "file", "command", "cmd", "query", "pattern", "url", "target", "name"]) {
+        const value = parsed[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+    } catch {
+      // Not complete JSON (streaming/truncated): fall through to the raw text.
+    }
+  }
+  const assignment = detail.match(/^(?:path|file|command|cmd|query|pattern|url|target|name)\s*=\s*(.+)$/i);
+  if (assignment?.[1]) detail = assignment[1];
+  return detail.replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** Translate a bare tool id, or `tool + arguments`, without touching the data. */
+export function formatTraceNodeTitle(rawTitle: string, t: (key: string) => string): string {
+  const title = (rawTitle ?? "").trim();
+  if (!title) return "";
+  const exact = translateTool(title, t);
+  if (exact) return exact;
+  if (title.startsWith("mcp__")) return formatToolName(title);
+
+  const separated = title.match(/^([A-Za-z][\w-]*)\s*(?::|：|·|—|–|-|\s)\s*([\s\S]+)$/);
+  if (separated) {
+    const label = translateTool(separated[1], t);
+    if (label) {
+      const detail = readableDetail(separated[2]);
+      return detail ? `${label} · ${detail}` : label;
+    }
+  }
+  const parenthesized = title.match(/^([A-Za-z][\w-]*)\s*[（(]\s*([\s\S]*?)\s*[)）]\s*$/);
+  if (parenthesized) {
+    const label = translateTool(parenthesized[1], t);
+    if (label) {
+      const detail = readableDetail(parenthesized[2]);
+      return detail ? `${label} · ${detail}` : label;
+    }
+  }
+  return title;
+}
+
+/** Friendly chip label for `node.toolCalls`; raw ids live in 技术详情. */
+export function formatTraceToolName(rawName: string, t: (key: string) => string): string {
+  const known = translateTool(rawName, t);
+  if (known) return known;
+  if (rawName.startsWith("mcp__")) return formatToolName(rawName);
+  return t("trace.tool.other");
 }

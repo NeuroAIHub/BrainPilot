@@ -1,0 +1,181 @@
+/**
+ * Load the four resource kinds for the composer picker. Each kind settles on
+ * its own: a backend without `/api/skills`, a failed dataset catalog, or a slow
+ * MCP list must not hide the rest.
+ *
+ * The external-tool runtime state is observed only while the picker is open:
+ * one probe on open plus at most one refresh every ten seconds. A failed probe
+ * is non-fatal — the saved configuration stays selectable.
+ */
+import { useEffect, useRef, useState } from "react";
+import type { SessionResourceCatalog, SessionResourceItem, ToolRuntimeStatus } from "./sessionResources";
+import { EMPTY_RESOURCE_CATALOG, mcpResourceItems } from "./sessionResources";
+import type { McpServerEntry } from "../../contracts/backend";
+import {
+  api as defaultApi,
+  type DatasetCatalogEntry,
+  type McpRuntimeStatus,
+  type SkillCatalogEntry,
+} from "../../utils/api";
+
+export interface SessionResourceCatalogApi {
+  skills: { list: () => Promise<SkillCatalogEntry[]> };
+  datasets: { catalog: () => Promise<DatasetCatalogEntry[]> };
+  mcpServers: { list: () => Promise<McpServerEntry[]> };
+  mcpRuntime: { status: () => Promise<McpRuntimeStatus> };
+}
+
+const TOOL_STATUS_INTERVAL_MS = 10_000;
+
+function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+function datasetItems(entries: DatasetCatalogEntry[]): SessionResourceItem[] {
+  return entries.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    description: entry.summaryZh ?? entry.summary ?? entry.description,
+    source: "builtin",
+    disabled: true,
+    disabledReason: "暂不支持按对话选择",
+  }));
+}
+
+function observedStatus(status: McpRuntimeStatus): ToolRuntimeStatus {
+  return {
+    phase: "ready",
+    servers: Object.fromEntries(
+      status.servers.map((server) => [server.name, { state: server.state, error: server.error }]),
+    ),
+  };
+}
+
+export function useSessionResourcesCatalog(
+  api: SessionResourceCatalogApi = defaultApi,
+  active = false,
+): SessionResourceCatalog {
+  const [catalog, setCatalog] = useState<SessionResourceCatalog>({
+    ...EMPTY_RESOURCE_CATALOG,
+    knowledgeBases: [{
+      id: "local",
+      name: "本地知识库",
+      description: "检索本机已构建的知识库。",
+      source: "builtin",
+    }],
+    loading: true,
+  });
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const mcpEntriesRef = useRef<McpServerEntry[]>([]);
+  const toolRuntimeRef = useRef<ToolRuntimeStatus>({ phase: "idle" });
+
+  const applyTools = () => {
+    setCatalog((current) => ({
+      ...current,
+      tools: mcpResourceItems(mcpEntriesRef.current, toolRuntimeRef.current),
+    }));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const settle = async <T,>(
+      load: () => Promise<T>,
+      apply: (value: T) => void,
+      kind: "skills" | "datasets" | "tools",
+    ) => {
+      try {
+        const value = await load();
+        if (!cancelled) apply(value);
+      } catch (reason) {
+        if (!cancelled) {
+          setCatalog((current) => ({
+            ...current,
+            errors: { ...current.errors, [kind]: errorMessage(reason) },
+          }));
+        }
+      }
+    };
+
+    const loadSkills = settle(
+      () => apiRef.current.skills.list(),
+      (entries) => {
+        if (cancelled) return;
+        setCatalog((current) => ({
+          ...current,
+          skills: entries.map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            description: entry.description,
+            source: entry.source,
+          })),
+        }));
+      },
+      "skills",
+    );
+    const loadDatasets = settle(
+      () => apiRef.current.datasets.catalog(),
+      (entries) => {
+        if (cancelled) return;
+        setCatalog((current) => ({ ...current, datasets: datasetItems(entries) }));
+      },
+      "datasets",
+    );
+    const loadTools = settle(
+      () => apiRef.current.mcpServers.list(),
+      (entries) => {
+        if (cancelled) return;
+        mcpEntriesRef.current = entries;
+        applyTools();
+      },
+      "tools",
+    );
+
+    void Promise.all([loadSkills, loadDatasets, loadTools]).then(() => {
+      if (cancelled) return;
+      setCatalog((current) => ({ ...current, loading: false }));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const probe = async (initial: boolean) => {
+      if (inFlight) return;
+      inFlight = true;
+      if (initial) {
+        toolRuntimeRef.current = { phase: "loading" };
+        applyTools();
+      }
+      try {
+        const status = await apiRef.current.mcpRuntime.status();
+        if (cancelled) return;
+        toolRuntimeRef.current = observedStatus(status);
+      } catch {
+        if (cancelled) return;
+        toolRuntimeRef.current = { phase: "unavailable" };
+      } finally {
+        inFlight = false;
+      }
+      if (!cancelled) applyTools();
+    };
+
+    void probe(true);
+    const timer = setInterval(() => { void probe(false); }, TOOL_STATUS_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  return catalog;
+}

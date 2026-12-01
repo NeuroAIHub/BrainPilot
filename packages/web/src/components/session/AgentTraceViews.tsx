@@ -1,6 +1,7 @@
 import { DetailsSection } from "../primitives/DetailsSection";
+import { displayAgentName } from "../chat/agentName";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Network, Pause, Play, RefreshCw, Search, X } from "lucide-react";
+import { FilterX, Maximize2, MessageSquarePlus, Network, Pause, Play, RefreshCw, Route, Search, X } from "lucide-react";
 import { TraceNode } from "../../contracts/backend";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
@@ -8,12 +9,13 @@ import { api } from "../../utils/api";
 import { CustomSelect } from "../primitives/CustomSelect";
 import { IconButton } from "../primitives/IconButton";
 import { SystemMessageBubble } from "../chat/SystemMessageBubble";
+import { StatusIcon } from "../primitives/StatusIcon";
 import { AgentNetwork } from "./AgentNetwork";
 import { TraceGraphView } from "./TraceGraphView";
 import { TraceNodeDetail } from "./TraceNodeDetail";
 import { AuditReportsPanel } from "./AuditReportsPanel";
 import {
-  formatTime,
+  formatTraceNodeTitle,
   getNodeKind,
   getNodeKindLabelKey,
   getStatusLabelKey,
@@ -99,6 +101,8 @@ export function AgentsPanel() {
     messageFilters,
     setMessageFilterEnabled,
     hiddenErrorsCount,
+    startDraftSession,
+    setCurrentView,
   } = useSessions();
   const t = useT();
 
@@ -106,14 +110,29 @@ export function AgentsPanel() {
     <section className="workspace-panel" aria-labelledby="agents-panel-heading">
       <div className="workspace-panel__inner workspace-panel__inner--trace">
         <header className="workspace-panel__header">
-          <h2 id="agents-panel-heading" className="workspace-panel__title-icon">
-            <Network size={18} />
-            {t("trace.agents.eyebrow")}
-          </h2>
+          <div>
+            <h2 id="agents-panel-heading">{t("trace.agents.title")}</h2>
+          </div>
         </header>
 
         {!currentSession ? (
-          <p className="workspace-panel__empty">{t("trace.agents.emptyNoSession")}</p>
+          <div className="agent-network agent-network--empty">
+            <div className="agent-network__empty-state">
+              <Network size={32} aria-hidden="true" />
+              <p>{t("trace.agents.emptyNoSession")}</p>
+              <button
+                className="agent-network__empty-action"
+                onClick={() => {
+                  startDraftSession();
+                  setCurrentView("chat");
+                }}
+                type="button"
+              >
+                <MessageSquarePlus size={16} aria-hidden="true" />
+                {t("network.emptyAction")}
+              </button>
+            </div>
+          </div>
         ) : (
           <AgentNetwork
             agents={agents}
@@ -125,10 +144,6 @@ export function AgentsPanel() {
             hiddenErrorsCount={hiddenErrorsCount}
           />
         )}
-
-        {currentSession && agents.length === 0 ? (
-          <p className="workspace-panel__empty">{t("trace.agents.emptyNoEvents")}</p>
-        ) : null}
       </div>
     </section>
   );
@@ -137,7 +152,7 @@ export function AgentsPanel() {
 export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: string) => void } = {}) {
   // #79: trace is now live — seeded + kept current by SessionContext via SSE
   // (CUSTOM:trace_node), so this panel reads it instead of polling.
-  const { currentSession, currentTrace, refreshTrace, workActive, messages } = useSessions();
+  const { currentSession, currentTrace, refreshTrace, workActive, messages, startDraftSession, setCurrentView } = useSessions();
   const t = useT();
   const trace = currentTrace;
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -172,11 +187,16 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
 
   const formatNodeKind = (kind: string) => {
     const key = getNodeKindLabelKey(kind);
-    return key ? t(key) : kind;
+    return key ? t(key) : t("trace.kind.other");
   };
   const formatNodeTitle = (node: TraceNode) =>
-    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title;
-  const formatAgent = (agent: string) => agent === "host" ? t("trace.origin.system") : agent;
+    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
+  const formatAgent = (agent: string) =>
+    agent === "host" ? t("trace.origin.system") : displayAgentName(agent, t);
+  const newConversation = () => {
+    startDraftSession();
+    setCurrentView("chat");
+  };
 
   const allNodes = trace?.nodes ?? [];
   const episodeTitles = useMemo(
@@ -337,11 +357,20 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
       <div className="workspace-panel__inner workspace-panel__inner--trace">
         <header className="workspace-panel__header trace-header">
           <div>
-            <span className="workspace-panel__eyebrow">{t("trace.eyebrow")}</span>
             <h2 id="trace-panel-heading">{t("trace.title")}</h2>
           </div>
           <div className="trace-toolbar">
-            <button className="trace-fit-button" type="button" disabled={visibleNodes.length === 0} onClick={() => setFitToken((value) => value + 1)}>{t("trace.fitGraph")}</button>
+            <button
+              aria-label={t("trace.fitGraph")}
+              className="trace-fit-button"
+              disabled={visibleNodes.length === 0}
+              onClick={() => setFitToken((value) => value + 1)}
+              title={t("trace.fitGraph")}
+              type="button"
+            >
+              <Maximize2 size={16} aria-hidden="true" />
+              {t("trace.fitGraph")}
+            </button>
             <IconButton className={isRefreshing ? "is-active" : ""} disabled={!currentSession} label={t("trace.aria.refresh")} onClick={() => void handleRefresh()}>
               <RefreshCw size={15} />
             </IconButton>
@@ -354,15 +383,23 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
           </div>
         ) : null}
 
-        {!currentSession ? <p className="workspace-panel__empty">{t("trace.emptyNoSession")}</p> : null}
+        {!currentSession ? (
+          <div className="trace-empty">
+            <Route size={32} aria-hidden="true" />
+            <p>{t("trace.emptyNoSession")}</p>
+            <button className="trace-empty__action" onClick={newConversation} type="button">
+              <MessageSquarePlus size={16} aria-hidden="true" />
+              {t("trace.emptyAction")}
+            </button>
+          </div>
+        ) : null}
 
         {trace ? (
           <>
             <div className="trace-meta">
               <span>{trace.meta.projectName || currentSession?.title || t("trace.untitled")}</span>
               {trace.meta.currentFocus ? <span>{t("trace.focus", { focus: String(trace.meta.currentFocus) })}</span> : null}
-              <span>{t("trace.nodes", { visible: visibleNodes.length, total: trace.nodes.length })}</span>
-              <span>{t("trace.created", { time: formatTime(trace.meta.createdAt) })}</span>
+
             </div>
 
             <div className={`trace-controls ${controlsEffective ? "" : "is-inert"}`.trim()}>
@@ -378,6 +415,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                 {query ? (
                   <button
                     aria-label={t("trace.aria.clearSearch")}
+                    title={t("trace.aria.clearSearch")}
                     onClick={() => setQuery("")}
                     type="button"
                     disabled={!controlsEffective}
@@ -418,7 +456,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                     { label: t("trace.allStatus"), value: "all" },
                     ...statusOptions.map((status) => {
                       const key = getStatusLabelKey(status);
-                      return { label: key ? t(key) : status, value: status };
+                      return { label: key ? t(key) : t("trace.status.other"), value: status };
                     }),
                   ]}
                   value={statusFilter}
@@ -449,7 +487,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
               </DetailsSection>
             </div>
 
-            {query || statusFilter !== "all" || typeFilter !== "all" ? <button className="trace-fit-button" type="button" onClick={() => { setQuery(""); setStatusFilter("all"); setTypeFilter("all"); }}>{t("trace.resetFilters")}</button> : null}
+            {query || statusFilter !== "all" || typeFilter !== "all" ? <button className="trace-fit-button" type="button" onClick={() => { setQuery(""); setStatusFilter("all"); setTypeFilter("all"); }}><FilterX size={16} aria-hidden="true" />{t("trace.resetFilters")}</button> : null}
             <div className="trace-layout">
               <div className="trace-map" aria-label={t("trace.aria.graph")}>
                 <TraceGraphView
@@ -461,8 +499,17 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                   onZoomChange={setZoom}
                   fitToken={fitToken}
                   emptyLabel={emptyLabel}
+                  emptyAction={
+                    emptyReason === "no-nodes" ? (
+                      <button className="trace-empty__action" onClick={newConversation} type="button">
+                        <MessageSquarePlus size={16} aria-hidden="true" />
+                        {t("trace.emptyAction")}
+                      </button>
+                    ) : undefined
+                  }
                   formatKind={formatNodeKind}
                   formatNodeTitle={formatNodeTitle}
+                  rawNodeTitle={(node) => getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title}
                   formatAgent={formatAgent}
                   formatRelation={(relation) => relationLabels[relation] ? t(`trace.relation.${relation}`) : relation}
                   revokedLabel={t("trace.node.revoked")}
@@ -481,12 +528,14 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                       aria-label={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
                       className="trace-playback-bar__button"
                       onClick={togglePlayback}
+                      title={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
                       type="button"
                     >
                       {isPlaying ? <Pause size={14} /> : <Play size={14} />}
                     </button>
                     <input
                       aria-label={t("trace.aria.playbackProgress")}
+                      title={t("trace.aria.playbackProgress")}
                       className="trace-playback-bar__slider"
                       max={allNodes.length}
                       min={0}

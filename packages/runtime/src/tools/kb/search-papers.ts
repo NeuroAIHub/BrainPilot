@@ -129,7 +129,9 @@ async function loadSource(kbSourceJson: string): Promise<RawPaper[]> {
   try {
     raw = await readFile(kbSourceJson, "utf8");
   } catch (err) {
-    throw new Error(`KB_source.json not found at ${kbSourceJson}: ${(err as Error).message}`);
+    // Keep the absolute path out of the model/tool result; the tool layer maps
+    // this code to a product-level "build the KB first" message.
+    throw new Error(`KB_NOT_READY: KB_source.json is missing (${(err as Error).message})`);
   }
   const data = JSON.parse(raw) as { papers?: RawPaper[] };
   const papers = Array.isArray(data.papers) ? data.papers : [];

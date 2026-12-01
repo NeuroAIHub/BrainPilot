@@ -6,8 +6,10 @@ import {
   findFailedPrompt,
   hasDelegatedFailureSinceLastUser,
   markLatestPrincipalAnswerPartial,
+  providerFailureMessageKey,
   writeRecoveryDraft,
 } from "../contexts/errorRecovery";
+import { messages } from "../i18n/messages";
 
 function view(message: string, details?: string): SystemMessageView {
   return { level: "error", message, details, agent: "principal", recoverable: true, terminal: true };
@@ -32,8 +34,23 @@ describe("provider failure classification (#485)", () => {
     [view("fetch failed: ECONNRESET"), "network"],
     [view("⚠️ Agent principal encountered an error: Connection error."), "network"],
     [view("mock API error"), "unknown"],
+    [view("Context compaction failed: no usable summary was produced"), "context"],
+    [{ ...view("run stopped"), code: "CONTEXT_COMPACTION_NO_CUT_POINT" }, "context"],
+    [{ ...view("run stopped"), code: "CONTEXT_COMPACTION_SUMMARY_FAILED" }, "context"],
   ] as const)("maps %s to %s", (input, expected) => {
     expect(classifyProviderFailure(input)).toBe(expected);
+  });
+
+  it("routes context compaction failures to a new conversation without technical jargon", () => {
+    expect(providerFailureMessageKey("context")).toBe("chat.errorRecovery.context");
+    for (const locale of ["zh-CN", "en-US"] as const) {
+      const copy = messages[locale]["chat.errorRecovery.context"] ?? "";
+      const action = messages[locale]["chat.errorRecovery.newChat"] ?? "";
+      expect(copy).not.toMatch(/token|compaction|summary|摘要/i);
+      expect(action).not.toMatch(/token|compaction|summary|摘要/i);
+      expect(copy).toBe(locale === "zh-CN" ? "对话过长，无法继续" : "Conversation too long to continue");
+      expect(action).toBe(locale === "zh-CN" ? "新建对话" : "New conversation");
+    }
   });
 });
 

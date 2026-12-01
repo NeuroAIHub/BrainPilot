@@ -1,6 +1,6 @@
 import { DetailsSection } from "../primitives/DetailsSection";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Check, Database, Eye, EyeOff, Loader2, Package, Plug, Plus, Settings, SlidersHorizontal, Trash2, UserRound, Wrench, X } from "lucide-react";
+import { Activity, ArrowUpRight, Check, Database, Eye, EyeOff, Loader2, Package, Pencil, Plug, Plus, Settings, SlidersHorizontal, Trash2, UserRound, Wrench, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type {
   McpServerEntry,
@@ -11,7 +11,7 @@ import type {
 import { useAuth } from "../../contexts/AuthContext";
 import { usePreferences } from "../../contexts/PreferencesContext";
 import { useT } from "../../i18n/useT";
-import { api } from "../../utils/api";
+import { api, type McpRuntimeStatus } from "../../utils/api";
 import { runtimeConfig } from "../../config";
 import { EXAMPLE_MODEL } from "@brainpilot/protocol";
 import { CustomSelect } from "../primitives/CustomSelect";
@@ -28,10 +28,23 @@ import {
   validateProviderForm,
   type ProviderFormErrors,
 } from "./providerFormValidation";
+import {
+  contextWindowLabel,
+  contextWindowOptions,
+  contextWindowSelectValue,
+  parseContextWindowOption,
+  providerContextPayload,
+  shouldShowCompactionHint,
+  shouldShowSmallContextWindowHint,
+} from "./providerContextWindow";
 import { listFocusable, resolveEscapeLayer, trapFocusKeyDown } from "./settingsModalStack";
-import { groupProviders, providerActionPermissions } from "./providerSettingsView";
+import { groupProviders, providerActionPermissions, providerApiLabel, shouldConfirmProviderRemoval } from "./providerSettingsView";
 import { isConfirmedEmpty, resourceItems, type SettingsResource } from "./settingsResources";
+import { installedPluginViewStatus, pluginDisplayName, pluginRuntimeFailed, statusLabelKey } from "../plugins/pluginCatalog";
+import { updateMarketplaceLocation } from "../shell/workspaceNavigation";
 import { useSettingsResources } from "./useSettingsResources";
+import { SettingsSectionState } from "./SettingsSectionState";
+import { StatusIcon } from "../primitives/StatusIcon";
 
 export type SettingsTab = "account" | "providers" | "mcp" | "plugins" | "knowledgeBase" | "preferences";
 
@@ -164,6 +177,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const [feedback, setFeedback] = useState<SettingsFeedback | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+  /** Non-null while the last-provider removal confirmation is open. */
+  const [removeConfirmProvider, setRemoveConfirmProvider] = useState<ProviderProfile | null>(null);
+  const [mcpRuntime, setMcpRuntime] = useState<McpRuntimeStatus | null>(null);
 
   const {
     providers: providerResource,
@@ -200,6 +216,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const settingsPanelRef = useRef<HTMLElement | null>(null);
   const providerDialogRef = useRef<HTMLDivElement | null>(null);
   const mcpDialogRef = useRef<HTMLDivElement | null>(null);
+  const removeConfirmRef = useRef<HTMLDivElement | null>(null);
+  const removeConfirmTriggerRef = useRef<HTMLElement | null>(null);
+  const providersHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const providerNameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -231,9 +250,21 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       // this deployment hides falls back to the first visible section.
       setActiveTab((current) => resolveInitialTab(initialTab ?? current, tabs));
       setFeedback(null);
+      // A confirmation is dialog-local state; never resurrect it on reopen.
+      setRemoveConfirmProvider(null);
       void api.getVersion().then((v) => setVersion(v.version)).catch(() => setVersion(null));
     }
   }, [isOpen]);
+
+  // Plugin health is a display-only overlay; Settings still never mutates it.
+  useEffect(() => {
+    if (!isOpen || activeTab !== "plugins") return;
+    let disposed = false;
+    void api.mcpRuntime.status()
+      .then((status) => { if (!disposed) setMcpRuntime(status); })
+      .catch(() => {});
+    return () => { disposed = true; };
+  }, [isOpen, activeTab]);
 
   // Capture the control that opened Settings and restore focus on close (#328).
   useEffect(() => {
@@ -284,20 +315,25 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
         isSettingsOpen: isOpen,
         isProviderFormOpen,
         isMcpFormOpen,
+        isRemoveConfirmOpen: removeConfirmProvider !== null,
       });
       const topEl =
-        layer === "mcp"
-          ? mcpDialogRef.current
-          : layer === "provider"
-            ? providerDialogRef.current
-            : settingsPanelRef.current;
+        layer === "remove-confirm"
+          ? removeConfirmRef.current
+          : layer === "mcp"
+            ? mcpDialogRef.current
+            : layer === "provider"
+              ? providerDialogRef.current
+              : settingsPanelRef.current;
       if (topEl && trapFocusKeyDown(topEl, event)) {
         return;
       }
       if (event.key === "Escape" || event.key === "Esc") {
         event.preventDefault();
         event.stopPropagation();
-        if (layer === "mcp") {
+        if (layer === "remove-confirm") {
+          closeRemoveConfirm();
+        } else if (layer === "mcp") {
           closeMcpForm();
         } else if (layer === "provider") {
           closeProviderForm();
@@ -308,7 +344,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, isProviderFormOpen, isMcpFormOpen, onClose]);
+  }, [isOpen, isProviderFormOpen, isMcpFormOpen, onClose, removeConfirmProvider]);
 
   // Focus first field when nested provider form opens.
   useEffect(() => {
@@ -318,6 +354,18 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     });
     return () => window.cancelAnimationFrame(id);
   }, [isProviderFormOpen]);
+
+  // Focus the least destructive action when the removal confirmation opens.
+  useEffect(() => {
+    if (!removeConfirmProvider) return;
+    const id = window.requestAnimationFrame(() => {
+      const dialog = removeConfirmRef.current;
+      if (!dialog) return;
+      const focusable = listFocusable(dialog);
+      focusable[0]?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [removeConfirmProvider]);
 
   // Focus first field when nested MCP form opens.
   useEffect(() => {
@@ -384,8 +432,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             api: providerForm.api,
             ...(providerForm.apiKey ? { apiKey: providerForm.apiKey } : {}),
             models,
-            contextWindow: providerForm.contextWindow ?? null,
-            maxTokens: providerForm.maxTokens.trim() ? Number(providerForm.maxTokens) : null,
+            ...providerContextPayload(providerForm, { isEdit: true }),
             iconColor: providerForm.iconColor,
             notes: providerForm.notes,
           })
@@ -395,8 +442,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             api: providerForm.api,
             apiKey: providerForm.apiKey,
             models,
-            contextWindow: providerForm.contextWindow,
-            maxTokens: providerForm.maxTokens.trim() ? Number(providerForm.maxTokens) : undefined,
+            ...providerContextPayload(providerForm, { isEdit: false }),
             iconColor: providerForm.iconColor,
             notes: providerForm.notes,
           });
@@ -453,6 +499,43 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     } catch (err) {
       setSectionError("providers", errorMessage(err, t("settings.providers.removeFailed")));
     }
+  };
+
+  /**
+   * The only remaining provider is removable, but it is also the app's whole
+   * model configuration. Ask once, in a real dialog (Escape + focus return),
+   * instead of disabling the button and leaving the user stuck.
+   */
+  const requestRemoveProvider = (provider: ProviderProfile, trigger: HTMLButtonElement) => {
+    if (!shouldConfirmProviderRemoval(providers, provider)) {
+      void removeProvider(provider.id);
+      return;
+    }
+    removeConfirmTriggerRef.current = trigger;
+    setRemoveConfirmProvider(provider);
+  };
+
+  const closeRemoveConfirm = () => {
+    setRemoveConfirmProvider(null);
+    const trigger = removeConfirmTriggerRef.current;
+    removeConfirmTriggerRef.current = null;
+    restoreFocusAfterModalClose(trigger);
+  };
+
+  const confirmRemoveProvider = async () => {
+    const provider = removeConfirmProvider;
+    if (!provider) return;
+    // The trigger row disappears with the provider, so the confirmation action
+    // focuses the section heading instead of a detached Remove button.
+    removeConfirmTriggerRef.current = null;
+    setRemoveConfirmProvider(null);
+    await removeProvider(provider.id);
+    window.requestAnimationFrame(() => {
+      const heading = providersHeadingRef.current;
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    });
   };
 
   const updateProviderModel = (index: number, value: string) => {
@@ -531,13 +614,6 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   };
 
   /**
-   * #377: what to show as an entry's subtitle. `resolveMcpEntryView` returns null
-   * when the URL must not be shown at all (a managed preset with an unparseable
-   * URL) — that's the only case needing a localized stand-in.
-   */
-  const mcpSubtitle = (subtitle: string | null): string => subtitle ?? t("settings.mcp.presetHiddenUrl");
-
-  /**
    * Per-section load state. A section that is still loading says so; a section
    * that failed shows friendly localized copy plus a retry (the raw transport
    * message — e.g. "404 Not Found" — is kept as a tooltip rather than shown as
@@ -547,6 +623,11 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
    * section heading as the landing spot; `useRetryFocus` moves focus there
    * after React has committed the new DOM (never at click time).
    */
+  const openPluginResources = (pluginId?: string) => {
+    onClose();
+    updateMarketplaceLocation({ plugin: pluginId ?? null });
+  };
+
   const renderResourceState = <T,>(
     resource: SettingsResource<T[]>,
     failedCopyKey: string,
@@ -556,17 +637,18 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     const pending = resource.status === "loading" || resource.status === "idle";
     if (!pending && resource.status !== "error") return null;
     return (
-      <p className={`settings-note ${resource.status === "error" ? "settings-note--error" : ""}`} role={resource.status === "error" ? "alert" : "status"}>
-        <span title={resource.error ?? undefined}>{t(pending ? "settings.loading" : failedCopyKey)}</span>{" "}
-        <button className="settings-button settings-button--ghost" aria-disabled={pending} aria-busy={pending} type="button" onClick={(event) => {
-          if (pending) return;
-          const trigger = event.currentTarget;
+      <SettingsSectionState
+        status={pending ? "loading" : "error"}
+        message={t(pending ? "settings.loading" : failedCopyKey)}
+        detail={resource.error}
+        retryLabel={t("settings.section.retry")}
+        onRetryClick={(trigger) => {
           const heading = trigger.closest("section")?.querySelector<HTMLElement>("h3") ?? null;
           if (heading) heading.tabIndex = -1;
           rememberFocus(trigger, heading);
-          void retry();
-        }}>{t("settings.section.retry")}</button>
-      </p>
+        }}
+        onRetry={() => void retry()}
+      />
     );
   };
 
@@ -613,7 +695,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   }}
                   type="button"
                 >
-                  <Icon size={15} />
+                  <Icon size={16} aria-hidden="true" />
                   <span>{t(tab.labelKey)}</span>
                 </button>
               );
@@ -629,7 +711,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
             {activeTab === "account" ? (
               <section className="settings-section">
-                <h3>{t("settings.account.title")}</h3>
+                <h3 className="settings-section__title"><UserRound size={20} aria-hidden="true" />{t("settings.account.title")}</h3>
                 <dl className="settings-kv">
                   <div>
                     <dt>{t("settings.account.username")}</dt>
@@ -652,13 +734,17 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
               <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3>{t("settings.providers.title")}</h3>
-                    <p>{t("settings.providers.desc")}</p>
+                    <h3 className="settings-section__title" ref={providersHeadingRef}><SlidersHorizontal size={20} aria-hidden="true" />{t("settings.providers.title")}</h3>
                   </div>
                   <div className="provider-header-actions">
-                    <button className="settings-button" onClick={openProviderForm} type="button">
-                      {t("settings.providers.add")}
-                    </button>
+                    {/* The empty state owns its own add button; showing both at
+                        once gives the same action two equally prominent homes. */}
+                    {isConfirmedEmpty(providerResource) ? null : (
+                      <button className="settings-button" onClick={openProviderForm} type="button">
+                        <Plus size={16} aria-hidden="true" />
+                        {t("settings.providers.add")}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -673,26 +759,59 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
                   const renderProviderCard = (provider: ProviderProfile) => {
                     const permissions = providerActionPermissions(provider);
+                    const healthStatusLabel = t(`settings.providers.health.${provider.healthStatus}`);
                     return (
                     <article className="settings-list-item" key={provider.id}>
                       <div>
                         <strong>
-                          <span className="provider-color-dot" style={{ backgroundColor: provider.iconColor }} />
+                          <span className="provider-color-dot" style={{ backgroundColor: provider.iconColor }} aria-hidden="true" />
                           {provider.name}
-                          <span
-                            className={`provider-health-dot provider-health-dot--${provider.healthStatus}`}
-                            title={t(`settings.providers.health.${provider.healthStatus}`)}
-                          />
                         </strong>
+                        {/* The summary is deliberately four facts: name is the
+                            heading, then status, model count and the default pill.
+                            Connection/credential details live in Details. */}
                         <div className="provider-summary">
                           {provider.isActive ? <span className="provider-active-pill"><Check size={12} aria-hidden="true" />{t("settings.providers.default")}</span> : null}
-                          <span>{t(`settings.providers.health.${provider.healthStatus}`)}</span>
+                          {/* R2: the health dot is a color cue for the status text
+                              that follows it. It used to trail the provider name,
+                              where a gray dot had no visible meaning. The text
+                              alone names the state; the dot is decorative. */}
+                          <span className="provider-health">
+                            <span
+                              className={`provider-health-dot provider-health-dot--${provider.healthStatus}`}
+                              title={healthStatusLabel}
+                              aria-hidden="true"
+                            />
+                            <StatusIcon status={provider.healthStatus} />
+                            {t(`settings.providers.health.${provider.healthStatus}`)}
+                          </span>
                           <span>{t("settings.providers.modelCount", { count: provider.models.length })}</span>
-                          {!permissions.canEdit ? <span>{t("settings.providers.readOnly")}</span> : null}
                         </div>
                         <DetailsSection summary={t("settings.providers.details")} className="provider-details">
-                          <p className="provider-connection">{provider.baseUrl}</p>
-                          <small>{provider.apiKeyMasked} · {provider.contextWindow === 1_000_000 ? "1M" : provider.contextWindow === 262_144 ? "256K" : t("settings.providerForm.contextAuto")}</small>
+                          <dl className="provider-details__facts">
+                            <div>
+                              <dt>{t("settings.providers.baseUrl")}</dt>
+                              <dd>{provider.baseUrl}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.protocol")}</dt>
+                              <dd>{providerApiLabel(provider.api)}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.apiKey")}</dt>
+                              <dd>{provider.apiKeyMasked || "-"}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("settings.providers.contextWindow")}</dt>
+                              <dd>{contextWindowLabel(provider.contextWindow) ?? t("settings.providerForm.contextAuto")}</dd>
+                            </div>
+                            {!permissions.canEdit ? (
+                              <div>
+                                <dt>{t("settings.providers.access")}</dt>
+                                <dd>{t("settings.providers.readOnly")}</dd>
+                              </div>
+                            ) : null}
+                          </dl>
                           <div className="provider-model-health-row">
                             {provider.models.map((model) => {
                               const health = provider.modelHealth.find((item) => item.model === model);
@@ -709,6 +828,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                       <div className="settings-list-item__actions provider-actions">
                         {permissions.canEdit ? (
                           <button onClick={() => editProvider(provider)} type="button">
+                            <Pencil size={16} aria-hidden="true" />
                             {t("settings.providers.edit")}
                           </button>
                         ) : null}
@@ -719,13 +839,22 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                           onClick={() => void testProvider(provider.id)}
                           type="button"
                         >
-                          {testingProviderId === provider.id ? <Loader2 size={14} className="spin" /> : t("settings.providers.test")}
+                          {testingProviderId === provider.id ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
+                          {t("settings.providers.test")}
                         </button>
-                        <button disabled={provider.isActive} onClick={() => void activateProvider(provider.id)} type="button">
-                          {provider.isActive ? <><Check size={14} aria-hidden="true" />{t("settings.providers.default")}</> : t("settings.providers.use")}
-                        </button>
+                        {provider.isActive ? null : (
+                          <button onClick={() => void activateProvider(provider.id)} type="button">
+                            <Check size={16} aria-hidden="true" />
+                            {t("settings.providers.use")}
+                          </button>
+                        )}
                         {permissions.canRemove ? (
-                          <button disabled={provider.isActive} onClick={() => void removeProvider(provider.id)} type="button">
+                          <button
+                            disabled={provider.isActive && !shouldConfirmProviderRemoval(providers, provider)}
+                            onClick={(event) => requestRemoveProvider(provider, event.currentTarget)}
+                            type="button"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
                             {t("settings.providers.remove")}
                           </button>
                         ) : null}
@@ -739,10 +868,10 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   if (isConfirmedEmpty(providerResource)) {
                     return (
                       <div className="settings-empty">
-                        <SlidersHorizontal size={22} />
+                        <SlidersHorizontal size={32} aria-hidden="true" />
                         <strong>{t("settings.providers.empty")}</strong>
-                        <p>{t("settings.providers.emptyHint")}</p>
                         <button className="settings-button" onClick={openProviderForm} type="button">
+                          <Plus size={16} aria-hidden="true" />
                           {t("settings.providers.add")}
                         </button>
                       </div>
@@ -774,104 +903,136 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             ) : null}
 
             {activeTab === "mcp" ? (
-              <>
-                <BuiltinToolsSection />
-                <section className="settings-section">
+              <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3>{t("settings.mcp.title")}</h3>
-                    <p>{t("settings.mcp.desc")}</p>
+                    <h3 className="settings-section__title"><Wrench size={20} aria-hidden="true" />{t("settings.tools.title")}</h3>
                   </div>
-                  <button className="settings-button" onClick={openMcpForm} type="button">
-                    {t("settings.mcp.addServer")}
-                  </button>
                 </div>
-                {renderResourceState(mcpResource, "settings.mcp.loadFailed", () => reloadMcpServers(), rememberMcpRetryFocus)}
-                {isConfirmedEmpty(mcpResource) ? (
-                  <div className="settings-empty">
-                    <Plug size={22} />
-                    <strong>{t("settings.mcp.empty")}</strong>
-                    <p>{t("settings.mcp.emptyHint")}</p>
-                    <button className="settings-button" onClick={openMcpForm} type="button">
-                      {t("settings.mcp.addServer")}
-                    </button>
+
+                <BuiltinToolsSection />
+
+                <div className="settings-subsection settings-subsection--external">
+                  <div className="settings-subsection__header">
+                    <div>
+                      <h4 className="settings-section__title"><Plug size={20} aria-hidden="true" />{t("settings.mcp.title")}</h4>
+                    </div>
+                    {isConfirmedEmpty(mcpResource) ? null : (
+                      <button className="settings-button" onClick={openMcpForm} type="button">
+                        <Plus size={16} aria-hidden="true" />
+                        {t("settings.mcp.addServer")}
+                      </button>
+                    )}
                   </div>
-                ) : mcpServers.length > 0 ? (
-                  <div className="settings-list">
-                    {mcpServers.map((server) => {
-                      // #377: platform-managed presets get no Edit / Delete and no raw
-                      // URL; a BYOK card appears only when the deployment actually
-                      // serves the endpoint and advertises this entry's `kind`.
-                      const view = resolveMcpEntryView(server, mcpByokStatus);
-                      return (
-                        <article className="settings-list-item" key={server.name}>
-                          <div>
-                            <strong>
-                              {server.name}
-                              <span className={`mcp-transport-chip mcp-transport-chip--${server.type}`}>{server.type}</span>
-                              {view.managed ? (
-                                <span className="mcp-transport-chip mcp-transport-chip--preset">
-                                  {t("settings.mcp.presetChip")}
-                                </span>
-                              ) : null}
-                            </strong>
-                            <span>{mcpSubtitle(view.subtitle)}</span>
-                          </div>
-                          {view.managed ? (
-                            <span className="mcp-preset-note">{t("settings.mcp.presetManaged")}</span>
-                          ) : (
-                            <div className="settings-list-item__actions mcp-actions">
-                              <button onClick={() => editMcpServer(server)} type="button">{t("settings.mcp.edit")}</button>
-                              <button onClick={() => void removeMcpServer(server.name)} type="button">{t("settings.mcp.remove")}</button>
+                  {renderResourceState(mcpResource, "settings.mcp.loadFailed", () => reloadMcpServers(), rememberMcpRetryFocus)}
+                  {isConfirmedEmpty(mcpResource) ? (
+                    <div className="settings-empty">
+                      <Plug size={32} aria-hidden="true" />
+                      <strong>{t("settings.mcp.empty")}</strong>
+                      <button className="settings-button" onClick={openMcpForm} type="button">
+                        <Plus size={16} aria-hidden="true" />
+                        {t("settings.mcp.addServer")}
+                      </button>
+                    </div>
+                  ) : mcpServers.length > 0 ? (
+                    <div className="settings-list">
+                      {mcpServers.map((server) => {
+                        // #377: platform-managed presets get no Edit / Delete and no raw
+                        // URL; a BYOK card appears only when the deployment actually
+                        // serves the endpoint and advertises this entry's `kind`.
+                        const view = resolveMcpEntryView(server, mcpByokStatus);
+                        const transportLabel = t(`settings.mcp.transport.${server.type}`);
+                        return (
+                          <article className="settings-list-item" key={server.name}>
+                            <div>
+                              <strong>
+                                {server.name}
+                                <span className={`mcp-transport-chip mcp-transport-chip--${server.type}`}>{transportLabel}</span>
+                                {view.managed ? (
+                                  <span className="mcp-transport-chip mcp-transport-chip--preset">
+                                    {t("settings.mcp.presetChip")}
+                                  </span>
+                                ) : null}
+                              </strong>
+                              <DetailsSection className="mcp-entry-details" summary={t("settings.mcp.techDetails")}>
+                                <dl className="settings-technical-list">
+                                  <div>
+                                    <dt>{t("settings.mcpForm.transport")}</dt>
+                                    <dd><code>{server.type}</code></dd>
+                                  </div>
+                                  {view.subtitle ? (
+                                    <div>
+                                      <dt>{server.type === "stdio" ? t("settings.mcpForm.command") : t("settings.mcpForm.url")}</dt>
+                                      <dd><code>{view.subtitle}</code></dd>
+                                    </div>
+                                  ) : null}
+                                </dl>
+                              </DetailsSection>
                             </div>
-                          )}
-                          {view.byok ? (
-                            <McpByokCard
-                              configured={view.byok.configured}
-                              kind={view.byok.kind}
-                              onChanged={refreshMcpByok}
-                            />
-                          ) : null}
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                </section>
-              </>
+                            {view.managed ? (
+                              <span className="mcp-preset-note">{t("settings.mcp.presetManaged")}</span>
+                            ) : (
+                              <div className="settings-list-item__actions mcp-actions">
+                                <button onClick={() => editMcpServer(server)} type="button"><Pencil size={16} aria-hidden="true" />{t("settings.mcp.edit")}</button>
+                                <button onClick={() => void removeMcpServer(server.name)} type="button"><Trash2 size={16} aria-hidden="true" />{t("settings.mcp.remove")}</button>
+                              </div>
+                            )}
+                            {view.byok ? (
+                              <McpByokCard
+                                configured={view.byok.configured}
+                                kind={view.byok.kind}
+                                onChanged={refreshMcpByok}
+                              />
+                            ) : null}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </section>
             ) : null}
 
             {activeTab === "plugins" ? (
               <section className="settings-section">
                 <div className="settings-section__header">
-                  <div><h3>{t("settings.plugins.title")}</h3><p>{t("settings.plugins.description")}</p></div>
+                  <div><h3 className="settings-section__title"><Package size={20} aria-hidden="true" />{t("settings.plugins.title")}</h3></div>
                 </div>
                 {renderResourceState(pluginResource, "settings.plugins.loadFailed", () => reloadPlugins(), rememberPluginRetryFocus)}
                 {isConfirmedEmpty(pluginResource) ? (
-                  <div className="settings-empty"><Package size={22} /><strong>{t("settings.plugins.empty")}</strong><p>{t("settings.plugins.emptyHint")}</p></div>
+                  <div className="settings-empty">
+                    <Package size={32} aria-hidden="true" />
+                    <strong>{t("settings.plugins.empty")}</strong>
+                    <button className="settings-button settings-button--ghost" onClick={() => openPluginResources()} type="button"><ArrowUpRight size={16} aria-hidden="true" />{t("marketplace.openResources")}</button>
+                  </div>
                 ) : installedPlugins.length > 0 ? (
                   <div className="settings-list">
-                    {installedPlugins.map((plugin) => (
-                      <article className="settings-list-item" key={plugin.manifest.id}>
-                        <div>
-                          <strong>{plugin.manifest.displayName}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}{!plugin.compatibility.compatible ? ` · ${t("marketplace.incompatible")}` : ""}</strong>
-                          <span>{plugin.manifest.description} · {plugin.publisher} · v{plugin.activeVersion}</span>
-                          <small>{plugin.compatibility.declared ? t("marketplace.requiresBrainPilot", { range: plugin.compatibility.requiredRange ?? "?" }) : t("marketplace.compatibilityUndeclared")}</small>
-                        </div>
-                        <div className="settings-list-item__actions">
-                          <button
-                            disabled={!plugin.compatibility.compatible && !plugin.enabled}
-                            onClick={() => void api.plugins
-                              .setEnabled(plugin.manifest.id, !plugin.enabled)
-                              .then(() => reloadPlugins())
-                              .catch((reason) => setSectionError("plugins", errorMessage(reason, t("settings.plugins.toggleFailed"))))}
-                            type="button"
-                          >
-                            {t(plugin.enabled ? "marketplace.disable" : "marketplace.enable")}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                    {installedPlugins.map((plugin) => {
+                      const status = installedPluginViewStatus(plugin, pluginRuntimeFailed(mcpRuntime, plugin.manifest.id));
+                      return (
+                        <article className="settings-list-item" key={plugin.manifest.id}>
+                          <div>
+                            <strong>{pluginDisplayName(plugin, preferences.language)}{plugin.verified ? ` · ${t("marketplace.verified")}` : ""}</strong>
+                            <span className="settings-plugin-status"><StatusIcon status={status} />{t(statusLabelKey(status))}</span>
+                            <DetailsSection className="plugin-installed-details" summary={t("settings.plugins.details")}>
+                              <dl className="settings-technical-list">
+                                <div>
+                                  <dt>{t("settings.plugins.publisher")}</dt>
+                                  <dd>{plugin.publisher}</dd>
+                                </div>
+                                <div>
+                                  <dt>{t("settings.plugins.version")}</dt>
+                                  <dd>v{plugin.activeVersion}</dd>
+                                </div>
+                              </dl>
+                            </DetailsSection>
+                          </div>
+                          <div className="settings-list-item__actions">
+                            <button onClick={() => openPluginResources(plugin.manifest.id)} type="button"><ArrowUpRight size={16} aria-hidden="true" />{t("marketplace.manage")}</button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : null}
               </section>
@@ -883,7 +1044,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
             {activeTab === "preferences" ? (
               <section className="settings-section">
-                <h3>{t("settings.prefs.title")}</h3>
+                <h3 className="settings-section__title"><Settings size={20} aria-hidden="true" />{t("settings.prefs.title")}</h3>
 
                 <div className="settings-group">
                   <h4 className="settings-group__title">{t("settings.prefs.groupAppearance")}</h4>
@@ -957,6 +1118,33 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
         ) : null}
       </section>
 
+      {removeConfirmProvider ? (
+        <div
+          className="provider-form-modal settings-confirm-modal"
+          ref={removeConfirmRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="provider-remove-confirm-title"
+          aria-describedby="provider-remove-confirm-message"
+        >
+          <div className="provider-form-modal__backdrop" onClick={closeRemoveConfirm} />
+          <div className="provider-form provider-form--modal settings-confirm">
+            <header className="provider-form-modal__header">
+              <h3 id="provider-remove-confirm-title">{t("settings.providers.removeLastTitle")}</h3>
+            </header>
+            <p id="provider-remove-confirm-message">{t("settings.providers.removeLastMessage")}</p>
+            <div className="settings-actions">
+              <button className="settings-button settings-button--ghost" onClick={closeRemoveConfirm} type="button">
+                {t("settings.providers.removeLastCancel")}
+              </button>
+              <button className="settings-button" onClick={() => void confirmRemoveProvider()} type="button">
+                {t("settings.providers.removeLastConfirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {isProviderFormOpen ? (
         <div
           className="provider-form-modal"
@@ -975,7 +1163,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 </h3>
               </div>
               <IconButton label={t("settings.providerForm.close")} onClick={closeProviderForm}>
-                <X size={15} />
+                <X size={16} aria-hidden="true" />
               </IconButton>
             </header>
 
@@ -1077,16 +1265,14 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   ariaLabel={t("settings.providerForm.contextWindowAria")}
                   onChange={(value) => setProviderForm({
                     ...providerForm,
-                    contextWindow: value ? Number(value) as ProviderContextWindow : undefined,
+                    contextWindow: parseContextWindowOption(value),
                   })}
-                  options={[
-                    { label: t("settings.providerForm.contextAuto"), value: "" },
-                    { label: "256K", value: "262144" },
-                    { label: "1M", value: "1000000" },
-                  ]}
-                  value={providerForm.contextWindow?.toString() ?? ""}
+                  options={contextWindowOptions(t("settings.providerForm.contextAuto"))}
+                  value={contextWindowSelectValue(providerForm.contextWindow)}
                 />
-                <small>{t("settings.providerForm.contextWindowHint")}</small>
+                {shouldShowCompactionHint(providerForm.contextWindow) ? (
+                  <small>{t("settings.providerForm.contextWindowHint")}</small>
+                ) : null}
               </div>
               <label className="provider-form__field">
                 <span>{t("settings.providerForm.maxTokens")}</span>
@@ -1101,6 +1287,11 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   value={providerForm.maxTokens}
                 />
                 <small>{t("settings.providerForm.maxTokensHint")}</small>
+                {shouldShowSmallContextWindowHint(providerForm.contextWindow, providerForm.maxTokens) ? (
+                  <small className="provider-form__context-hint">
+                    {t("settings.providerForm.smallContextWindowHint")}
+                  </small>
+                ) : null}
                 {providerFieldErrors.maxTokens && <small role="alert">{t("settings.providerForm.error.maxTokens")}</small>}
               </label>
               <label className="provider-form__key">
@@ -1162,7 +1353,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   </span>
                 </span>
                 <button onClick={addProviderModel} type="button">
-                  <Plus size={13} />
+                  <Plus size={16} aria-hidden="true" />
                   {t("settings.providerForm.addModel")}
                 </button>
               </div>
@@ -1237,12 +1428,13 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             </div>
 
             <div className="settings-actions provider-form-modal__actions">
-              <button className="settings-button settings-button--ghost" onClick={closeProviderForm} type="button">{t("settings.providerForm.cancel")}</button>
+              <button className="settings-button settings-button--ghost" onClick={closeProviderForm} type="button"><X size={16} aria-hidden="true" />{t("settings.providerForm.cancel")}</button>
               <button
                 className="settings-button"
                 type="submit"
                 aria-disabled={!canSubmitProvider}
               >
+                <Check size={16} aria-hidden="true" />
                 {editingProviderId ? t("settings.providerForm.save") : t("settings.providerForm.addTitle")}
               </button>
             </div>
@@ -1266,7 +1458,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 <h3>{editingMcpName ? t("settings.mcpForm.editTitle") : t("settings.mcpForm.addTitle")}</h3>
               </div>
               <IconButton label={t("settings.mcpForm.close")} onClick={closeMcpForm}>
-                <X size={15} />
+                <X size={16} aria-hidden="true" />
               </IconButton>
             </header>
 
@@ -1328,8 +1520,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             </div>
 
             <div className="settings-actions provider-form-modal__actions">
-              <button className="settings-button settings-button--ghost" onClick={closeMcpForm} type="button">{t("settings.mcpForm.cancel")}</button>
-              <button className="settings-button" type="submit">{editingMcpName ? t("settings.mcpForm.save") : t("settings.mcpForm.addTitle")}</button>
+              <button className="settings-button settings-button--ghost" onClick={closeMcpForm} type="button"><X size={16} aria-hidden="true" />{t("settings.mcpForm.cancel")}</button>
+              <button className="settings-button" type="submit"><Check size={16} aria-hidden="true" />{editingMcpName ? t("settings.mcpForm.save") : t("settings.mcpForm.addTitle")}</button>
             </div>
           </form>
         </div>

@@ -1,0 +1,257 @@
+
+> brainpilot@0.2.3 build
+> node scripts/build-pi-sdk.mjs && npm run build --workspaces --if-present
+
+/Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130/packages/pi-sdk: 1337 generated files, 0 changed
+
+> @brainpilot/protocol@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/plugin-sdk@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/pi-sdk@0.2.3 build
+> node ../../scripts/build-pi-sdk.mjs --check
+
+/Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130/packages/pi-sdk: 1337 generated files, 0 changed
+
+> @brainpilot/runtime@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/backend-core@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/app@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/client-cli@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/web@0.2.3 build
+> tsc -b && vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 2257 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                     0.45 kB │ gzip:   0.29 kB
+dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff                       4.42 kB
+dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2                      4.93 kB
+dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2                      5.21 kB
+dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2                      5.47 kB
+dist/assets/geist-mono-symbols2-wght-normal-GZpp1pK2.woff2          5.80 kB
+dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff                       5.98 kB
+dist/assets/geist-mono-cyrillic-ext-wght-normal-I4S5GZfc.woff2      6.18 kB
+dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff                       6.19 kB
+dist/assets/KaTeX_Size1-Regular-C195tn64.woff                       6.50 kB
+dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2                6.91 kB
+dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2                   6.91 kB
+dist/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2           7.42 kB
+dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf                        7.59 kB
+dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff                 7.66 kB
+dist/assets/geist-mono-vietnamese-wght-normal-D8KDMBhC.woff2        7.72 kB
+dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff                    7.72 kB
+dist/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2             8.00 kB
+dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2                     9.64 kB
+dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2                 10.34 kB
+dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf                       10.36 kB
+dist/assets/KaTeX_Script-Regular-D5yQViql.woff                     10.59 kB
+dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2                   11.32 kB
+dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2                      11.35 kB
+dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf                       11.51 kB
+dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2                  12.03 kB
+dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2                    12.22 kB
+dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf                       12.23 kB
+dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff                  12.32 kB
+dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf                 12.34 kB
+dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf                    12.37 kB
+dist/assets/geist-mono-cyrillic-wght-normal-BmXc_FBt.woff2         12.88 kB
+dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff                    13.21 kB
+dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff                       13.30 kB
+dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2                13.57 kB
+dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff                   14.11 kB
+dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff                     14.41 kB
+dist/assets/geist-mono-latin-ext-wght-normal-DrnZ1wKl.woff2        14.78 kB
+dist/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2              15.08 kB
+dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff                 16.03 kB
+dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2                   16.40 kB
+dist/assets/KaTeX_Math-Italic-t53AETM-.woff2                       16.44 kB
+dist/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2             16.51 kB
+dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf                      16.65 kB
+dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2                   16.78 kB
+dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2                       16.99 kB
+dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff                    18.67 kB
+dist/assets/KaTeX_Math-Italic-DA0__PXp.woff                        18.75 kB
+dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff                    19.41 kB
+dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf                   19.44 kB
+dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf                     19.57 kB
+dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf                        19.58 kB
+dist/assets/KaTeX_Main-Italic-BMLOBm91.woff                        19.68 kB
+dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf                    22.36 kB
+dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf                      24.50 kB
+dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2                         25.32 kB
+dist/assets/KaTeX_Main-Regular-B22Nviop.woff2                      26.27 kB
+dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf                  27.56 kB
+dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2                       28.08 kB
+dist/assets/geist-latin-wght-normal-BgDaEnEv.woff2                 29.40 kB
+dist/assets/geist-mono-latin-wght-normal-B_7UjwxQ.woff2            29.90 kB
+dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff                          29.91 kB
+dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff                       30.77 kB
+dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf                     31.20 kB
+dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf                         31.31 kB
+dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf                     32.97 kB
+dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff                        33.52 kB
+dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf                         33.58 kB
+dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf                           51.34 kB
+dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf                        53.58 kB
+dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf                         63.63 kB
+dist/assets/index-C0k23MRl.css                                    271.27 kB │ gzip:  45.06 kB
+dist/assets/DemoView-BcAeYZMv.js                                   28.54 kB │ gzip:   9.78 kB
+dist/assets/PluginMarketplace-12_fmaCe.js                          54.60 kB │ gzip:  14.80 kB
+dist/assets/index-DP5xBBZ2.js                                   1,495.49 kB │ gzip: 436.00 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.66s
+
+> @brainpilot/skills@0.2.3 build
+> tsc -b
+
+
+> @brainpilot/kb-scripts@0.2.3 build
+> node ./scripts/stage.mjs
+
+[kb-scripts:stage] staged /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130/packages/kb-scripts/kb from /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130/KnowledgeBase
+
+> @brainpilot/docs@0.2.3 build
+> next build && node scripts/postexport.mjs && node scripts/check-docs.mjs
+
+▲ Next.js 16.3.7 (Turbopack)
+[MDX] generated files in 3.8358749999999873ms
+✓ Running next.config.mjs took 130ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 718ms
+  Running TypeScript ...
+  Finished TypeScript in 897ms ...
+  Collecting page data using 8 workers ...
+  Generating static pages using 8 workers (0/41) ...
+  Generating static pages using 8 workers (10/41) 
+  Generating static pages using 8 workers (20/41) 
+  Generating static pages using 8 workers (30/41) 
+✓ Generating static pages using 8 workers (41/41) in 600ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├   /[...slug]
+│ ├ ● /cli-reference
+│ ├ ● /contributing
+│ ├ ● /data-inputs
+│ └ ● [+15 more paths]
+├ ○ /static.json
+├ ○ /zh-cn
+└   /zh-cn/[...slug]
+  ├ ● /zh-cn/cli-reference
+  ├ ● /zh-cn/contributing
+  ├ ● /zh-cn/data-inputs
+  └ ● [+15 more paths]
+
+
+○  (Static)  prerendered as static content
+●  (SSG)     prerendered as static HTML (uses generateStaticParams)
+
+[postexport] OK installation.html (172479b)
+[postexport] OK zh-cn/installation.html (169592b)
+[postexport] OK en/installation.html (383b)
+[postexport] OK zh/installation.html (413b)
+[postexport] OK providers.html (118008b)
+[postexport] OK zh-cn/providers.html (115343b)
+[postexport] OK en/providers.html (368b)
+[postexport] OK zh/providers.html (398b)
+[postexport] OK first-analysis.html (98125b)
+[postexport] OK zh-cn/first-analysis.html (95325b)
+[postexport] OK en/first-analysis.html (393b)
+[postexport] OK zh/first-analysis.html (423b)
+[postexport] OK data-inputs.html (108020b)
+[postexport] OK zh-cn/data-inputs.html (105728b)
+[postexport] OK en/data-inputs.html (378b)
+[postexport] OK zh/data-inputs.html (408b)
+[postexport] OK skills.html (140874b)
+[postexport] OK zh-cn/skills.html (138537b)
+[postexport] OK en/skills.html (353b)
+[postexport] OK zh/skills.html (383b)
+[postexport] OK mcp.html (125681b)
+[postexport] OK zh-cn/mcp.html (123327b)
+[postexport] OK en/mcp.html (338b)
+[postexport] OK zh/mcp.html (368b)
+[postexport] OK traces.html (93546b)
+[postexport] OK zh-cn/traces.html (90569b)
+[postexport] OK en/traces.html (353b)
+[postexport] OK zh/traces.html (383b)
+[postexport] OK reproducible-bundle.html (126252b)
+[postexport] OK zh-cn/reproducible-bundle.html (122792b)
+[postexport] OK en/reproducible-bundle.html (418b)
+[postexport] OK zh/reproducible-bundle.html (448b)
+[postexport] OK privacy-security.html (101405b)
+[postexport] OK zh-cn/privacy-security.html (98139b)
+[postexport] OK en/privacy-security.html (403b)
+[postexport] OK zh/privacy-security.html (433b)
+[postexport] OK cli-reference.html (158838b)
+[postexport] OK zh-cn/cli-reference.html (156384b)
+[postexport] OK en/cli-reference.html (388b)
+[postexport] OK zh/cli-reference.html (418b)
+[postexport] OK troubleshooting.html (166747b)
+[postexport] OK zh-cn/troubleshooting.html (163405b)
+[postexport] OK en/troubleshooting.html (398b)
+[postexport] OK zh/troubleshooting.html (428b)
+[postexport] OK contributing.html (123416b)
+[postexport] OK zh-cn/contributing.html (120787b)
+[postexport] OK en/contributing.html (383b)
+[postexport] OK zh/contributing.html (413b)
+[postexport] OK getting-started.html (102473b)
+[postexport] OK zh-cn/getting-started.html (98859b)
+[postexport] OK en/getting-started.html (398b)
+[postexport] OK zh/getting-started.html (428b)
+[postexport] OK datasets.html (78070b)
+[postexport] OK zh-cn/datasets.html (75846b)
+[postexport] OK en/datasets.html (363b)
+[postexport] OK zh/datasets.html (393b)
+[postexport] OK docker.html (143850b)
+[postexport] OK zh-cn/docker.html (141286b)
+[postexport] OK en/docker.html (353b)
+[postexport] OK zh/docker.html (383b)
+[postexport] OK skills-knowledge-base.html (91539b)
+[postexport] OK zh-cn/skills-knowledge-base.html (89270b)
+[postexport] OK en/skills-knowledge-base.html (428b)
+[postexport] OK zh/skills-knowledge-base.html (458b)
+[postexport] OK research-workspace.html (65803b)
+[postexport] OK zh-cn/research-workspace.html (64122b)
+[postexport] OK en/research-workspace.html (413b)
+[postexport] OK zh/research-workspace.html (443b)
+[postexport] OK development.html (98899b)
+[postexport] OK zh-cn/development.html (97644b)
+[postexport] OK en/development.html (378b)
+[postexport] OK zh/development.html (408b)
+[postexport] OK index.html (54963b)
+[postexport] OK zh-cn/index.html (54569b)
+[postexport] OK en/index.html (323b)
+[postexport] OK zh/index.html (353b)
+[postexport] OK static.json (2625345b)
+[postexport] OK 18 pages in 2 locales
+[docs:search] OK static.json (2988 records)
+[docs:links] checked 1016 internal hrefs in 79 HTML files
+[docs:terms] checked 19 Chinese sources and 20 exported pages
+[docs:titles] checked 12 core titles in 2 locales
+[docs:check] OK 18 pages x 2 locales, 12 core pages, all internal links resolve
+build exit=0

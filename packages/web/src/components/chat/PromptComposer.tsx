@@ -1,7 +1,8 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
+import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
 import { Bot, CircleAlert, Paperclip, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ThinkingLevel } from "../../contracts/backend";
+import type { AskUserView, ChatMessage, ThinkingLevel } from "../../contracts/backend";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { DRAFT_SESSION_ID, useSessions } from "../../contexts/SessionContext";
 import { latestDurableUserTurn, useTurnTimer } from "../../contexts/useTurnTimer";
@@ -11,8 +12,9 @@ import { applyMessageFilters } from "../../contexts/messageFilters";
 import { runningToastLabel } from "../../contexts/runningToast";
 import { useT } from "../../i18n/useT";
 import { runtimeConfig } from "../../config";
-import { api, isUploadAbortError, type UploadProgress } from "../../utils/api";
+import { api, isUploadAbortError, uploadSizeError, type UploadProgress } from "../../utils/api";
 import { IconButton } from "../primitives/IconButton";
+import { isUntitledSessionTitle } from "../shell/sessionDisplay";
 import { UploadProgressBar } from "../primitives/UploadProgressBar";
 import { useRetryFocus, type RememberRetryFocus, type RetryFocusResource } from "../primitives/useRetryFocus";
 import { AskUserComposer } from "./AskUserComposer";
@@ -28,6 +30,20 @@ import { ComposerInput, type MentionSources } from "./ComposerInput";
 import { recoverFailedSubmission } from "./composerRecovery";
 import { ComposerSendButton } from "./ComposerSendButton";
 import { ComposerSendTools } from "./ComposerSendTools";
+import { SessionResourcesControl, SessionToolTogglesControl } from "./SessionQuickControls";
+import { ResourceChip } from "./ResourceChip";
+import {
+  emptyResourceSelection,
+  resourcesForRequest,
+  resourcesForUpdate,
+  selectedResourceChips,
+  visibleResourceChips,
+  selectionFromSession,
+  toggleResource,
+  type SessionResourceSelection,
+  type SessionResourceTab,
+} from "./sessionResources";
+import { useSessionResourcesCatalog } from "./useSessionResourcesCatalog";
 import {
   ProviderModelControl,
   selectedModelStatus,
@@ -38,7 +54,16 @@ import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { RunningScriptsPanel } from "./RunningScriptsPanel";
 import { selectActiveScripts } from "./runningScripts";
 import { resolveComposerProviderNotice, type ProviderListPhase } from "./noProviderBanner";
-import { resolveComposerStatus } from "./composerStatus";
+import { resolveComposerStatus, SENT_WAIT_SLOW_MS } from "./composerStatus";
+import { reduceSentWait, type SentWaitState } from "./sentWait";
+import { DEFAULT_SUGGESTION_ICONS, DEFAULT_SUGGESTION_KEYS } from "./defaultSuggestions";
+import { OnboardingCard } from "./OnboardingCard";
+import {
+  providerNoticeVisible,
+  readOnboardingDismissed,
+  resolveOnboardingView,
+  writeOnboardingDismissed,
+} from "./onboarding";
 import { useComposerProviders } from "./useComposerProviders";
 import {
   composerPlaceholderKey,
@@ -150,12 +175,35 @@ function revokeAttachmentPreview(attachment: ComposerAttachment): void {
   }
 }
 
+/** The newest ask_user that is still pending in the current user turn. */
+export function latestPendingAskUser(
+  messages: readonly Pick<ChatMessage, "role" | "kind" | "askUser">[],
+): AskUserView | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    // A question from before the latest user turn cannot still be live: that
+    // turn either answered it or interrupted the run that asked.
+    if (message.role === "user") break;
+    if (
+      message.kind === "ask_user"
+      && message.askUser
+      && (message.askUser.status
+        ?? (message.askUser.answer === undefined ? "pending" : "answered")) === "pending"
+    ) {
+      return message.askUser;
+    }
+  }
+  return null;
+}
+
 type PromptComposerProps = {
   /** Open Settings deep-linked to the Providers tab — wired to the
    *  no-provider banner's CTA. Optional so the composer still renders standalone
    *  (e.g. in tests). */
   onOpenProviderSettings?: (trigger?: HTMLElement) => void;
   onOpenWorkspaceFile?: (target: WorkspaceFileTarget) => void;
+  /** Open Settings at a specific section; used by the "更多设置" link. */
+  onOpenSettings?: (tab: "providers" | "mcp" | "plugins" | "knowledgeBase" | "preferences" | "account", trigger?: HTMLElement) => void;
 };
 
 /** The ask_user takeover replaces the form, but the prompt region remains mounted. */
@@ -227,7 +275,7 @@ export function HistoryLoadNotice({
   );
 }
 
-export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: PromptComposerProps = {}) {
+export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, onOpenSettings }: PromptComposerProps = {}) {
   const t = useT();
   const [suggestedTasks, setSuggestedTasks] = useState<string[]>([]);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
@@ -267,8 +315,108 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, messages, isSending, error, sendPrompt, updateSessionThinking, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
+  // The runtime MCP probe runs only while the resource popover is open.
+  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const resourceCatalog = useSessionResourcesCatalog(undefined, resourcesOpen);
+  const [resourceSelection, setResourceSelection] = useState<SessionResourceSelection>(emptyResourceSelection);
+  const [resourcesDirty, setResourcesDirty] = useState(false);
+  const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
+  const initializedResourceScopeRef = useRef<string | null>(null);
+  // Deliberately keyed on conversation + catalog readiness, not on
+  // `currentSession.resources`: a PATCH response for our own toggle must not
+  // re-seed the local selection and undo a newer click mid-flight. Switching
+  // conversations or a reload still re-reads the persisted scope.
+  const resourceScopeKey = [
+    currentSession?.id ?? DRAFT_SESSION_ID,
+    resourceCatalog.loading ? "loading" : "ready",
+    resourceCatalog.skills.length,
+    resourceCatalog.knowledgeBases.length,
+    resourceCatalog.tools.length,
+  ].join("|");
+  useEffect(() => {
+    if (resourceCatalog.loading || initializedResourceScopeRef.current === resourceScopeKey) return;
+    initializedResourceScopeRef.current = resourceScopeKey;
+    setResourceSelection(selectionFromSession(currentSession, resourceCatalog));
+    setResourcesDirty(false);
+    setResourceChipsExpanded(false);
+  }, [resourceScopeKey, resourceCatalog, currentSession]);
+  // Serialize replacement PATCHes: rapid toggles must reach the backend in the
+  // order the user clicked, otherwise a slow earlier response can win and leave
+  // a stale scope behind.
+  const resourcePersistRef = useRef<Promise<void>>(Promise.resolve());
+  const persistResourceSelection = (next: SessionResourceSelection) => {
+    setResourceSelection(next);
+    setResourcesDirty(true);
+    if (!currentSession || isDraft) return;
+    const sessionId = currentSession.id;
+    resourcePersistRef.current = resourcePersistRef.current
+      .then(() => updateSessionResources(sessionId, resourcesForUpdate(next)))
+      .catch((reason: unknown) => {
+        setComposerError(reason instanceof Error ? reason.message : String(reason));
+      });
+  };
+  const removeResourceChip = (tab: SessionResourceTab, id: string) => {
+    persistResourceSelection(toggleResource(resourceSelection, tab, id, false));
+  };
+  // "Sent, waiting for the model" is display-only. The 15s timer below switches
+  // the copy; it never aborts, retries or mutates the request (the idle timeout
+  // belongs to the runtime's BP_PROMPT_IDLE_TIMEOUT_MS).
+  const [sentWait, setSentWait] = useState<SentWaitState | null>(null);
+  const [sentWaitSlow, setSentWaitSlow] = useState(false);
+  // First connect is not a "drop": remember which conversations have had an
+  // open stream so only a real break gets the reconnect copy.
+  const everConnectedSessionsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const id = currentSession?.id;
+    if (id && isConnected) everConnectedSessionsRef.current.add(id);
+  }, [currentSession?.id, isConnected]);
+  useEffect(() => {
+    setSentWait((current) => reduceSentWait(current, {
+      type: "session-changed",
+      sessionId: sessionId ?? DRAFT_SESSION_ID,
+    }));
+  }, [sessionId]);
+  useEffect(() => {
+    if (!sentWait) {
+      setSentWaitSlow(false);
+      return;
+    }
+    const remaining = SENT_WAIT_SLOW_MS - (Date.now() - sentWait.startedAt);
+    if (remaining <= 0) {
+      setSentWaitSlow(true);
+      return;
+    }
+    setSentWaitSlow(false);
+    const timer = window.setTimeout(() => setSentWaitSlow(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [sentWait]);
+  useEffect(() => {
+    if (!sentWait || sentWait.sessionId !== sessionId) return;
+    const userIndex = messages.findIndex((message) => message.id === sentWait.userMessageId);
+    if (userIndex < 0) return;
+    if (messages.slice(userIndex + 1).some((message) => message.role !== "user")) {
+      setSentWait((current) => reduceSentWait(current, { type: "model-event" }));
+    }
+  }, [messages, sentWait, sessionId]);
+  useEffect(() => {
+    if (!sentWait) return;
+    if (runActive && !runActive.active) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-ended", atMs: runActive.atMs }));
+    } else if (workActive && !workActive.active) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-ended", atMs: workActive.atMs }));
+    }
+  }, [runActive, workActive, sentWait]);
+  useEffect(() => {
+    if (sentWait && error) {
+      setSentWait((current) => reduceSentWait(current, { type: "turn-error" }));
+    }
+  }, [error, sentWait]);
+
+  const resourceChips = selectedResourceChips(resourceSelection, resourceCatalog);
+  const resourceChipView = visibleResourceChips(resourceChips, resourceChipsExpanded);
+  const showResourceChips = resourceChips.length > 0;
   const promptRegionRef = useRef<HTMLElement | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
   const persistedAttachmentNames = useAttachments(sessionId);
@@ -304,6 +452,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     currentSession?.id ?? null,
     { status: isRefreshingMessages ? "loading" : historyLoadError ? "error" : "ready" },
   );
+  // P0-1: the first-run checklist is dismissed for good, but only if storage is
+  // usable. The initializer swallows a blocked localStorage and returns false,
+  // so the guide still appears on every visit instead of breaking the screen.
+  const [onboardingDismissed, setOnboardingDismissed] = useState(() => readOnboardingDismissed());
   const draftModelUnavailable = isDraft &&
     Boolean(activeProvider && selectedModel) &&
     selectedModelStatus(activeProvider, selectedModel) === "unavailable";
@@ -453,23 +605,47 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
 
   const hasMessages = visibleMessages.length > 0;
 
+  // P0-1: three-step first-run guide. Step 1 follows the provider-profile list,
+  // step 2 follows any session/message (not only the current one), step 3 is
+  // explanatory. The card owns the empty first screen only; once a transcript
+  // exists it would push the conversation down and is no longer useful.
+  const onboarding = resolveOnboardingView({
+    dismissed: onboardingDismissed,
+    hasProvider: providerProfiles.length > 0,
+    hasSessionOrMessages: sessions.length > 0 || messages.length > 0,
+    hasMessages,
+  });
+  // The guide's step 1 and the Add Provider banner are the same Settings entry;
+  // suppress the banner only while the guide is visible. Other notices are
+  // independent and keep their existing precedence.
+  const showAddProviderBanner = providerNoticeVisible(providerNotice.kind, onboarding.visible);
+
+  const dismissOnboarding = () => {
+    setOnboardingDismissed(true);
+    writeOnboardingDismissed();
+  };
+  const focusComposerFromOnboarding = () => {
+    const input = composerFormRef.current?.querySelector<HTMLTextAreaElement>("#prompt-input");
+    input?.focus();
+    input?.scrollIntoView({ block: "nearest" });
+  };
+
   // #272: the latest unanswered ask_user request, if any. While one is pending
   // the composer is replaced by AskUserComposer (a takeover picker) so a user
   // can't type an ordinary message and hang the session. There is no escape
   // hatch — the user must pick an option or type a free-text answer.
-  const askTakeover = useMemo(() => {
-    for (let i = visibleMessages.length - 1; i >= 0; i--) {
-      const m = visibleMessages[i];
-      if (
-        m.kind === "ask_user"
-        && m.askUser
-        && (m.askUser.status ?? (m.askUser.answer === undefined ? "pending" : "answered")) === "pending"
-      ) {
-        return m.askUser;
-      }
-    }
-    return null;
-  }, [visibleMessages]);
+  const pendingAsk = useMemo(() => latestPendingAskUser(visibleMessages), [visibleMessages]);
+  // The takeover is only valid while the run that asked is still active. An
+  // interrupted run may leave a stale pending card behind (e.g. a missed
+  // cancellation event, or history persisted by an older runtime); once the
+  // authoritative state says the run has ended, the ordinary composer must be
+  // available again. While `runActive` is still null (before the first
+  // session_state frame) there is no evidence of a live run, so the composer is
+  // not taken over; if the question is in fact live, ordinary text sent from
+  // here is routed to it as the answer by the runtime's existing fallback.
+  const askRunActive = runActive?.active === true;
+  const askTakeover = askRunActive ? pendingAsk : null;
+  const inactiveAsk = runActive?.active === false ? pendingAsk : null;
 
   const isAgentRunning = agents.some((a) => a.status === "running");
   const lastAssistantStreaming = visibleMessages[visibleMessages.length - 1]?.role === "assistant" && visibleMessages[visibleMessages.length - 1]?.streaming;
@@ -518,6 +694,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
       cancelled = true;
     };
   }, []);
+
+  // Fall back to built-in example tasks when the backend returns no suggestions.
+  // Built-in cards get one task-specific glyph each; host-provided suggestions
+  // keep the neutral assistant icon because their subject is unknown.
+  const displayedSuggestions = suggestedTasks.length > 0
+    ? suggestedTasks.map((task) => ({ task, Icon: Bot }))
+    : DEFAULT_SUGGESTION_KEYS.map((key, index) => ({
+        task: t(key),
+        Icon: DEFAULT_SUGGESTION_ICONS[index] ?? Bot,
+      }));
 
   // Load runtime-confirmed MCP servers for `@` mention candidates, including
   // servers contributed by enabled marketplace plugins.
@@ -760,9 +946,14 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     }
     // Carry the chosen provider/model so a freshly-created session records its
     // per-session selection (no-op for an already-running session).
+    // Make sure the latest resource replacement has landed before the turn
+    // starts; the message POST itself carries no resource scope.
+    await resourcePersistRef.current.catch(() => {});
+    setSentWait(null);
     const result = await sendPrompt(`${notice}${content}`, {
       providerId: activeProvider?.id,
       modelId: selectedModel || undefined,
+      resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
     if (result.ok && result.queued && result.messageId) {
@@ -770,6 +961,15 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
         ...current,
         [sessionId]: [...(current[sessionId] ?? []), { id: result.messageId!, content }],
       }));
+    }
+    if (result.ok && !result.queued && result.sessionId && result.messageId) {
+      // Only after the runtime accepted the POST: from here the composer keeps
+      // one informational line until the first model event (or an exit below).
+      setSentWait({
+        sessionId: result.sessionId,
+        startedAt: Date.now(),
+        userMessageId: result.messageId,
+      });
     }
     // #106: a failed/timed-out send must not silently eat the user's input.
     // Restore the draft (and attachment chips) so they can retry without
@@ -891,11 +1091,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     const scopeId = sessionId;
     if (!uploadId || !scopeId) return false;
     const list = Array.from(files);
+    let accepted = 0;
     for (const file of list) {
+      // Reject oversized attachments before any network I/O so the user sees
+      // the limit instead of a proxy 413 / HTML error page.
+      const sizeError = uploadSizeError(file.size);
+      if (sizeError) {
+        setComposerError(sizeError);
+        continue;
+      }
+      accepted += 1;
       reservedUploadNamesRef.current.add(file.name);
       pendingUploadKeysRef.current.add(attachmentOperationKey(scopeId, file.name));
       uploadQueueRef.current.push({ file, uploadId, scopeId });
     }
+    if (accepted === 0) return false;
     setQueuedUploadCount(uploadQueueRef.current.length);
     setUploadState((current) => current
       ? { ...current, fileCount: current.fileIndex + uploadQueueRef.current.length }
@@ -1034,6 +1244,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
   const retryFailedPrompt = async (prompt: string) => {
     if (!canSend || workActive?.active === true) return;
     const result = await sendPrompt(prompt, {
+      resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
     if (!result.ok && sessionId && draftStore.get(sessionId).trim().length === 0) {
@@ -1063,6 +1274,23 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     requestAnimationFrame(() => requestAnimationFrame(openModelPicker));
   };
 
+  /**
+   * Context-budget failures cannot be retried in the same conversation. Reuse
+   * the existing draft path (no new backend call): start an empty conversation
+   * and keep the failed prompt in the composer so it is not retyped.
+   */
+  const startNewChatForFailedPrompt = (prompt?: string) => {
+    if (prompt && !writeRecoveryDraft(
+      draftStore,
+      DRAFT_SESSION_ID,
+      prompt,
+      () => window.confirm(t("chat.errorRecovery.replaceDraft")),
+    )) return;
+    startDraftSession();
+    requestAnimationFrame(focusComposerAtEnd);
+  };
+
+  const sentWaitActive = Boolean(sentWait && sentWait.sessionId === sessionId);
   const statusLines = resolveComposerStatus({
     runError: error,
     operationError: composerError,
@@ -1075,7 +1303,17 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
     draftModelUnavailable,
     sandboxRunning: sandboxStatus === "running",
     isConnected,
+    reconnecting: currentSession?.id
+      ? everConnectedSessionsRef.current.has(currentSession.id)
+      : false,
+    awaitingFirstEvent: sentWaitActive,
+    silentForMs: sentWaitActive && sentWaitSlow ? SENT_WAIT_SLOW_MS : 0,
   });
+
+  const stopCurrentRun = () => {
+    setSentWait((current) => reduceSentWait(current, { type: "stopped" }));
+    void interruptCurrent();
+  };
 
   const recoveryBusy = !canSend || workActive?.active === true;
   return (
@@ -1117,8 +1355,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
               {t(providerNotice.busy ? "chat.provider.retrying" : "chat.provider.retry")}
             </button>
           </div>
-        ) : providerNotice.kind === "add-provider" ? (
-          <div className="composer-notice" role="alert" data-testid="no-provider-banner">
+        ) : providerNotice.kind === "add-provider" && showAddProviderBanner ? (
+          <div className="composer-notice composer-notice--setup" role="alert" data-testid="no-provider-banner">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.noProvider.banner")}</span>
             <button
@@ -1130,7 +1368,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
             </button>
           </div>
         ) : providerNotice.kind === "choose-model" ? (
-          <div className="composer-notice" role="status" data-testid="choose-model-notice">
+          <div className="composer-notice composer-notice--setup" role="status" data-testid="choose-model-notice">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.provider.chooseModel")}</span>
             <button
@@ -1166,7 +1404,25 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           </div>
         ) : null}
 
-        {hasMessages ? null : <h1 id="prompt-heading">{currentSession?.title ?? t("chat.heading")}</h1>}
+        {hasMessages ? null : (
+          <h1 id="prompt-heading">
+            {currentSession
+              ? isUntitledSessionTitle(currentSession.title)
+                ? t("shell.untitledSession")
+                : currentSession.title
+              : t("chat.heading")}
+          </h1>
+        )}
+
+        {onboarding.visible ? (
+          <OnboardingCard
+            steps={onboarding.steps}
+            onAddProvider={(trigger) => onOpenProviderSettings?.(trigger)}
+            onFocusComposer={focusComposerFromOnboarding}
+            onDismiss={dismissOnboarding}
+            t={t}
+          />
+        ) : null}
 
         {hasMessages ? (
           <MessageStream
@@ -1177,11 +1433,12 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
             turnTiming={turnTiming}
             runningAgents={runningAgents}
             groupExpertActivity
-            onRetryCancel={() => void interruptCurrent()}
+            onRetryCancel={stopCurrentRun}
             onRetryMessage={(prompt) => void retryFailedPrompt(prompt)}
             onEditMessage={editFailedPrompt}
             onChangeModel={changeModelForFailedPrompt}
             onOpenProviderSettings={onOpenProviderSettings}
+            onNewChat={startNewChatForFailedPrompt}
             recoveryBusy={recoveryBusy}
             workspaceFileSessionId={currentSession?.id}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
@@ -1206,7 +1463,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
               <button
                 className="agent-running-toast__stop"
                 type="button"
-                onClick={() => void interruptCurrent()}
+                onClick={stopCurrentRun}
                 disabled={isInterrupting}
                 aria-label={t("chat.aria.stop")}
                 title={t("chat.aria.stop")}
@@ -1222,7 +1479,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           messages={visibleMessages}
           activeTools={activeTools}
           onStopScript={(id) => void interruptTool(id)}
-          onStopTask={() => void interruptCurrent()}
+          onStopTask={stopCurrentRun}
           isStoppingTask={isInterrupting}
           stoppingToolIds={interruptingToolIds}
         />
@@ -1239,6 +1496,13 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           </div>
         ) : null}
 
+        {inactiveAsk ? (
+          <div className="composer-notice" role="status" data-testid="ask-user-inactive">
+            <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
+            <span className="composer-notice__text">{t("chat.ask.inactive")}</span>
+          </div>
+        ) : null}
+
         {askTakeover ? (
           <AskUserComposer
             view={askTakeover}
@@ -1246,6 +1510,40 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           />
         ) : (
         <form ref={composerFormRef} className="composer" aria-label={t("chat.aria.newPrompt")} tabIndex={-1} onSubmit={handleSubmit}>
+          {showResourceChips ? (
+            <div className="composer__resource-chips-wrap">
+              <div
+                aria-label={t("chat.resources.selectedAria")}
+                className={`composer__resource-chips ${resourceChipsExpanded ? "is-expanded" : ""}`}
+              >
+                {resourceChipView.visible.map((chip) => (
+                  <ResourceChip
+                    chip={chip}
+                    key={chip.key}
+                    onRemove={() => removeResourceChip(chip.tab, chip.id)}
+                    t={t}
+                  />
+                ))}
+              </div>
+              {resourceChipView.hidden > 0 ? (
+                <button
+                  className="composer__resource-expand"
+                  onClick={() => setResourceChipsExpanded(true)}
+                  type="button"
+                >
+                  {t("chat.resources.more", { count: resourceChipView.hidden })}
+                </button>
+              ) : resourceChipsExpanded && resourceChips.length > 6 ? (
+                <button
+                  className="composer__resource-expand"
+                  onClick={() => setResourceChipsExpanded(false)}
+                  type="button"
+                >
+                  {t("chat.resources.collapse")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <ComposerInput
             sessionId={sessionId}
             placeholder={composerPlaceholder}
@@ -1333,6 +1631,28 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
               >
                 <Paperclip size={17} />
               </IconButton>
+              <SessionResourcesControl
+                catalog={resourceCatalog}
+                onOpenChange={setResourcesOpen}
+                onOpenSettings={onOpenSettings
+                  ? (trigger) => onOpenSettings("mcp", trigger)
+                  : undefined}
+                onSelectionChange={persistResourceSelection}
+                selection={resourceSelection}
+              />
+              <SessionToolTogglesControl
+                onSelectionChange={persistResourceSelection}
+                selection={resourceSelection}
+              />
+              {onOpenSettings ? (
+                <button
+                  className="composer-quick-link"
+                  onClick={(event) => onOpenSettings("mcp", event.currentTarget)}
+                  type="button"
+                >
+                  {t("chat.resources.moreSettings")}
+                </button>
+              ) : null}
               {SHOW_SLASH_COMMANDS && slashCommands.length > 0 && (
                 <div className="command-picker" ref={commandsRef}>
                   <IconButton
@@ -1401,6 +1721,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
         </form>
         )}
 
+        {agentDirError ? <AgentDirErrorNotice info={agentDirError} t={t} /> : null}
+
         {/* One line per genuine problem, plus at most one blocked-send hint —
             never a generic "connecting…" on top of a specific error. */}
         {statusLines.map((line) => (
@@ -1412,10 +1734,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile }: 
           </div>
         ))}
 
-        {!hasMessages && suggestedTasks.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
-          {suggestedTasks.map((task) => (
+        {!hasMessages && displayedSuggestions.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
+          {displayedSuggestions.map(({ task, Icon }) => (
             <button className="suggestion-row" key={task} onClick={() => setDraftFor(task)} type="button">
-              <Bot size={15} />
+              <Icon aria-hidden="true" size={15} />
               <span>{task}</span>
             </button>
           ))}

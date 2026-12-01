@@ -14,6 +14,7 @@ import {
   SendMessageRequestSchema,
   SendMessageResponseSchema,
   SseEventFrameSchema,
+  UpdateSessionRequestSchema,
 } from "../src/http.js";
 
 describe("Runtime HTTP contract", () => {
@@ -45,6 +46,11 @@ describe("Runtime HTTP contract", () => {
     expect(CreateSessionRequestSchema.parse({ title: "T" }).title).toBe("T");
     expect(CreateSessionRequestSchema.parse({ domainResources: "base" }).domainResources).toBe("base");
     expect(CreateSessionRequestSchema.safeParse({ domainResources: "disabled" }).success).toBe(false);
+    expect(CreateSessionRequestSchema.parse({
+      resources: { skillIds: ["cat/skill"], toolIds: ["browser"] },
+    }).resources).toEqual({ skillIds: ["cat/skill"], toolIds: ["browser"] });
+    expect(UpdateSessionRequestSchema.parse({ resources: { knowledgeBaseIds: [] } }).resources)
+      .toEqual({ knowledgeBaseIds: [] });
     expect(CreateSessionRequestSchema.parse({}).title).toBeUndefined();
     expect(CreateSessionResponseSchema.parse({ id: "s1" }).id).toBe("s1");
   });

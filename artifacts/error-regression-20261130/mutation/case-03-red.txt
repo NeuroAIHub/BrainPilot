@@ -1,0 +1,31 @@
+
+ RUN  v5.0.2 /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130
+
+ ❯ tests/error-regression/error-case-03-insufficient-balance.test.tsx (1 test | 1 failed) 4ms
+   ❯ error-case-03 insufficient balance (1)
+     × renders account-balance copy plus a provider-settings action 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/error-regression/error-case-03-insufficient-balance.test.tsx > error-case-03 insufficient balance > renders account-balance copy plus a provider-settings action
+AssertionError: expected 'unknown' to be 'balance' // Object.is equality
+
+Expected: "balance"
+Received: "unknown"
+
+ ❯ tests/error-regression/error-case-03-insufficient-balance.test.tsx:28:43
+     26|       recoverable: true,
+     27|     };
+     28|     expect(classifyProviderFailure(view)).toBe("balance");
+       |                                           ^
+     29|
+     30|     const { html, primary } = renderBubble(view, {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:28:14
+   Duration  220ms (transform 68%, import 28%, tests 2%, worker 1%)
+

@@ -1,17 +1,21 @@
 import { DetailsSection } from "../primitives/DetailsSection";
+import { StatusIcon, type StatusIconKind } from "../primitives/StatusIcon";
 import { AlertTriangle, ArrowRight, Box, Clock3, FileText, GitBranch, Timer, Wrench } from "lucide-react";
 import { TraceDependency, TraceGraph, TraceNode } from "../../contracts/backend";
 import { TranslateVars } from "../../i18n/translate";
-import { formatToolName } from "../../utils/toolDisplay";
 import {
   artifactLabels,
   formatDuration,
   formatTime,
   getNodeKind,
+  getNodeKindLabelKey,
   getStatusLabelKey,
   normalizeStatus,
   relationLabels,
+  formatTraceNodeTitle,
+  formatTraceToolName,
 } from "./traceLayout";
+import { displayAgentName } from "../chat/agentName";
 import { TraceCheckpointDetail } from "./TraceCheckpointDetail";
 import { TraceChangeHistory } from "./TraceChangeHistory";
 
@@ -42,12 +46,14 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     return <p>{t("trace.node.noneSelected")}</p>;
   }
   const statusKey = getStatusLabelKey(node.status);
+  const statusLabel = statusKey ? t(statusKey) : t("trace.status.other");
   const artifacts = node.artifacts.filter((artifact) => artifact.path.trim() && artifact.type !== "checkpoint" && !artifact.path.startsWith("checkpoint:"));
   const nodeById = new Map((nodes ?? []).map((item) => [item.id, item]));
   const kind = getNodeKind(node);
   const isSessionStart = kind === "session_start";
-  const kindLabel = formatKind?.(kind) ?? kind;
-  const nodeTitle = isSessionStart ? t("trace.sessionStart.title") : node.title;
+  const kindKey = getNodeKindLabelKey(kind);
+  const kindLabel = formatKind?.(kind) ?? (kindKey ? t(kindKey) : t("trace.kind.other"));
+  const nodeTitle = isSessionStart ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const nodeSummary = isSessionStart
     ? t("trace.sessionStart.summary")
     : node.summary || node.description || node.content || t("trace.node.summaryFallback");
@@ -67,19 +73,25 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   };
   const relationLabel = (value?: string) => {
     const normalized = value || "parent";
-    return relationLabels[normalized] ? t(`trace.relation.${normalized}`) : normalized;
+    return relationLabels[normalized] ? t(`trace.relation.${normalized}`) : t("trace.relation.other");
   };
   const artifactLabel = (value?: string) => {
     const normalized = value || "file";
-    return artifactLabels[normalized] ? t(`trace.artifact.${normalized}`) : normalized;
+    return artifactLabels[normalized] ? t(`trace.artifact.${normalized}`) : t("trace.artifact.other");
   };
   const parentLabel = (id: string) => {
     const parent = nodeById.get(id);
     if (!parent) return t("trace.node.parentFallback");
-    return getNodeKind(parent) === "session_start" ? t("trace.sessionStart.title") : parent.title;
+    return getNodeKind(parent) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(parent.title, t);
   };
   const childNodes = node.childIds
-    .map((id) => ({ id, title: nodeById.get(id)?.title }))
+    .map((id) => ({
+      id,
+      title: nodeById.get(id)?.title,
+      displayTitle: nodeById.get(id)
+        ? formatTraceNodeTitle(nodeById.get(id)!.title, t)
+        : undefined,
+    }))
     .filter((item) => item.title);
   const v2Dependencies = graph?.dependencies?.filter((edge) => edge.dependentId === node.id) ?? [];
   const officialDependencies = v2Dependencies.length
@@ -90,7 +102,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   const renderDependency = (dependency: TraceDependency | { prerequisiteId: string; reason?: string; confidence?: string; origin?: string }) => {
     const prerequisiteId = dependency.prerequisiteId;
     return (
-      <button key={"id" in dependency ? dependency.id : prerequisiteId} onClick={() => onSelectNode(prerequisiteId)} title={prerequisiteId} type="button">
+      <button key={"id" in dependency ? dependency.id : prerequisiteId} onClick={() => onSelectNode(prerequisiteId)} type="button">
         <strong>{parentLabel(prerequisiteId)}</strong>
         {dependency.reason ? <small>{dependency.reason}</small> : null}
         {"confidence" in dependency && dependency.confidence ? <span>{confidenceLabel(dependency.confidence)}</span> : null}
@@ -113,9 +125,10 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     <>
       <div className="trace-detail__title">
         <GitBranch size={17} />
-        <h3>{nodeTitle}</h3>
+        <h3 title={isSessionStart ? undefined : node.title}>{nodeTitle}</h3>
         <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
-          {statusKey ? t(statusKey) : node.status}
+          <StatusIcon status={normalizeStatus(node.status) as StatusIconKind} />
+          {statusLabel}
         </span>
       </div>
       <div className="trace-detail__badges">
@@ -123,7 +136,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
         {node.revoked ? <span className="trace-detail__badge--revoked">{t("trace.node.revoked")}</span> : null}
         {node.confidence ? <span>{t("trace.node.confidence", { level: confidenceLabel(node.confidence) })}</span> : null}
         {node.reviewConclusion && node.reviewConclusion !== "unreviewed" ? <span>{reviewLabel(node.reviewConclusion)}</span> : null}
-        {node.agent ? <span>{node.agent === "host" ? t("trace.origin.system") : node.agent}</span> : null}
+        {node.agent ? <span>{node.agent === "host" ? t("trace.origin.system") : displayAgentName(node.agent, t)}</span> : null}
         {node.metadata?.auto ? (
           <span className="trace-detail__badge--auto" title={t("trace.node.autoTitle")}>
             {t("trace.node.auto")}
@@ -150,7 +163,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
                     key={`${artifact.path}-${artifact.type || ""}`}
                     type="button"
                     className={`trace-artifact-row ${activeArtifactPath === artifact.path ? "is-active" : ""}`}
-                    title={artifact.path}
                     onClick={() => onSelectArtifact(artifact.path)}
                   >
                     <FileText size={13} />
@@ -160,7 +172,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
                 );
               }
               return (
-                <div key={`${artifact.path}-${artifact.type || ""}`} title={artifact.path}>
+                <div key={`${artifact.path}-${artifact.type || ""}`}>
                   <FileText size={13} />
                   <span>{name}</span>
                   <small>{label}</small>
@@ -248,7 +260,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
             <div className="trace-relation-list">
               {officialDependencies.map((dependency) => "prerequisiteId" in dependency
                 ? renderDependency(dependency)
-                : <button key={dependency.id} onClick={() => onSelectNode(dependency.id)} title={dependency.id} type="button"><strong>{parentLabel(dependency.id)}</strong><span>{relationLabel(dependency.relation)}</span>{dependency.explanation ? <small>{dependency.explanation}</small> : null}</button>)}
+                : <button key={dependency.id} onClick={() => onSelectNode(dependency.id)} type="button"><strong>{parentLabel(dependency.id)}</strong><span>{relationLabel(dependency.relation)}</span>{dependency.explanation ? <small>{dependency.explanation}</small> : null}</button>)}
             </div>
           </section>
         ) : null}
@@ -262,7 +274,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           <section className="trace-detail__section">
             <h4><Wrench size={13} /> {t("trace.node.toolCalls")}</h4>
             <div className="trace-chip-list">
-              {node.toolCalls.map((tool) => <span key={tool} title={tool}>{formatToolName(tool)}</span>)}
+              {node.toolCalls.map((tool) => <span key={tool}>{formatTraceToolName(tool, t)}</span>)}
             </div>
           </section>
         ) : null}
@@ -275,6 +287,46 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
         <TraceChangeHistory sessionId={sessionId} nodeId={node.id} />
       </DetailsSection>
       ) : null}
+      <DetailsSection key={`${node.id}:technical`} summary={t("trace.details.technical")}>
+        <dl className="trace-detail__technical">
+          <div>
+            <dt>{t("trace.technical.nodeId")}</dt>
+            <dd><code>{node.id}</code></dd>
+          </div>
+          <div>
+            <dt>{t("trace.technical.type")}</dt>
+            <dd><code>{getNodeKind(node)}</code></dd>
+          </div>
+          <div>
+            <dt>{t("trace.technical.status")}</dt>
+            <dd><code>{node.status}</code></dd>
+          </div>
+          {node.agent ? (
+            <div>
+              <dt>{t("trace.technical.agent")}</dt>
+              <dd><code>{node.agent}</code></dd>
+            </div>
+          ) : null}
+          {node.toolCalls.length > 0 ? (
+            <div>
+              <dt>{t("trace.technical.tools")}</dt>
+              <dd><code>{node.toolCalls.join(", ")}</code></dd>
+            </div>
+          ) : null}
+          {node.parentIds.length > 0 ? (
+            <div>
+              <dt>{t("trace.technical.parents")}</dt>
+              <dd><code>{node.parentIds.join(", ")}</code></dd>
+            </div>
+          ) : null}
+          {artifacts.length > 0 ? (
+            <div>
+              <dt>{t("trace.technical.artifacts")}</dt>
+              <dd><code>{artifacts.map((artifact) => artifact.path).join(", ")}</code></dd>
+            </div>
+          ) : null}
+        </dl>
+      </DetailsSection>
       <section className="trace-detail__section">
         <h4><Clock3 size={13} /> {t("trace.node.timeline")}</h4>
         <dl>
@@ -287,8 +339,8 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
               <dt>{t("trace.node.children")}</dt>
               <dd className="trace-detail__children">
                 {childNodes.map((child) => (
-                  <button key={child.id} onClick={() => onSelectNode(child.id)} title={child.id} type="button">
-                    {child.title}
+                  <button key={child.id} onClick={() => onSelectNode(child.id)} type="button">
+                    {child.displayTitle}
                   </button>
                 ))}
               </dd>

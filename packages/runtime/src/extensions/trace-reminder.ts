@@ -131,24 +131,33 @@ export function isReadOnlyShellCommand(command: unknown): boolean {
 const SYS = (kind: string, body: string): string =>
   `[SYSTEM-MESSAGE:${kind}] ${body} [/SYSTEM-MESSAGE]`;
 
+/**
+ * Follow-ups are internal bookkeeping. The model previously answered one with
+ * visible prose ("Trace recorded. ...") before the wrapper, which leaked an
+ * implementation detail into the user's conversation. Say explicitly that the
+ * wrapper is the whole response, not merely where the response should end.
+ */
+const INTERNAL_ONLY =
+  "Do not write \"Trace recorded\", a trace status, or any other internal acknowledgement in visible text. " +
+  "Do not repeat or paraphrase the user-facing answer. Output only the wrapper and nothing else";
+
 const TRACE_REMINDER = SYS(
   "trace",
   "This run produced a substantive artifact, result, or handoff without record_trace. " +
-    "Record the milestone before finishing. This is an internal follow-up: do not repeat or revise " +
-    "the user-facing answer. End with exactly <!--NO-RENDER-->trace reminder handled<!--/NO-RENDER--> " +
-    "and no text outside that wrapper.",
+    "Record the milestone before finishing. " + INTERNAL_ONLY +
+    ": <!--NO-RENDER-->trace reminder handled<!--/NO-RENDER-->.",
 );
 const REPLY_REMINDER = SYS(
   "reply",
   "Act on the pending assigned task: complete_task with its exact ID, or dispatch_task if another agent must contribute. " +
     "If the work produced a substantive artifact or decision, record it first with record_trace. " +
-    "Do not repeat the user-facing answer; end with exactly <!--NO-RENDER-->task reminder handled<!--/NO-RENDER-->.",
+    INTERNAL_ONLY + ": <!--NO-RENDER-->task reminder handled<!--/NO-RENDER-->.",
 );
 const MERGED_REMINDER = SYS(
   "merged",
   "Before finishing, record the substantive milestone with record_trace and complete the pending task " +
-    "with complete_task using its exact ID. Do not repeat the user-facing answer; end with exactly " +
-    "<!--NO-RENDER-->coordination reminder handled<!--/NO-RENDER-->.",
+    "with complete_task using its exact ID. " +
+    INTERNAL_ONLY + ": <!--NO-RENDER-->coordination reminder handled<!--/NO-RENDER-->.",
 );
 interface RunState {
   traced: boolean;

@@ -31,6 +31,8 @@ import {
 import type { EventBus } from "./event-bus.js";
 import { ev, newMessageId, newRunId } from "./events.js";
 import { normalizeAgentError, classifyAgentError, type AgentErrorKind } from "./agent-error.js";
+import { contextCompactionFailureCode } from "./context-compaction.js";
+import { compactionCopy } from "./compaction-copy.js";
 import {
   cloneAgentStats,
   emptyAgentStats,
@@ -48,6 +50,7 @@ import {
   domainResourceUsageOnStart,
   domainResourceUsageOnSuccess,
 } from "./domain-resources.js";
+import { isDurableWriteDenial } from "./managed-path-rewrite.js";
 
 export type AgentStatus = "idle" | "running" | "error" | "stopped";
 export type ToolInterruptResult = {
@@ -69,6 +72,57 @@ const TOOL_INTERRUPT_TIMEOUT_MS = 10_000;
 const OUTPUT_LIMIT_ERROR_CODE = "OUTPUT_LIMIT_EXCEEDED";
 const OUTPUT_LIMIT_ERROR_MESSAGE =
   "Model reached the maximum output token limit after one recovery attempt.";
+export const REQUEST_TIMEOUT_MESSAGE = "请求超时";
+const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
+/**
+ * How long one provider turn may stay completely silent before BrainPilot
+ * reports the product-level timeout. Any Pi event (text/reasoning delta, tool
+ * start/update/end, retry, compaction, …) restarts the window, and tool
+ * execution pauses it entirely.
+ *
+ * 180 s is comfortably above Pi's longest legal event-free wait: BrainPilot's
+ * retry policy caps a single exponential backoff at 32 s (2/4/8/16/32 s) and
+ * Pi's own agent-retry cap is 60 s. Compaction is excluded from the window
+ * separately (see `compactionActive`). Exported for tests and documentation.
+ */
+export const DEFAULT_PROMPT_IDLE_TIMEOUT_MS = 180_000;
+/** Positive integer (ms) overrides the default; `0` disables the guard. */
+export const PROMPT_IDLE_TIMEOUT_ENV = "BP_PROMPT_IDLE_TIMEOUT_MS";
+
+class PromptTimeoutError extends Error {
+  constructor() {
+    super(REQUEST_TIMEOUT_MESSAGE);
+    this.name = "PromptTimeoutError";
+  }
+}
+
+/**
+ * Resolve the idle window from an explicit host option or the environment.
+ * Precedence: `opts.promptTimeoutMs` → `BP_PROMPT_IDLE_TIMEOUT_MS` → default.
+ * Only a non-negative safe integer is accepted; `0` disables the guard.
+ * Anything else falls back to the default with exactly one warning.
+ */
+function resolvePromptIdleTimeoutMs(explicit: number | undefined): number {
+  if (explicit !== undefined) {
+    if (Number.isSafeInteger(explicit) && explicit >= 0) return explicit;
+    console.warn(
+      `[mas-agent] Ignoring invalid promptTimeoutMs=${String(explicit)}; using default idle timeout ${DEFAULT_PROMPT_IDLE_TIMEOUT_MS}ms.`,
+    );
+    return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  }
+  const raw = process.env[PROMPT_IDLE_TIMEOUT_ENV];
+  if (raw === undefined || raw.trim() === "") return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    console.warn(
+      `[mas-agent] Ignoring invalid ${PROMPT_IDLE_TIMEOUT_ENV}=${JSON.stringify(raw)}; using default idle timeout ${DEFAULT_PROMPT_IDLE_TIMEOUT_MS}ms.`,
+    );
+    return DEFAULT_PROMPT_IDLE_TIMEOUT_MS;
+  }
+  return parsed;
+}
+
+export const OUTPUT_TOOL_SKIPPED_MESSAGE = "输出过长，已跳过一步";
 const OUTPUT_LIMIT_RECOVERY_PROMPT =
   "[SYSTEM-MESSAGE:output_limit_recovery] The previous response hit the output token limit. " +
   "Any final tool call truncated by that limit did not execute. Do not repeat operations that already have " +
@@ -115,6 +169,14 @@ export interface MasAgentOpts {
    */
   onUsage?: (name: string, delta: TokenUsage, cumulative: TokenUsage) => void;
   /**
+   * Idle, not wall-clock, bound for one provider turn. The timer restarts on
+   * every Pi event and pauses while tools run, so a long but active turn is
+   * never cut off; only genuine silence reaches the product-level timeout.
+   * `0` disables the guard (tests / custom hosts). Defaults to
+   * `BP_PROMPT_IDLE_TIMEOUT_MS` or `DEFAULT_PROMPT_IDLE_TIMEOUT_MS`.
+   */
+  promptTimeoutMs?: number;
+  /**
    * Per-run summary callback (usage-stats feature). Invoked once per completed
    * run with the delta (tools/skills/errors/tokens added during that run) and
    * the agent's post-run cumulative snapshot. The SessionManager uses this to
@@ -139,6 +201,16 @@ export class MasAgent {
   private readonly session: IAgentSession;
   private readonly bus: EventBus;
   private readonly unsubscribe: () => void;
+  /** Resolved idle window in ms; 0 disables the watchdog. */
+  private readonly promptIdleTimeoutMs: number;
+  /** Pending idle-watchdog timer, if the guard is armed. */
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** True only between `promptWithTimeout` entry and its settlement. */
+  private idleWatchdogActive = false;
+  /** Rejects the in-flight `promptWithTimeout` race when the window elapses. */
+  private idleTimeoutReject: ((err: Error) => void) | undefined;
+  /** True between Pi's `compaction_start` and `compaction_end`. */
+  private compactionActive = false;
 
   private _status: AgentStatus = "idle";
   /** Outcome of the most recently settled prompt; status alone cannot distinguish abort from success. */
@@ -222,6 +294,7 @@ export class MasAgent {
     this.sessionId = opts.sessionId;
     this.session = opts.session;
     this.bus = opts.bus;
+    this.promptIdleTimeoutMs = resolvePromptIdleTimeoutMs(opts.promptTimeoutMs);
     this.unsubscribe = this.session.subscribe((e) => this.onPiEvent(e));
   }
 
@@ -409,10 +482,32 @@ export class MasAgent {
     );
     if (usage) this.bus.emit(ev.custom(ctx, CUSTOM_EVENT.DOMAIN_RESOURCE_USAGE, usage));
     if (isError && !interrupted && emitFailureWarning) {
+      // Never put the raw tool error in the bubble body: it may contain a
+      // provider JSON blob, an absolute path, or a stack trace. Keep it in the
+      // expandable details, and give the user an action-shaped headline.
+      //
+      // The durable-storage denial is the one exception: its raw text is an
+      // English instruction with a container path the user cannot reach. Keep
+      // that exact text on the tool result (the model must retry against it)
+      // but hand the bubble a code + product-safe details instead.
+      const writeDenied = isDurableWriteDenial(resultStr);
+      const timedOut = /\btimed?\s*out\b|\btimeout\b|命令超时/i.test(resultStr);
+      const headline = writeDenied
+        ? "无法写入此位置"
+        : timedOut
+          ? `${toolName === "bash" ? "命令超时" : "步骤超时"}（已有输出已保留）`
+          : "步骤失败，改用其他方式";
       this.bus.emit(
-        ev.systemMessage(this.sessionId, "warning", `❌ ${toolName} 执行失败`, {
+        ev.systemMessage(this.sessionId, "warning", headline, {
           agent: this.name,
-          details: resultStr,
+          ...(writeDenied
+            ? {
+                // Stable identity so history + SSE replay coalesce into one
+                // card instead of stacking duplicates after a refresh.
+                id: `tool-write-denied:${this.sessionId}:${toolCallId}`,
+              }
+            : { details: resultStr }),
+          code: writeDenied ? "TOOL_WRITE_DENIED" : timedOut ? "TOOL_TIMEOUT" : "TOOL_FAILED",
           recoverable: true,
         }),
       );
@@ -488,8 +583,8 @@ export class MasAgent {
         this.pendingFollowUps = this.pendingFollowUps.filter((item) => item.id !== messageId);
       }
       const raw = (err as Error)?.message ?? String(err);
-      const { message, details } = normalizeAgentError(raw);
-      this.recordError(message, details, raw);
+      const { message, details, hint } = normalizeAgentError(raw);
+      this.recordError(message, details, raw, hint);
       this.bus.emit(
         ev.runError(
           { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId },
@@ -515,6 +610,68 @@ export class MasAgent {
     await activePrompt;
   }
 
+  /**
+   * Await one provider turn with an idle timeout. The window restarts on every
+   * Pi event and is suspended while a tool (or compaction) is running, so a
+   * long but active turn is never cut off. Only genuine silence aborts the SDK
+   * turn and lets the normal error path publish a retryable card.
+   */
+  private async promptWithTimeout(text: string): Promise<void> {
+    if (this.promptIdleTimeoutMs <= 0) {
+      await this.session.prompt(text);
+      return;
+    }
+    const idleTimeout = new Promise<never>((_resolve, reject) => {
+      this.idleTimeoutReject = reject;
+    });
+    this.idleWatchdogActive = true;
+    this.syncIdleWatchdog();
+    try {
+      await Promise.race([this.session.prompt(text), idleTimeout]);
+    } finally {
+      this.idleWatchdogActive = false;
+      this.idleTimeoutReject = undefined;
+      this.clearIdleTimer();
+    }
+  }
+
+  /** (Re)arm a full idle window from now, replacing any pending timer. */
+  private armIdleTimer(): void {
+    this.clearIdleTimer();
+    if (!this.idleWatchdogActive || this.promptIdleTimeoutMs <= 0) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      if (!this.idleWatchdogActive) return;
+      // Freeze the watchdog before aborting: abort unwinds the SDK turn and
+      // emits events that must not re-arm the timer.
+      this.idleWatchdogActive = false;
+      const reject = this.idleTimeoutReject;
+      this.idleTimeoutReject = undefined;
+      void this.session.abort().catch(() => {});
+      reject?.(new PromptTimeoutError());
+    }, this.promptIdleTimeoutMs);
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== undefined) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = undefined;
+    }
+  }
+
+  /**
+   * Apply the activity policy: any event restarts the window, but a running
+   * tool (all parallel tools must finish) or Pi compaction suspends it.
+   */
+  private syncIdleWatchdog(): void {
+    if (!this.idleWatchdogActive) return;
+    if (this.activeToolCalls.size > 0 || this.compactionActive) {
+      this.clearIdleTimer();
+      return;
+    }
+    this.armIdleTimer();
+  }
+
   private async runPrompt(text: string, terminalErrors: boolean): Promise<void> {
     const runId = newRunId();
     const runStartedAt = Date.now();
@@ -535,15 +692,26 @@ export class MasAgent {
     this.bus.emit(ev.runStarted({ sessionId: this.sessionId, agentName: this.name, runId }));
     let runOutcome: RunStatsStatus = "ok";
     try {
-      await this.session.prompt(text);
+      await this.promptWithTimeout(text);
       this.finishDanglingTools(this.abortRequested ? "task_interrupted" : undefined);
       if (!this.abortRequested && !this.pendingCompactionError && this.outputLimitReached) {
         // A length stop is a completed provider response, so Pi intentionally
         // does not auto-retry it. Continue the same agent history once with an
         // explicit, side-effect-aware instruction instead of replaying the
         // original prompt (which could duplicate already successful tools).
+        //
+        // The truncated step must never disappear silently: surface it as a
+        // warning before the recovery attempt so the transcript shows that a
+        // step was skipped while the rest of the turn continues.
+        this.bus.emit(
+          ev.systemMessage(this.sessionId, "warning", OUTPUT_TOOL_SKIPPED_MESSAGE, {
+            agent: this.name,
+            code: "OUTPUT_TOOL_SKIPPED",
+            recoverable: true,
+          }),
+        );
         this.outputLimitReached = false;
-        await this.session.prompt(OUTPUT_LIMIT_RECOVERY_PROMPT);
+        await this.promptWithTimeout(OUTPUT_LIMIT_RECOVERY_PROMPT);
         this.finishDanglingTools(this.abortRequested ? "task_interrupted" : undefined);
       }
       if (this.abortRequested) {
@@ -570,11 +738,19 @@ export class MasAgent {
           : `Context compaction failed: ${normalized.message}`;
         const message = `${cause} History remains saved; try another provider or start a new session.`;
         const details = normalized.details;
+        // Preserve the guard's distinct cause (no cut point / upstream summary
+        // failure / empty summary) on the terminal run error. Read the raw
+        // message first: provider-error normalization can replace the headline
+        // (and drop the bracket) when a 4xx/5xx body is present. Older or
+        // unclassified strings keep the generic product code.
+        const code = contextCompactionFailureCode(raw)
+          ?? contextCompactionFailureCode(cause)
+          ?? "CONTEXT_COMPACTION_FAILED";
         this.recordError(message, details, raw);
         this.bus.emit(ev.runError(
           { sessionId: this.sessionId, agentName: this.name, runId },
           message,
-          { code: "CONTEXT_COMPACTION_FAILED", terminal: this.currentErrorTerminal },
+          { code, terminal: this.currentErrorTerminal },
         ));
         this.setStatus("error");
         runOutcome = "error";
@@ -593,8 +769,8 @@ export class MasAgent {
       } else if (this.pendingProviderError) {
         const raw = this.pendingProviderError;
         this.pendingProviderError = undefined;
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -631,13 +807,27 @@ export class MasAgent {
         this._lastErrorKind = undefined;
         this.setStatus("idle");
         runOutcome = "aborted";
+      } else if (err instanceof PromptTimeoutError) {
+        // Provider never answered. We already aborted the SDK turn; publish a
+        // concise timeout card with a retry path instead of a raw transport
+        // error or an endless spinner.
+        this.recordError(REQUEST_TIMEOUT_MESSAGE, undefined, "request_timeout");
+        this.bus.emit(
+          ev.runError(
+            { sessionId: this.sessionId, agentName: this.name, runId },
+            REQUEST_TIMEOUT_MESSAGE,
+            { code: REQUEST_TIMEOUT_CODE, terminal: this.currentErrorTerminal },
+          ),
+        );
+        this.setStatus("error");
+        runOutcome = "error";
       } else {
         const raw = (err as Error)?.message ?? String(err);
         // issue #45: never surface raw SDK guidance (/login, node_modules paths)
         // — normalize to a product message / redact local paths before it hits
         // the event stream, events.jsonl, and lastError.
-        const { message, details } = normalizeAgentError(raw);
-        this.recordError(message, details, raw);
+        const { message, details, hint } = normalizeAgentError(raw);
+        this.recordError(message, details, raw, hint);
         this.bus.emit(
           ev.runError(
             { sessionId: this.sessionId, agentName: this.name, runId },
@@ -764,17 +954,19 @@ export class MasAgent {
     );
   }
 
-  private recordError(message: string, details?: string, raw?: string): void {
+  private recordError(message: string, details?: string, raw?: string, hint?: string): void {
     const prev = this.lastError?.consecutiveCount ?? 0;
     this.lastError = { message, timestamp: new Date().toISOString(), consecutiveCount: prev + 1 };
     // #97: classify from the rawest signal we have (raw provider blob when the
     // caller has it, else the normalized headline) so the delivery loop can pick
     // self-retry vs escalation.
     this._lastErrorKind = classifyAgentError(raw ?? message);
+    const displayName = this.name === "principal" ? "BrainPilot" : this.name;
     this.bus.emit(
-      ev.systemMessage(this.sessionId, "error", `⚠️ Agent ${this.name} 遇到错误: ${message}`, {
+      ev.systemMessage(this.sessionId, "error", `⚠️ ${displayName} 遇到错误: ${message}`, {
         agent: this.name,
         details,
+        hint,
         recoverable: this._lastErrorKind === "retryable",
         terminal: this.currentErrorTerminal,
         id: `run-error:${this.sessionId}:${this.currentRunId ?? "unknown"}:${this.name}`,
@@ -784,6 +976,16 @@ export class MasAgent {
 
   /** Translate one Pi event into zero or more AG-UI events (§6). */
   private onPiEvent(e: PiAgentEvent): void {
+    try {
+      this.dispatchPiEvent(e);
+    } finally {
+      // Any event proves the agent is alive: restart the idle window, unless a
+      // running tool or compaction is currently holding it open.
+      this.syncIdleWatchdog();
+    }
+  }
+
+  private dispatchPiEvent(e: PiAgentEvent): void {
     const ctx = { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId };
     switch (e.type) {
       case "agent_start":
@@ -803,11 +1005,13 @@ export class MasAgent {
       case "compaction_start": {
         const cs = e as Extract<PiAgentEvent, { type: "compaction_start" }>;
         const reason = normalizeCompactionReason(cs.reason);
+        // The summary request can legitimately stay silent for minutes and has
+        // its own provider timeout/retry policy, so it must not trip the idle
+        // guard. (The start event itself still restarts the window below.)
+        this.compactionActive = true;
         this.bus.emit(ev.compactionStart(ctx, reason));
-        this.emitCompactionSystemMessage(
-          "info",
-          `🗜️ Agent ${this.name} 正在压缩上下文 (${COMPACTION_REASON_LABEL[reason]})…`,
-        );
+        const copy = compactionCopy({ phase: "start", reason });
+        this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         return;
       }
 
@@ -815,8 +1019,9 @@ export class MasAgent {
         const ce = e as Extract<PiAgentEvent, { type: "compaction_end" }>;
         const reason = normalizeCompactionReason(ce.reason);
         const { aborted, willRetry, errorMessage } = ce;
+        this.compactionActive = false;
         const r = ce.result as
-          | { tokensBefore?: number; estimatedTokensAfter?: number; firstKeptEntryId?: string }
+          | { summary?: string; tokensBefore?: number; estimatedTokensAfter?: number; firstKeptEntryId?: string }
           | undefined;
         this.bus.emit(
           ev.compactionEnd(ctx, {
@@ -829,19 +1034,44 @@ export class MasAgent {
             firstKeptEntryId: r?.firstKeptEntryId,
           }),
         );
-        const label = COMPACTION_REASON_LABEL[reason];
         if (errorMessage) {
-          if (!aborted) this.pendingCompactionError = `Context compaction failed: ${errorMessage}`;
-          this.emitCompactionSystemMessage("warning", `⚠️ Agent ${this.name} 上下文压缩失败 (${label})`, errorMessage);
+          if (!aborted) {
+            const existingCode = contextCompactionFailureCode(errorMessage);
+            this.pendingCompactionError = existingCode
+              ? errorMessage
+              : "Context compaction failed: [CONTEXT_COMPACTION_SUMMARY_FAILED] "
+                + `Summary request failed: ${errorMessage.replace(/^Auto-compaction failed:\s*/i, "")}`;
+          }
+          const copy = compactionCopy({
+            phase: "failed",
+            reason,
+            detail: errorMessage,
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         } else if (aborted) {
-          this.emitCompactionSystemMessage("info", `🛑 Agent ${this.name} 上下文压缩已中止`);
+          const copy = compactionCopy({ phase: "aborted", reason });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
+        } else if (typeof r?.summary === "string" && r.summary.trim() === "") {
+          // Pi 1.7.0 accepts an empty summary on a normal stop and appends an
+          // empty compaction checkpoint. Treat it as a failure instead of
+          // silently dropping the conversation.
+          this.pendingCompactionError =
+            "Context compaction failed: [CONTEXT_COMPACTION_EMPTY_SUMMARY] Summary request returned an empty summary";
+          const copy = compactionCopy({
+            phase: "failed",
+            reason,
+            detail: "empty summary",
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         } else {
           this.pendingCompactionError = undefined;
-          const delta =
-            r?.tokensBefore !== undefined && r?.estimatedTokensAfter !== undefined
-              ? `：${r.tokensBefore.toLocaleString()} → ~${r.estimatedTokensAfter.toLocaleString()} tokens`
-              : "";
-          this.emitCompactionSystemMessage("info", `✅ Agent ${this.name} 上下文压缩完成 (${label})${delta}`);
+          const copy = compactionCopy({
+            phase: "end",
+            reason,
+            tokensBefore: r?.tokensBefore,
+            estimatedTokensAfter: r?.estimatedTokensAfter,
+          });
+          this.emitCompactionSystemMessage(copy.level, copy.message, copy.details);
         }
         return;
       }
@@ -894,7 +1124,7 @@ export class MasAgent {
           // error until session.prompt settles so transient attempts do not
           // produce red bubbles or briefly flip the agent out of "running".
           this.pendingProviderError = msg.errorMessage || "provider request failed";
-          if (msg.errorMessage?.startsWith("Context compaction failed:")) {
+          if (msg.errorMessage?.startsWith("Context compaction failed")) {
             this.pendingCompactionError = msg.errorMessage;
           }
           this.outputLimitReached = false;
@@ -1006,6 +1236,31 @@ export class MasAgent {
         return;
       }
 
+      case "mock_system_message": {
+        // Test-only fixture emitted by MockAgentSession (BP_MOCK=1). A real Pi
+        // session never emits this; it lets the mock reproduce a failure card
+        // whose body is genuinely empty (feedback 07 fallback).
+        const m = e as { level?: unknown; message?: unknown; code?: unknown };
+        const level =
+          m.level === "warning" || m.level === "error" || m.level === "fatal"
+            ? m.level
+            : "error";
+        this.bus.emit(
+          ev.systemMessage(
+            this.sessionId,
+            level,
+            typeof m.message === "string" ? m.message : "",
+            {
+              agent: this.name,
+              id: `mock-system:${this.sessionId}:${this.currentRunId ?? "unknown"}:${typeof m.code === "string" ? m.code : "mock"}`,
+              ...(typeof m.code === "string" ? { code: m.code } : {}),
+              recoverable: true,
+            },
+          ),
+        );
+        return;
+      }
+
       default:
         return; // unknown / future Pi events: ignore.
     }
@@ -1063,12 +1318,6 @@ type CompactionReason = "manual" | "threshold" | "overflow";
 function normalizeCompactionReason(r: unknown): CompactionReason {
   return r === "threshold" || r === "overflow" ? r : "manual";
 }
-const COMPACTION_REASON_LABEL: Record<CompactionReason, string> = {
-  manual: "手动",
-  threshold: "接近上下文上限",
-  overflow: "上下文溢出",
-};
-
 function safeStringify(v: unknown): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;

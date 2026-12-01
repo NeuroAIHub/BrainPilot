@@ -7,7 +7,8 @@ import {
   PenLine,
   Settings,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { runtimeConfig } from "../../config";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
@@ -25,10 +26,13 @@ type SidebarProps = {
   onOpenSearch: () => void;
   onResizeStart: (pointerX: number) => void;
   onToggle: () => void;
+  /** Called after the sidebar navigates to a conversation (select / new chat);
+      DesktopShell uses it to auto-close the mobile overlay drawer. */
+  onNavigate?: () => void;
   confirmNavigation?: () => boolean;
 };
 
-export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, onOpenPlugins, onOpenSettings, onOpenSearch, onResizeStart, onToggle, confirmNavigation }: SidebarProps) {
+export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, onOpenPlugins, onOpenSettings, onOpenSearch, onResizeStart, onToggle, onNavigate, confirmNavigation }: SidebarProps) {
   const {
     sessions,
     currentSession,
@@ -46,18 +50,54 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
   // floating popover opened from a single icon, so it no longer competes for
   // horizontal space yet stays one click away.
   const [isSessionsPopoverOpen, setIsSessionsPopoverOpen] = useState(false);
+  // Fixed-position coords for the portaled popover, computed from the
+  // trigger's rect — the rail's `overflow: hidden` would clip an in-flow
+  // absolutely positioned popover, so the panel renders on document.body.
+  const [sessionsPopoverStyle, setSessionsPopoverStyle] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const sessionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const sessionsPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const updateSessionsPopoverPosition = useCallback(() => {
+    const trigger = sessionsTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const left = rect.right + 10;
+    const width = Math.min(300, window.innerWidth - left - 8);
+    // Keep the panel (max-height min(70vh, 560px)) fully inside the viewport.
+    const maxHeight = Math.min(560, window.innerHeight * 0.7);
+    const top = Math.max(8, Math.min(rect.top, window.innerHeight - maxHeight - 8));
+    setSessionsPopoverStyle((current) =>
+      current && current.top === top && current.left === left && current.width === width
+        ? current
+        : { top, left, width },
+    );
+  }, []);
+
+  const toggleSessionsPopover = () => {
+    if (isSessionsPopoverOpen) {
+      setIsSessionsPopoverOpen(false);
+      return;
+    }
+    updateSessionsPopoverPosition();
+    setIsSessionsPopoverOpen(true);
+  };
 
   const newConversation = () => {
     if (confirmNavigation && !confirmNavigation()) return;
     onGoWorkspace();
     startDraftSession();
+    onNavigate?.();
   };
 
   const selectAndGo = (sessionId: string) => {
     if (sessionId !== currentSession?.id && confirmNavigation && !confirmNavigation()) return;
     onGoWorkspace();
     selectSession(sessionId);
+    onNavigate?.();
   };
 
   const deleteAndGuard = (sessionId: string) => {
@@ -75,24 +115,70 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
     if (!isCollapsed) setIsSessionsPopoverOpen(false);
   }, [isCollapsed]);
 
-  // Dismiss the popover on outside click / Escape, like a standard menu.
+  // Dismiss the popover on outside click / Escape, like a standard menu, and
+  // keep its fixed position in sync with the viewport while it is open.
   useEffect(() => {
     if (!isSessionsPopoverOpen) return;
+    // Move focus into the menu so an aria-expanded=true trigger always pairs
+    // with a visible, keyboard-reachable panel.
+    const frame = requestAnimationFrame(() => {
+      sessionsPopoverRef.current?.querySelector("button")?.focus();
+    });
     const onPointerDown = (event: PointerEvent) => {
-      if (!sessionsPopoverRef.current?.contains(event.target as Node)) {
-        setIsSessionsPopoverOpen(false);
-      }
+      const target = event.target as Node;
+      if (sessionsPopoverRef.current?.contains(target)) return;
+      if (sessionsTriggerRef.current?.contains(target)) return;
+      setIsSessionsPopoverOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsSessionsPopoverOpen(false);
+      if (event.key === "Escape") {
+        setIsSessionsPopoverOpen(false);
+        sessionsTriggerRef.current?.focus();
+      }
     };
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", updateSessionsPopoverPosition);
+    window.addEventListener("scroll", updateSessionsPopoverPosition, true);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", updateSessionsPopoverPosition);
+      window.removeEventListener("scroll", updateSessionsPopoverPosition, true);
     };
-  }, [isSessionsPopoverOpen]);
+  }, [isSessionsPopoverOpen, updateSessionsPopoverPosition]);
+
+  const sessionsPopover = isSessionsPopoverOpen ? (
+    <div
+      aria-label={t("sidebar.conversations")}
+      className="sidebar__sessions-popover"
+      id="sidebar-sessions-popover"
+      ref={sessionsPopoverRef}
+      role="menu"
+      style={sessionsPopoverStyle ?? undefined}
+    >
+      <div className="sidebar__sessions-popover-head">
+        <h2>{t("sidebar.conversations")}</h2>
+        <button className="nav-item nav-item--strong" onClick={() => { newConversation(); setIsSessionsPopoverOpen(false); }} type="button">
+          <PenLine size={14} />
+          <span>{t("sidebar.newChat")}</span>
+        </button>
+      </div>
+      <SessionList
+        sessions={sessions}
+        currentId={currentSession?.id}
+        isLoading={isLoading}
+        listStatus={sessionsListStatus}
+        loadError={sessionsListError}
+        onRetry={() => void refreshSessions()}
+        onSelect={(id) => { selectAndGo(id); setIsSessionsPopoverOpen(false); }}
+        onRename={updateSessionTitle}
+        onDelete={deleteAndGuard}
+        onOpenSearch={() => { onOpenSearch(); setIsSessionsPopoverOpen(false); }}
+      />
+    </div>
+  ) : null;
 
   return (
     <aside className="sidebar" aria-label={t("sidebar.aria.nav")}>
@@ -127,41 +213,29 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
           Rendered only in the rail so the expanded sidebar keeps its full list.
         */}
         {isCollapsed ? (
-          <div className="sidebar__sessions-popover-anchor" ref={sessionsPopoverRef}>
+          <div className="sidebar__sessions-popover-anchor">
             <button
+              ref={sessionsTriggerRef}
+              aria-controls="sidebar-sessions-popover"
               aria-expanded={isSessionsPopoverOpen}
               aria-haspopup="menu"
               className={`nav-item ${isSessionsPopoverOpen ? "is-active" : ""}`}
-              onClick={() => setIsSessionsPopoverOpen((open) => !open)}
+              onClick={toggleSessionsPopover}
               title={t("sidebar.conversations")}
               type="button"
             >
               <MessagesSquare size={16} />
               <span>{t("sidebar.conversations")}</span>
             </button>
-            {isSessionsPopoverOpen ? (
-              <div className="sidebar__sessions-popover" role="menu" aria-label={t("sidebar.conversations")}>
-                <div className="sidebar__sessions-popover-head">
-                  <h2>{t("sidebar.conversations")}</h2>
-                  <button className="nav-item nav-item--strong" onClick={() => { newConversation(); setIsSessionsPopoverOpen(false); }} type="button">
-                    <PenLine size={14} />
-                    <span>{t("sidebar.newChat")}</span>
-                  </button>
-                </div>
-                <SessionList
-                  sessions={sessions}
-                  currentId={currentSession?.id}
-                  isLoading={isLoading}
-                  listStatus={sessionsListStatus}
-                  loadError={sessionsListError}
-                  onRetry={() => void refreshSessions()}
-                  onSelect={(id) => { selectAndGo(id); setIsSessionsPopoverOpen(false); }}
-                  onRename={updateSessionTitle}
-                  onDelete={deleteAndGuard}
-                  onOpenSearch={() => { onOpenSearch(); setIsSessionsPopoverOpen(false); }}
-                />
-              </div>
-            ) : null}
+            {/* The popover is portaled to document.body (see `sessionsPopover`
+                above): rendered in place it is clipped by the rail's
+                `overflow: hidden`. The SSR/static-markup fallback renders it
+                inline so markup tests still see it. */}
+            {sessionsPopover
+              ? typeof document === "undefined"
+                ? sessionsPopover
+                : createPortal(sessionsPopover, document.body)
+              : null}
           </div>
         ) : null}
         <button

@@ -2,7 +2,9 @@ import { AlertCircle, Check, ChevronDown, Copy, Users } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../contracts/backend";
 import { buildRenderItems } from "../../contexts/messageGroups";
+import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
+import { displayAgentName } from "./agentName";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
@@ -59,6 +61,7 @@ interface MessageStreamProps {
   onEditMessage?: (prompt: string) => void;
   onChangeModel?: (prompt?: string) => void;
   onOpenProviderSettings?: () => void;
+  onNewChat?: (prompt?: string) => void;
   recoveryBusy?: boolean;
   /**
    * Names of agents whose run is currently active (RUN_STARTED..RUN_FINISHED).
@@ -112,6 +115,7 @@ function MessageStreamImpl({
   onEditMessage,
   onChangeModel,
   onOpenProviderSettings,
+  onNewChat,
   recoveryBusy = false,
   runningAgents,
   groupExpertActivity = false,
@@ -364,6 +368,7 @@ function MessageStreamImpl({
           onEdit={onEditMessage}
           onChangeModel={onChangeModel}
           onOpenProviderSettings={onOpenProviderSettings}
+          onNewChat={onNewChat}
         />
       );
     }
@@ -421,7 +426,9 @@ function MessageStreamImpl({
     }
 
     const isExpert = message.role === "assistant" && !!message.agent && message.agent !== "principal";
-    const displayName = message.agent || (message.role === "system" ? "system" : "principal");
+    const displayName = message.agent
+      ? displayAgentName(message.agent, t)
+      : (message.role === "system" ? "system" : displayAgentName("principal", t));
     const isLive = message.id === liveStreamingId;
     const timing = elapsedLabel(message);
     const hasContent = !!message.content.trim();
@@ -432,7 +439,9 @@ function MessageStreamImpl({
           <p className="message-card__content--plain message-row__error">{displayContent}</p>
         ) : (
           <MarkdownMessage
+            cloudSandbox={!runtimeConfig.localMode}
             content={displayContent}
+            sandboxLocalLabel={t("chat.link.sandboxLocal")}
             workspaceFileSessionId={workspaceFileSessionId}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
           />
@@ -517,7 +526,9 @@ function MessageStreamImpl({
       <div className="activity-step" key={step.id}>
         {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
         <MarkdownMessage
+          cloudSandbox={!runtimeConfig.localMode}
           content={step.content || (step.streaming ? t("chat.streamingPending") : "")}
+          sandboxLocalLabel={t("chat.link.sandboxLocal")}
           workspaceFileSessionId={workspaceFileSessionId}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
         />
@@ -571,7 +582,10 @@ function MessageStreamImpl({
     const count = item.items.length;
     const summary =
       item.agents.length === 1
-        ? t("chat.expertGroup.summary", { agent: item.agents[0], count })
+        ? t("chat.expertGroup.summary", {
+            agent: displayAgentName(item.agents[0], t),
+            count,
+          })
         : t("chat.expertGroup.summaryMulti", { n: item.agents.length, count });
     return (
       <div className="expert-group" key={item.id}>

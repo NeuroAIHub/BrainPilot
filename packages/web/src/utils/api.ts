@@ -9,6 +9,7 @@ import {
   Sandbox,
   SandboxStats,
   Session,
+  SessionResources,
   DomainResources,
   SessionMessageEntry,
   SessionStateSnapshot,
@@ -62,10 +63,22 @@ export class ApiResponseError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly conflicts?: TraceCausalRollbackConflict[],
+    readonly path?: string,
+    readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiResponseError";
   }
+}
+
+/** Structured payload the composer shows for PI_AGENT_DIR_NOT_WRITABLE. */
+export interface AgentDirErrorDetails {
+  /** Key-free config dir path reported by the runtime. */
+  path: string;
+  /** Filesystem reason (errno + message), no credential contents. */
+  reason: string;
+  /** Full technical message, kept in the collapsed details. */
+  detail: string;
 }
 
 export type MarketplaceApiEntry = MarketplaceEntry & { compatibility: PluginCompatibility };
@@ -80,6 +93,15 @@ export interface McpRuntimeStatus {
   state: "not_loaded" | "unconfigured" | "ready" | "degraded" | "failed";
   servers: McpRuntimeServerStatus[];
 }
+export interface SkillCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  source: "builtin" | "installed";
+  category: string;
+  library: "skills" | "router";
+}
+
 export interface DatasetCatalogEntry {
   id: string;
   name: string;
@@ -201,7 +223,42 @@ function formatErrorBody(
   return null;
 }
 
-function parseErrorFromParts(status: number, contentType: string, text: string): string {
+/**
+ * #6 upload regression: default attachment cap. Mirrors
+ * `BP_UPLOAD_MAX_BYTES` in runtime (1 GiB) so the composer can reject an
+ * oversized file before any bytes leave the machine. Tests inject a smaller
+ * limit; production uses this constant.
+ */
+export const DEFAULT_UPLOAD_MAX_BYTES = 1024 * 1024 * 1024;
+
+/** Human-readable byte count for upload limit/error copy. */
+export function formatUploadSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "?";
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  if (bytes >= 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+/**
+ * Reject an attachment before upload when it exceeds the cap. Returns a
+ * user-facing message, or null when the file is acceptable. Pure so the
+ * composer and the regression suite share exactly one rule.
+ */
+export function uploadSizeError(
+  size: number,
+  limit: number = DEFAULT_UPLOAD_MAX_BYTES,
+): string | null {
+  if (size <= limit) return null;
+  return `文件太大：${formatUploadSize(size)}，超过上限 ${formatUploadSize(limit)}。`;
+}
+
+export function parseErrorFromParts(status: number, contentType: string, text: string): string {
+  // A proxy may answer 413 with an HTML error page. Never surface that page
+  // (or a stack trace) to the user; 413 is always a size problem.
+  if (status === 413) {
+    return `文件太大，超过上传上限 ${formatUploadSize(DEFAULT_UPLOAD_MAX_BYTES)}。`;
+  }
   if (contentType.includes("application/json") && text) {
     try {
       const body = JSON.parse(text) as { detail?: unknown; error?: unknown; details?: unknown };
@@ -210,6 +267,10 @@ function parseErrorFromParts(status: number, contentType: string, text: string):
     } catch {
       // fall through to raw text
     }
+  }
+  // Non-JSON HTML error bodies are deployment pages, not product copy.
+  if (/^\s*<!doctype html|^\s*<html/i.test(text)) {
+    return `服务器返回了一个错误页面（HTTP ${status}）。请稍后重试。`;
   }
   return text || `Request failed (${status})`;
 }
@@ -220,12 +281,16 @@ type ApiErrorPayload = {
   details?: unknown;
   code?: unknown;
   conflicts?: unknown;
+  path?: unknown;
+  reason?: unknown;
 };
 
 async function parseApiError(res: Response): Promise<{
   message: string;
   code?: string;
   conflicts?: TraceCausalRollbackConflict[];
+  path?: string;
+  reason?: string;
 }> {
   const contentType = res.headers.get("content-type") || "";
   const text = await res.text().catch(() => "");
@@ -244,6 +309,8 @@ async function parseApiError(res: Response): Promise<{
         ...(Array.isArray(body?.conflicts)
           ? { conflicts: body.conflicts as TraceCausalRollbackConflict[] }
           : {}),
+        ...(typeof body?.path === "string" ? { path: body.path } : {}),
+        ...(typeof body?.reason === "string" ? { reason: body.reason } : {}),
       };
     }
   }
@@ -257,7 +324,7 @@ async function parseError(res: Response): Promise<string> {
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const error = await parseApiError(res);
-    throw new ApiResponseError(error.message, res.status, error.code, error.conflicts);
+    throw new ApiResponseError(error.message, res.status, error.code, error.conflicts, error.path, error.reason);
   }
   if (res.status === 204) {
     return undefined as T;
@@ -765,10 +832,10 @@ export const api = {
 
     async create(
       title = "New research session",
-      opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel } = {},
+      opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {},
     ): Promise<Session> {
       if (runtimeConfig.useMockBackend) {
-        return mockBackend.createSession(title);
+        return mockBackend.createSession(title, opts.resources);
       }
       const raw = await handleJson<unknown>(
         await apiFetch(`${API_BASE}/sessions`, {
@@ -780,6 +847,7 @@ export const api = {
             ...(opts.providerId ? { providerId: opts.providerId } : {}),
             ...(opts.modelId ? { modelId: opts.modelId } : {}),
             ...(opts.domainResources ? { domainResources: opts.domainResources } : {}),
+            ...(opts.resources ? { resources: opts.resources } : {}),
             ...(opts.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
           }),
         }),
@@ -820,6 +888,20 @@ export const api = {
           method: "PUT",
           headers: authHeaders(),
           body: JSON.stringify({ thinkingLevel }),
+        }),
+      );
+      return normalizeSession(raw as Parameters<typeof normalizeSession>[0]);
+    },
+
+    async updateResources(sessionId: string, resources: SessionResources): Promise<Session> {
+      if (runtimeConfig.useMockBackend) {
+        return mockBackend.updateSessionResources(sessionId, resources);
+      }
+      const raw = await handleJson<unknown>(
+        await apiFetch(`${API_BASE}/sessions/${sessionId}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify({ resources }),
         }),
       );
       return normalizeSession(raw as Parameters<typeof normalizeSession>[0]);
@@ -1278,6 +1360,17 @@ export const api = {
     previewAssetUrl(pluginId: string, version: string, asset: string): string {
       const encodedAsset = asset.split("/").map(encodeURIComponent).join("/");
       return `${API_BASE}/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(version)}/assets/${encodedAsset}`;
+    },
+  },
+
+  skills: {
+    async list(): Promise<SkillCatalogEntry[]> {
+      if (runtimeConfig.useMockBackend) {
+        return mockBackend.listSkills();
+      }
+      return handleJson<SkillCatalogEntry[]>(
+        await apiFetch(`${API_BASE}/skills`, { headers: authHeaders() }),
+      );
     },
   },
 

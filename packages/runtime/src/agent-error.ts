@@ -28,6 +28,12 @@ export interface NormalizedAgentError {
   message: string;
   /** Full raw error for the expandable "details" section, when worth keeping. */
   details?: string;
+  /**
+   * Provider-supplied reason, normalized to one line for the small hint under
+   * the headline. Absent when there is no usable text or when the extracted
+   * value is itself a JSON blob (that stays in `details` only).
+   */
+  hint?: string;
 }
 
 /**
@@ -68,12 +74,11 @@ export function classifyAgentError(raw: string): AgentErrorKind {
 }
 
 /** Product-level recovery message for a missing provider/key. */
-const NO_PROVIDER_MESSAGE =
-  "未配置任何 provider。请打开 设置 → Providers 添加一个 provider。";
+const NO_PROVIDER_MESSAGE = "未配置模型服务";
 
 /** Heuristics for the "no key / no provider configured" class of error. */
 function isNoProviderError(raw: string): boolean {
-  return /no api key|no provider|api key found|api key for the selected model/i.test(
+  return /no api key|no provider|no model service|api key found|api key for the selected model|未配置.*(?:模型服务|provider)|还没有模型服务/i.test(
     raw,
   );
 }
@@ -100,16 +105,17 @@ function parseProviderError(raw: string): NormalizedAgentError | undefined {
   if (!m) return undefined;
   const status = m[1];
 
-  let providerMsg = extractProviderMessage(raw);
-  // Guard against echoing the whole blob back as the "message" — if the
-  // extracted text still looks like a JSON dump, drop it and keep only the code.
-  if (providerMsg && /[{}]/.test(providerMsg)) providerMsg = undefined;
+  const hint = formatProviderReason(extractProviderMessage(raw));
 
-  const headline = providerMsg
-    ? `provider 拒绝请求 (${status}): ${providerMsg}`
-    : `provider 拒绝请求 (HTTP ${status})。详情见下方展开。`;
+  // Provider internals stay in `details`; the headline is a short status line.
+  // The reason is a separate one-line hint because it is the only information
+  // the user can act on (a tool-name rejection and a balance rejection both
+  // arrive as a 400).
+  const headline = `请求被拒绝（${status}）`;
 
-  return { message: headline, details: raw.trim() };
+  return hint
+    ? { message: headline, details: raw.trim(), hint }
+    : { message: headline, details: raw.trim() };
 }
 
 /**
@@ -142,6 +148,18 @@ function pickMessage(obj: unknown): string | undefined {
     if (typeof e.code === "string") return e.code;
   }
   return undefined;
+}
+
+/**
+ * A provider reason is shown on one line under the card headline. Collapse
+ * whitespace, drop JSON-shaped values (they are unreadable and already in the
+ * expandable details), and cap the length at 120 characters plus an ellipsis.
+ */
+function formatProviderReason(raw: string | undefined): string | undefined {
+  if (!raw || /[{}]/.test(raw)) return undefined;
+  const oneLine = raw.replace(/\s+/g, " ").trim();
+  if (!oneLine) return undefined;
+  return oneLine.length > 120 ? `${oneLine.slice(0, 120)}…` : oneLine;
 }
 
 /**

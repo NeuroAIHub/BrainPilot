@@ -25,10 +25,12 @@ import {
   TraceStateTokenRequestSchema,
   WriteFileRequestSchema,
 } from "@brainpilot/protocol";
+import { join } from "node:path";
 import { SessionManager, type SessionManagerOptions } from "./session-manager.js";
 import { HistoryReadError } from "./event-history.js";
 import { resolveKbPaths } from "./tools/kb/paths.js";
 import { ev } from "./events.js";
+import { applyDefaultPiAgentDir, PI_AGENT_DIR_NOT_WRITABLE } from "./pi-agent-dir.js";
 
 export function createServer(opts: SessionManagerOptions & {
   manager?: SessionManager;
@@ -38,9 +40,32 @@ export function createServer(opts: SessionManagerOptions & {
   app: Hono;
   manager: SessionManager;
 } {
+  // Defense-in-depth for direct `node server.js` launches (the CLI/orchestrator
+  // already injects this before the process starts). Pi reads
+  // `PI_CODING_AGENT_DIR` through getAgentDir(), so pin it to the data dir
+  // before any agent — and therefore any Pi import — can run.
+  applyDefaultPiAgentDir(opts.dataRoot ?? process.env.BP_DATA_DIR ?? join(process.cwd(), ".bp-data"));
+
   const manager = opts.manager ?? new SessionManager(opts);
   const app = new Hono();
   const instanceId = opts.instanceId ?? process.env.BP_RUNTIME_INSTANCE_ID ?? randomUUID();
+
+  // Never let a runtime exception degrade into Hono's text/plain "Internal
+  // Server Error": the backend relays this body verbatim and the web client
+  // needs JSON to show an actionable message. The agent-dir code is stable and
+  // carries a key-free path/reason for the UI.
+  app.onError((err, c) => {
+    const typed = err as Error & { code?: string; path?: string; reason?: string };
+    if (typed.code === PI_AGENT_DIR_NOT_WRITABLE) {
+      return c.json({
+        error: typed.message,
+        code: typed.code,
+        path: typed.path,
+        reason: typed.reason,
+      }, 500);
+    }
+    return c.json({ error: typed.message || String(err) }, 500);
+  });
 
   app.get("/health", (c) => c.json({ status: "ok", instanceId }));
 

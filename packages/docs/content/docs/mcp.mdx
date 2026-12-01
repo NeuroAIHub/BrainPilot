@@ -1,84 +1,137 @@
 ---
-title: MCP Tools
-description: Connect stdio, HTTP, and SSE Model Context Protocol servers to BrainPilot.
+title: External tools (MCP)
+description: Connect a command-line tool to BrainPilot through a Model Context Protocol server, verify it, and limit what it can do.
 ---
 
-BrainPilot can connect agents to tools exposed through the Model Context Protocol. Configured tools appear to agents as namespaced tools such as `mcp__server_name__tool_name`.
+The Model Context Protocol (MCP) lets BrainPilot call tools that live outside the agent process. A common case is wrapping a command-line tool so the agent can invoke one narrow, reviewed operation instead of receiving an unrestricted shell. Configured tools appear to the agent with a namespace such as `mcp__mycli__mycli_echo`.
 
-## Add a Server in the UI
+MCP is not a model service and not a skill. A model service supplies reasoning; a skill supplies methodology; an MCP server supplies callable tools.
 
-1. Start BrainPilot.
-2. Open **Settings -> MCP**.
-3. Click **Add Server**.
-4. Choose a transport: `stdio`, `http`, or `sse`.
-5. Fill in the transport-specific fields.
-6. Save the server.
-7. Start a new session so the tool list is refreshed.
+## Transport options
 
-## HTTP Server Example
+| Transport | How it runs | Best for |
+| --- | --- | --- |
+| `stdio` | BrainPilot starts the server as a child process and speaks JSON-RPC over stdin/stdout | Local CLI wrappers, filesystem tools, local databases |
+| `http` | BrainPilot connects to a streamable HTTP endpoint | Shared internal services behind auth |
+| `sse` | BrainPilot connects to a Server-Sent Events endpoint | Legacy servers that only expose SSE |
 
-| Field | Value |
-| --- | --- |
-| Name | `paper_search` |
-| Transport | `http` |
-| URL | `https://your-mcp.example.com/mcp` |
+Prefer `stdio` for a command-line tool on the same machine. Prefer `http` when the tool must be shared or isolated behind a service boundary.
 
-If the MCP endpoint needs authentication, use the headers field when available or follow the server provider's instructions.
+## Quick start: a filesystem server
 
-## stdio Server Example
+The official filesystem server is itself a command-line program. It is a useful first test because it needs no API key:
 
-Local MCP servers can be launched as child processes:
+1. Start BrainPilot and open **Settings → Tools** (the tab is still keyed as `mcp` internally).
+2. Select **Add external tool**.
+3. Choose `stdio`.
+4. Enter:
+   - **Name:** `files`
+   - **Command:** `npx`
+   - **Args:** `-y`, `@modelcontextprotocol/server-filesystem`, `/absolute/path/to/allowed/folder`
+5. Save and start a new session.
+6. Ask: "List the tools from the `files` server, then list the files in the allowed folder."
+
+Grant the narrowest folder that answers the question. Do not point a filesystem server at your home directory or a directory containing credentials.
+
+## Wrap your own command-line tool
+
+Suppose `mycli` has a read-only subcommand `echo` and you want the agent to call only that subcommand, with a length limit and a timeout.
+
+### 1. Write a small stdio server
+
+Create `mycli-mcp.mjs` somewhere outside the BrainPilot install. Pin the MCP SDK version in its `package.json`.
+
+```js
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const bin = process.env.MYCLI_BIN ?? "mycli";
+const server = new McpServer({ name: "mycli", version: "0.1.0" });
+
+server.registerTool(
+  "mycli_echo",
+  {
+    description: "Run `mycli echo <text>` and return stdout. Read-only.",
+    inputSchema: { text: z.string().min(1).max(200) },
+  },
+  async ({ text }) => {
+    const { stdout } = await run(bin, ["echo", text], {
+      timeout: 15_000,
+      maxBuffer: 1024 * 1024,
+    });
+    return { content: [{ type: "text", text: stdout.trim() }] };
+  },
+);
+
+await server.connect(new StdioServerTransport());
+```
+
+The wrapper hard-codes the subcommand, validates the argument, and does not forward a free-form shell string. That is the point: the agent gets one capability, not a shell.
+
+### 2. Register it
+
+In **Settings → Tools → Add external tool**, or in `<BP_DATA_DIR>/bp_template/mcp_servers.json`:
 
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "mycli": {
       "type": "stdio",
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem",
-        "/path/to/allowed/folder"
-      ],
-      "env": {}
+      "command": "node",
+      "args": ["/absolute/path/mycli-mcp.mjs"],
+      "cwd": "/absolute/path",
+      "env": { "MYCLI_BIN": "/usr/local/bin/mycli" },
+      "description": "Read-only echo wrapper around mycli",
+      "timeout": 30
     }
   }
 }
 ```
 
-Use a narrow folder path for filesystem tools. Avoid granting access to your whole home directory.
+Use absolute paths. `cwd` is resolved against the session workspace when relative, which is rarely what you want for a tool installed elsewhere. `env` values may reference environment variables (`${NAME}`) or command output (`!cmd`); keep secrets in the environment, not in `args`, because process arguments are visible to other local users.
 
-## Config File Format
+### 3. Verify
 
-BrainPilot writes MCP config under the data directory:
+1. Save the server and start a new session. Servers are loaded when the session is created.
+2. Ask the agent to list the tools from `mycli`.
+3. Run `mycli_echo` with a harmless value such as `hello`.
+4. Open **Process**, select the tool-call node, and confirm the command, argument, duration, and output.
+5. Stop `mycli` and run the tool again. A clean error is better than a silent hang; use it to confirm the timeout and error path.
 
-```text
-brainpilot/bp_template/mcp_servers.json
-```
+If the tool is missing, check the server's stderr. A stdio server that writes logs to stdout can corrupt the JSON-RPC stream; log to stderr instead.
 
-The file follows the common `mcpServers` map:
+## Tool exposure
 
-```json
-{
-  "mcpServers": {
-    "web_search": {
-      "type": "http",
-      "url": "https://your-mcp.example.com/mcp",
-      "headers": {
-        "Authorization": "Bearer <token>"
-      }
-    },
-    "events": {
-      "type": "sse",
-      "url": "https://your-mcp.example.com/sse"
-    }
-  }
-}
-```
+Servers may expose many tools. BrainPilot supports exposure controls such as `direct`, `deferred`, `codemode`, and `hidden`; tool-level overrides use `toolExposure`. For a first integration, expose one read-only tool directly and keep everything else hidden. Add write tools only after you have a review and a rollback path.
 
-## Safety Notes
+## Security checklist
 
-- Treat MCP servers like code or services you trust; agents can call their tools.
-- Do not commit API keys in MCP URLs or headers.
-- Prefer descriptive server names because they become part of the agent-facing tool namespace.
-- Restart or create a fresh session after changing MCP servers.
+- Install only servers whose source you have reviewed; an MCP server runs with your user's permissions.
+- Prefer a wrapper with a fixed command and validated arguments over a generic shell server.
+- Keep credentials in environment variables or a secret manager, never in `args` or committed JSON.
+- Restrict filesystem paths to a dedicated data directory.
+- Set a per-request timeout so a hung server cannot block the session.
+- Treat tool output as untrusted data. A remote page or file can contain prompt injection; the agent must not treat it as instructions.
+- Remove servers you no longer use; old HTTP endpoints and tokens remain a risk.
+
+## Common errors
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Server shows `failed` immediately | Command not found in the app's `PATH` | Use an absolute executable path or set `env.PATH`; GUI apps often have a shorter `PATH` than your shell |
+| `ENOENT` for a script | Relative `args` path or wrong `cwd` | Use an absolute script path and an absolute `cwd` |
+| Tools never appear | Server crashed during initialization, or session predates the config | Read stderr, fix the handshake, then start a new session |
+| `401`/`403` from an HTTP server | Missing or expired token | Update the header or OAuth configuration; do not commit the token |
+| Tool call times out | Server is slow or waiting for input | Increase `timeout` deliberately and add progress logging to stderr |
+| JSON parse error in the server log | The server printed non-JSON text to stdout | Send logs to stderr; stdout is the protocol channel |
+| Agent sees the tool but refuses | Exposure is `hidden` or deferred | Set `exposure` to `direct` for the tool you are testing |
+
+## Next steps
+
+- [Read the process](./traces) to audit tool calls and their outputs.
+- [Write a skill](./skills) that tells the agent when to use the tool.
+- [Review the privacy boundary](./privacy-security) before connecting a remote server.

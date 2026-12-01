@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -422,6 +422,75 @@ describe("resolveSessionModel (#63 per-session provider protocol)", () => {
   });
 });
 
+describe("Pi agent dir permissions and error code", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "bp-provider-perm-"));
+  });
+  /** Resolve any provider/model present in the generated models.json. */
+  function permissiveSdk(): PiProviderSdk {
+    return {
+      ModelRuntime: {
+        create: async () => ({
+          getError: () => undefined,
+          getModel: (provider, id) => ({ provider, id }),
+          setRuntimeApiKey: async () => {},
+        }),
+      },
+    };
+  }
+  afterEach(() => {
+    try {
+      chmodSync(join(root, "locked"), 0o700);
+    } catch {
+      /* fixture did not exist */
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("creates the agent dir with mode 0700", async () => {
+    const agentDir = join(root, "nested", "pi-agent");
+    await resolveSessionModel(permissiveSdk(), agentDir, {
+      providerId: "p", baseUrl: "https://gw.example", apiKey: "sk-secret", modelId: "m",
+    });
+    expect(statSync(agentDir).mode & 0o777).toBe(0o700);
+  });
+
+  it("tightens a pre-existing auth*.json file to 0600", async () => {
+    const agentDir = join(root, "agent");
+    mkdirSync(agentDir, { recursive: true, mode: 0o700 });
+    const authPath = join(agentDir, "auth-p.json");
+    writeFileSync(authPath, "{}", { mode: 0o644 });
+    chmodSync(authPath, 0o644);
+
+    await resolveSessionModel(permissiveSdk(), agentDir, {
+      providerId: "p", baseUrl: "https://gw.example", apiKey: "sk-secret", modelId: "m",
+    });
+
+    expect(statSync(authPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("throws PI_AGENT_DIR_NOT_WRITABLE without leaking the API key", async () => {
+    const agentDir = join(root, "locked");
+    mkdirSync(agentDir, { recursive: true, mode: 0o700 });
+    chmodSync(agentDir, 0o500);
+
+    const apiKey = "sk-do-not-leak";
+    let thrown: unknown;
+    try {
+      await resolveSessionModel(permissiveSdk(), agentDir, {
+        providerId: "p", baseUrl: "https://gw.example", apiKey, modelId: "m",
+      });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toMatchObject({ code: "PI_AGENT_DIR_NOT_WRITABLE", path: agentDir });
+    expect((thrown as Error).message).toContain(agentDir);
+    expect((thrown as Error).message).not.toContain(apiKey);
+  });
+});
+
 describe("resolveCompactionSettings", () => {
   it("uses a 90% trigger and preserves 64K recent tokens for 1M contexts", () => {
     expect(resolveCompactionSettings(1_000_000)).toEqual({
@@ -431,8 +500,21 @@ describe("resolveCompactionSettings", () => {
     });
   });
 
-  it("leaves auto and 256K profiles on Pi defaults", () => {
+  it("gives every known window a feasible budget instead of Pi's 32K-breaking defaults", () => {
+    expect(resolveCompactionSettings(32_768)).toEqual({
+      enabled: true,
+      reserveTokens: 8_192,
+      keepRecentTokens: 4_096,
+    });
+    expect(resolveCompactionSettings(262_144)).toEqual({
+      enabled: true,
+      reserveTokens: 16_384,
+      keepRecentTokens: 20_000,
+    });
+  });
+
+  it("leaves a truly unknown window at Pi defaults", () => {
     expect(resolveCompactionSettings(undefined)).toBeUndefined();
-    expect(resolveCompactionSettings(262_144)).toBeUndefined();
+    expect(resolveCompactionSettings({})).toBeUndefined();
   });
 });

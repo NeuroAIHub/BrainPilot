@@ -11,10 +11,26 @@
  *   - contains "[[tool:NAME {json}]]": invokes system tool NAME with parsed
  *     args and emits tool_execution_start/end around it.
  *   - contains "[[error]]": emits an agent-level failure (auto_retry then end).
+ *   - contains "[[write-denied]]": emits a failed `write` tool result whose
+ *     text is the real durable-storage denial (including the container path).
+ *   - contains "[[fail-no-reason]]": emits a failed system message with an
+ *     empty body, exercising the UI's 「没有记录原因」 fallback.
+ *   - contains "[[slow:N]]": stays completely silent for N seconds (no events
+ *     at all, so the UI still shows "waiting for the model"), then streams the
+ *     normal reply. Stopping during the silence cancels the timer and ends the
+ *     prompt with no events.
  */
 import type { IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
 import type { ThinkingLevel } from "@brainpilot/protocol";
 import { PROVIDER_MAX_RETRIES } from "./pi-retry.js";
+import { denyEphemeralWriteReason } from "./managed-path-rewrite.js";
+
+/** Mock-only prompt controls. Recognized by MockAgentSession (BP_MOCK=1) only. */
+export const MOCK_WRITE_DENIED_CONTROL = "[[write-denied]]";
+export const MOCK_FAIL_NO_REASON_CONTROL = "[[fail-no-reason]]";
+/** `[[slow:N]]` — N seconds of complete event silence before the reply. */
+export const MOCK_SLOW_CONTROL_RE = /\[\[slow:(\d+(?:\.\d+)?)\]\]/;
+const MOCK_DENIED_WRITE_PATH = "/root/.bp-root/workspaces/mock-session/report.md";
 
 export interface MockSessionConfig {
   sessionId: string;
@@ -33,6 +49,8 @@ export class MockAgentSession implements IAgentSession {
   private aborted = false;
   private disposed = false;
   private processing = false;
+  private sleepTimer: ReturnType<typeof setTimeout> | undefined;
+  private sleepResolve: (() => void) | undefined;
 
   constructor(private readonly cfg: MockSessionConfig) {
     this.sessionId = cfg.sessionId;
@@ -77,6 +95,15 @@ export class MockAgentSession implements IAgentSession {
   }
 
   private async runPrompt(text: string): Promise<void> {
+    // `[[slow:N]]` must delay the FIRST event, not just the text: the UI's
+    // "waiting for the model" state ends on the first event of the run.
+    const slow = MOCK_SLOW_CONTROL_RE.exec(text);
+    if (slow) {
+      const seconds = Number(slow[1]);
+      if (Number.isFinite(seconds) && seconds > 0) await this.sleep(seconds * 1000);
+      if (this.aborted || this.disposed) return;
+    }
+
     this.emit({ type: "agent_start" });
     this.emit({ type: "turn_start" });
 
@@ -96,7 +123,13 @@ export class MockAgentSession implements IAgentSession {
     // Stream a short assistant message.
     const msg = { role: "assistant", content: [] as Array<{ type: string; text?: string }> };
     this.emit({ type: "message_start", message: { ...msg } });
-    const script = this.cfg.scriptText ?? `mock reply from ${this.cfg.agentName}`;
+    const script = this.cfg.scriptText ?? (
+      text.includes(MOCK_WRITE_DENIED_CONTROL)
+        ? "明白，我把这段结论写进报告里。"
+        : text.includes(MOCK_FAIL_NO_REASON_CONTROL)
+          ? "我继续跑下一步。"
+          : `mock reply from ${this.cfg.agentName}`
+    );
     for (const chunk of script.match(/.{1,8}/g) ?? [script]) {
       if (this.aborted) break;
       this.emit({
@@ -121,6 +154,33 @@ export class MockAgentSession implements IAgentSession {
         },
       },
     });
+
+    // Mock-only failure fixtures. They feed the normal Pi → AG-UI translator,
+    // so the UI sees the same events a real tool/system failure produces.
+    if (!this.aborted && text.includes(MOCK_WRITE_DENIED_CONTROL)) {
+      const toolCallId = `tc_write_denied_${Date.now()}`;
+      this.emit({
+        type: "tool_execution_start",
+        toolCallId,
+        toolName: "write",
+        args: { path: MOCK_DENIED_WRITE_PATH },
+      });
+      this.emit({
+        type: "tool_execution_end",
+        toolCallId,
+        toolName: "write",
+        result: denyEphemeralWriteReason(MOCK_DENIED_WRITE_PATH),
+        isError: true,
+      });
+    }
+    if (!this.aborted && text.includes(MOCK_FAIL_NO_REASON_CONTROL)) {
+      this.emit({
+        type: "mock_system_message",
+        level: "error",
+        message: "",
+        code: "MOCK_FAIL_NO_REASON",
+      });
+    }
 
     // Optional tool invocation driven by the prompt.
     const m = TOOL_RE.exec(text);
@@ -185,11 +245,34 @@ export class MockAgentSession implements IAgentSession {
 
   async abort(): Promise<void> {
     this.aborted = true;
+    this.cancelSleep();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.cancelSleep();
     this.listeners.clear();
+  }
+
+  /** Sleep without emitting anything; abort() resolves it immediately. */
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      this.sleepResolve = resolve;
+      this.sleepTimer = setTimeout(() => {
+        this.sleepTimer = undefined;
+        this.sleepResolve = undefined;
+        resolve();
+      }, ms);
+    });
+  }
+
+  private cancelSleep(): void {
+    if (this.sleepTimer) {
+      clearTimeout(this.sleepTimer);
+      this.sleepTimer = undefined;
+    }
+    this.sleepResolve?.();
+    this.sleepResolve = undefined;
   }
 }
 

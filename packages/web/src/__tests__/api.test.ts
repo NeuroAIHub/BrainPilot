@@ -7,6 +7,26 @@ import {
   serializeProviderUpdate,
 } from "../contracts/backend";
 
+it("normalizes the resource scope stored on a session", () => {
+  expect(normalizeSession({
+    id: "session-a",
+    title: "A",
+    resources: {
+      skill_ids: ["cat/a"],
+      knowledge_base_ids: ["local"],
+      dataset_ids: [],
+      tool_ids: ["browser"],
+      builtin_tool_ids: ["skill_search", "not_a_tool"],
+    },
+  }).resources).toEqual({
+    skillIds: ["cat/a"],
+    knowledgeBaseIds: ["local"],
+    datasetIds: [],
+    toolIds: ["browser"],
+    builtinToolIds: ["skill_search"],
+  });
+});
+
 it("normalizes the provider/model frozen on a session", () => {
   expect(normalizeSession({
     id: "session-a",
@@ -154,6 +174,36 @@ describe("structured restore errors", () => {
   });
 });
 
+describe("structured agent-dir errors", () => {
+  it("preserves the typed code, path, and reason for the UI", async () => {
+    fetchMock.mockResolvedValueOnce(makeResponse({
+      ok: false,
+      status: 500,
+      contentType: "application/json",
+      json: {
+        error: "BrainPilot cannot write its Pi agent config directory: /data/.runtime/pi-agent (EACCES)",
+        code: "PI_AGENT_DIR_NOT_WRITABLE",
+        path: "/data/.runtime/pi-agent",
+        reason: "EACCES: permission denied",
+      },
+    }));
+
+    const error = await api.sessions.postMessage("s1", {
+      content: "hello",
+      uuid: "u1",
+      timestamp: new Date(0).toISOString(),
+    }).catch((reason) => reason);
+
+    expect(error).toBeInstanceOf(ApiResponseError);
+    expect(error).toMatchObject({
+      status: 500,
+      code: "PI_AGENT_DIR_NOT_WRITABLE",
+      path: "/data/.runtime/pi-agent",
+      reason: "EACCES: permission denied",
+    });
+  });
+});
+
 describe("api.sessions.create — unwraps the { id, session } envelope (#96)", () => {
   it("reads the real title from the runtime's { id, session } envelope", async () => {
     // The runtime's POST /sessions returns `{ id, session }` (server.ts), unlike
@@ -195,6 +245,48 @@ describe("api.sessions.create — unwraps the { id, session } envelope (#96)", (
     });
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({
       thinkingLevel: "high",
+    });
+  });
+
+  it("writes the selected resource scope into the create request", async () => {
+    fetchMock.mockResolvedValueOnce(
+      makeResponse({
+        contentType: "application/json",
+        json: { id: "res", session: { id: "res", title: "t" } },
+      }),
+    );
+    await api.sessions.create("t", {
+      resources: {
+        skillIds: ["cat/a"],
+        knowledgeBaseIds: ["local"],
+        datasetIds: [],
+        toolIds: ["browser"],
+        builtinToolIds: ["skill_search"],
+      },
+    });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({
+      resources: {
+        skillIds: ["cat/a"],
+        knowledgeBaseIds: ["local"],
+        datasetIds: [],
+        toolIds: ["browser"],
+        builtinToolIds: ["skill_search"],
+      },
+    });
+  });
+
+  it("updates the resource scope on an existing session", async () => {
+    fetchMock.mockResolvedValueOnce(
+      makeResponse({
+        contentType: "application/json",
+        json: { id: "res", title: "t", resources: { skillIds: ["cat/b"], datasetIds: [], knowledgeBaseIds: [], toolIds: [] } },
+      }),
+    );
+    await expect(api.sessions.updateResources("res", {
+      skillIds: ["cat/b"], knowledgeBaseIds: [], datasetIds: [], toolIds: [],
+    })).resolves.toMatchObject({ resources: { skillIds: ["cat/b"] } });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({
+      resources: { skillIds: ["cat/b"], knowledgeBaseIds: [], datasetIds: [], toolIds: [] },
     });
   });
 

@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 // TODO(dead-code): SessionEventEntry removed with pre-AG-UI polling protocol.
-import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
-import { api } from "../utils/api";
+import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionResources, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
+import { ApiResponseError, api, type AgentDirErrorDetails } from "../utils/api";
 import { consumeHistoryPages, HistoryPaginationUnavailableError } from "../utils/historyPages";
 import { tg } from "../i18n/translate";
 import { useAuth } from "./AuthContext";
@@ -37,6 +37,20 @@ export interface AgentMessageFilter {
   hideHooks: boolean;
 }
 
+const PI_AGENT_DIR_NOT_WRITABLE = "PI_AGENT_DIR_NOT_WRITABLE";
+
+/** Extract the actionable payload from the runtime's typed 500, if any. */
+function agentDirFailure(cause: unknown): AgentDirErrorDetails | null {
+  if (!(cause instanceof ApiResponseError) || cause.code !== PI_AGENT_DIR_NOT_WRITABLE) {
+    return null;
+  }
+  return {
+    path: cause.path ?? "",
+    reason: cause.reason ?? "",
+    detail: cause.message,
+  };
+}
+
 interface SessionContextValue {
   sessions: Session[];
   sessionsListStatus: SessionsListStatus;
@@ -69,6 +83,12 @@ interface SessionContextValue {
    */
   isDraft: boolean;
   error: string | null;
+  /**
+   * Structured PI_AGENT_DIR_NOT_WRITABLE failure for the composer. Kept apart
+   * from `error` so the UI can render the actionable notice + copy button
+   * instead of folding it into the generic technical-error line.
+   */
+  agentDirError: AgentDirErrorDetails | null;
   currentView: "chat" | "agents" | "trace";
   agents: AgentStatus[];
   subagents: SubagentStatus[];
@@ -96,7 +116,7 @@ interface SessionContextValue {
   /** Re-seed the trace graph from the HTTP route (manual refresh). */
   refreshTrace: (sessionId: string) => Promise<void>;
   selectSession: (sessionId: string) => void;
-  createSession: (title?: string, opts?: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel }) => Promise<Session | null>;
+  createSession: (title?: string, opts?: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<Session | null>;
   /**
    * Open a fresh draft conversation without persisting anything. Idempotent —
    * repeated calls collapse to the single draft state. The real session is
@@ -105,11 +125,12 @@ interface SessionContextValue {
   startDraftSession: () => void;
   updateSessionTitle: (sessionId: string, title: string) => Promise<void>;
   updateSessionThinking: (sessionId: string, thinkingLevel: ThinkingLevel) => Promise<void>;
+  updateSessionResources: (sessionId: string, resources: SessionResources) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   /** Reports whether Pi accepted the message and whether it entered the
    * in-flight follow-up queue. The composer keeps queued messages above the
    * input until their user-message SSE event confirms actual injection. */
-  sendPrompt: (content: string, opts?: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
+  sendPrompt: (content: string, opts?: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
   interruptCurrent: () => Promise<void>;
   interruptSubagent: (childId: string) => Promise<boolean>;
   interruptTool: (toolCallId: string) => Promise<void>;
@@ -471,6 +492,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // only clears its own entry.
   const [pendingHistoryBySession, setPendingHistoryBySession] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
+  const [agentDirError, setAgentDirError] = useState<AgentDirErrorDetails | null>(null);
   const [currentView, setCurrentView] = useState<"chat" | "agents" | "trace">("chat");
   // #134 — read currentView inside the SSE queue-drain effect (keyed on
   // session/tick, not view) to decide whether an incoming trace update should
@@ -784,6 +806,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setRunActive(null); // #99: drop the previous session's turn-active signal
     setWorkActive(null);
     setTokenUsage(null); // drop the previous session's token totals
+    setAgentDirError(null);
     connectSession(sessionId);
   }, [connectSession]);
 
@@ -793,6 +816,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setIsDraft(true);
     setCurrentSessionId(null);
     setCurrentView("chat");
+    setAgentDirError(null);
   }, []);
 
   const updateSessionTitle = useCallback(async (sessionId: string, title: string) => {
@@ -814,6 +838,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const updated = await api.sessions.updateThinking(sessionId, thinkingLevel);
+      setSessions((current) => current.map((session) => session.id === sessionId ? updated : session));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tg("ctx.session.updateFailed"));
+      throw err;
+    }
+  }, []);
+
+  const updateSessionResources = useCallback(async (sessionId: string, resources: SessionResources) => {
+    setError(null);
+    try {
+      const updated = await api.sessions.updateResources(sessionId, resources);
       setSessions((current) => current.map((session) => session.id === sessionId ? updated : session));
     } catch (err) {
       setError(err instanceof Error ? err.message : tg("ctx.session.updateFailed"));
@@ -857,7 +892,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [disconnectSession]);
 
   const createSession = useCallback(
-    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel } = {}) => {
+    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
       if (!currentSandbox || currentSandbox.status !== "running") {
         setError(tg("ctx.session.startSandbox"));
         return null;
@@ -865,6 +900,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       setIsLoading(true);
       setError(null);
+      setAgentDirError(null);
       try {
         const session = await api.sessions.create(title, opts);
         setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
@@ -874,7 +910,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMessagesBySession((current) => ({ ...current, [session.id]: current[session.id] ?? [] }));
         return session;
       } catch (err) {
-        setError(err instanceof Error ? err.message : tg("ctx.session.createFailed"));
+        const agentDir = agentDirFailure(err);
+        setAgentDirError(agentDir);
+        setError(agentDir ? null : err instanceof Error ? err.message : tg("ctx.session.createFailed"));
         throw err;
       } finally {
         setIsLoading(false);
@@ -907,7 +945,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ]);
 
   const sendPrompt = useCallback(
-    async (content: string, opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; thinkingLevel?: ThinkingLevel } = {}) => {
+    async (content: string, opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
       const trimmed = content.trim();
       let targetSessionId = currentSession?.id;
       console.log(`[SessionContext] sendPrompt: "${trimmed.slice(0, 40)}...", isConnected=${isConnected}, isDraft=${isDraft}`);
@@ -928,6 +966,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
       setIsSending(true);
       setError(null);
+      setAgentDirError(null);
       try {
         const session = currentSession ?? (await createSession(deriveSessionTitle(trimmed), opts));
         if (!session) {
@@ -982,12 +1021,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const isTimeout =
           err instanceof DOMException &&
           (err.name === "TimeoutError" || err.name === "AbortError");
+        const agentDir = agentDirFailure(err);
+        setAgentDirError(agentDir);
         setError(
-          isTimeout
-            ? tg("ctx.session.sendTimeout")
-            : err instanceof Error
-              ? err.message
-              : tg("ctx.session.sendFailed"),
+          agentDir
+            ? null
+            : isTimeout
+              ? tg("ctx.session.sendTimeout")
+              : err instanceof Error
+                ? err.message
+                : tg("ctx.session.sendFailed"),
         );
         return { ok: false, sessionId: targetSessionId };
       } finally {
@@ -1650,6 +1693,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isConnected,
       isDraft,
       error,
+      agentDirError,
       currentView,
       agents,
       subagents,
@@ -1665,6 +1709,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       startDraftSession,
       updateSessionTitle,
       updateSessionThinking,
+      updateSessionResources,
       deleteSession,
       sendPrompt,
       interruptCurrent,
@@ -1696,6 +1741,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isConnected,
       isDraft,
       error,
+      agentDirError,
       currentView,
       agents,
       subagents,
@@ -1711,6 +1757,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       startDraftSession,
       updateSessionTitle,
       updateSessionThinking,
+      updateSessionResources,
       deleteSession,
       sendPrompt,
       interruptCurrent,

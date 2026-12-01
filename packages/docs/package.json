@@ -7,12 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "next build && node scripts/postexport.mjs",
+    "build": "next build && node scripts/postexport.mjs && node scripts/check-docs.mjs",
     "check:secrets": "node scripts/check-no-secrets.mjs",
     "dev": "next dev",
     "postinstall": "fumadocs-mdx",
     "start": "next start",
-    "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit"
+    "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "fumadocs-core": "16.15.0",

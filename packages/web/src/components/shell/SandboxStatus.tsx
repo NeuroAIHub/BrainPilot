@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Radio, Server } from "lucide-react";
+import { Radio } from "lucide-react";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
@@ -157,7 +157,7 @@ export function SandboxStatus() {
         type="button"
       >
         <span className="sandbox-status__dot" aria-hidden="true" />
-        <span>Sandbox</span>
+        <span>{t("sandbox.trigger.label")}</span>
       </button>
 
       <div
@@ -195,11 +195,6 @@ export function SandboxStatus() {
                     percent: stats?.disk.percentOfQuota,
                     detail: `${formatBytes(stats?.disk.workspaceUsedBytes)} / ${formatBytes(stats?.disk.quotaBytes)}`,
                   },
-                  {
-                    label: t("sandbox.label.cpu"),
-                    percent: stats?.cpu.usedPercent,
-                    detail: t("sandbox.cpuQuota", { quota: stats?.cpu.quotaPercent ?? 0, cpus: stats?.cpu.onlineCpus ?? 0 }),
-                  },
                 ];
                 return rows.map((row) => {
                   const { pct, level } = meterLevel(row.percent);
@@ -220,26 +215,21 @@ export function SandboxStatus() {
             </div>
 
             <div className="sandbox-status__chips">
-              {(() => {
-                const runtimeOnline = health?.agent_runtime !== false && !!health?.agent_runtime;
-                const runtimeKnown = health?.agent_runtime !== undefined;
-                return (
-                  <span className={`sandbox-chip sandbox-chip--${runtimeKnown ? (runtimeOnline ? "ok" : "off") : "unknown"}`}>
-                    <Server size={13} />
-                    {t("sandbox.label.runtime")}
-                    <i className="sandbox-chip__dot" aria-hidden="true" />
-                  </span>
-                );
-              })()}
+              {/* D25: runtime and SSE used to be two chips whose labels meant
+                  nothing to a researcher. One connection light is the only
+                  actionable state. */}
               <span className={`sandbox-chip sandbox-chip--${isConnected ? "ok" : "off"}`}>
                 <Radio size={13} />
-                {t("sandbox.label.sse")}
+                {t(isConnected ? "sandbox.conn.connected" : "sandbox.conn.disconnected")}
                 <i className="sandbox-chip__dot" aria-hidden="true" />
               </span>
             </div>
 
             <details className="sandbox-status__details">
-              <summary>{t("sandbox.details.more")}</summary>
+              {/* D26: operational facts (container, host API, port, process
+                  counts, CPU) are for administrators. Researchers get disk and
+                  memory by default. */}
+              <summary>{t("sandbox.details.admin")}</summary>
               <dl className="sandbox-status__grid">
                 <div>
                   <dt>{t("sandbox.label.name")}</dt>
@@ -260,6 +250,13 @@ export function SandboxStatus() {
                 <div>
                   <dt>{t("sandbox.label.port")}</dt>
                   <dd>{currentSandbox.port ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>{t("sandbox.label.cpu")}</dt>
+                  <dd>
+                    {stats?.cpu.usedPercent ?? 0}% ·{" "}
+                    {t("sandbox.cpuQuota", { quota: stats?.cpu.quotaPercent ?? 0, cpus: stats?.cpu.onlineCpus ?? 0 })}
+                  </dd>
                 </div>
                 <div>
                   <dt>{t("sandbox.label.pids")}</dt>

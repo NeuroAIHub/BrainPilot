@@ -47,7 +47,7 @@ describe("McpByokCard — markup", () => {
   it("shows the configured badge and a Remove action once a key is on file", () => {
     const html = render(true);
     expect(html).toContain("已配置");
-    expect(html).toContain("移除我的 Key");
+    expect(html).toContain("移除密钥");
   });
 
   it("scopes the input id by kind so multiple presets can coexist", () => {

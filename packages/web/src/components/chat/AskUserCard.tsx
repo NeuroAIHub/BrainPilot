@@ -1,6 +1,7 @@
 import { CheckCircle2, HelpCircle, XCircle } from "lucide-react";
 import type { AskUserView } from "../../contracts/backend";
 import { useT } from "../../i18n/useT";
+import { displayAgentName } from "./agentName";
 
 interface AskUserCardProps {
   view: AskUserView;
@@ -26,7 +27,7 @@ export function AskUserCard({ view }: AskUserCardProps) {
       <div className="ask-user ask-user--submitting" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
           <HelpCircle size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{view.agent}</span>
+          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
         <p className="ask-user__submitting">{t("chat.ask.submitting", { answer: view.answer ?? "" })}</p>
@@ -39,7 +40,7 @@ export function AskUserCard({ view }: AskUserCardProps) {
       <div className="ask-user ask-user--cancelled" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
           <XCircle size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{view.agent}</span>
+          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
         <p className="ask-user__cancelled">
@@ -58,7 +59,7 @@ export function AskUserCard({ view }: AskUserCardProps) {
       <div className="ask-user ask-user--answered" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
           <CheckCircle2 size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{view.agent}</span>
+          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
         <p className="ask-user__answer">{t("chat.ask.answered", { answer: view.answer ?? "" })}</p>
@@ -71,7 +72,7 @@ export function AskUserCard({ view }: AskUserCardProps) {
       <div className="ask-user__head">
         <HelpCircle size={15} className="ask-user__icon" aria-hidden="true" />
         <span className="ask-user__title">{t("chat.ask.title")}</span>
-        <span className="ask-user__agent">{view.agent}</span>
+        <span className="ask-user__agent">{displayAgentName(view.agent, t)}</span>
       </div>
       <p className="ask-user__question">{view.question}</p>
 

@@ -25,12 +25,24 @@ describe("domain schemas", () => {
         domainResources: "base",
         providerId: "provider-a",
         modelId: "model-a",
+        resources: {
+          skillIds: ["01_Meta-Skills/paper-to-skill"],
+          knowledgeBaseIds: ["local"],
+          datasetIds: [],
+          toolIds: ["filesystem"],
+          builtinToolIds: ["skill_search"],
+        },
       });
     expect(session.id).toBe("s1");
     expect(session.domainResources).toBe("base");
     expect(session.providerId).toBe("provider-a");
     expect(session.modelId).toBe("model-a");
+    expect(session.resources?.toolIds).toEqual(["filesystem"]);
     expect(SessionSchema.safeParse({ ...session, domainResources: "unknown" }).success).toBe(false);
+    expect(SessionSchema.safeParse({
+      ...session,
+      resources: { builtinToolIds: ["not_a_tool"] },
+    }).success).toBe(false);
   });
 
   it("validates SessionStateSnapshot with agents", () => {

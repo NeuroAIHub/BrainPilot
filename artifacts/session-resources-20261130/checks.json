@@ -1,0 +1,130 @@
+{
+  "toolbar": {
+    "paper": {
+      "x": 503,
+      "y": 459.390625,
+      "width": 30,
+      "height": 30,
+      "top": 459.390625,
+      "right": 533,
+      "bottom": 489.390625,
+      "left": 503
+    },
+    "resource": {
+      "x": 537,
+      "y": 459.390625,
+      "width": 63,
+      "height": 30,
+      "top": 459.390625,
+      "right": 600,
+      "bottom": 489.390625,
+      "left": 537
+    },
+    "tools": {
+      "x": 604,
+      "y": 459.390625,
+      "width": 62,
+      "height": 30,
+      "top": 459.390625,
+      "right": 666,
+      "bottom": 489.390625,
+      "left": 604
+    },
+    "more": {
+      "x": 670,
+      "y": 465.390625,
+      "width": 56,
+      "height": 18,
+      "top": 465.390625,
+      "right": 726,
+      "bottom": 483.390625,
+      "left": 670
+    },
+    "resourceBesidePaperclip": true,
+    "labels": "资源 工具 更多设置"
+  },
+  "panel": {
+    "visible": true,
+    "tabs": [
+      "技能",
+      "知识库",
+      "数据集",
+      "外部工具"
+    ],
+    "tabCount": 4,
+    "footer": "本次对话已选 2 项 清空",
+    "searchVisible": true
+  },
+  "selectedRowVisible": true,
+  "datasets": {
+    "disabled": 48,
+    "unsupportedLabel": true,
+    "unsupportedText": "暂不支持按对话选择"
+  },
+  "pymolBefore": true,
+  "chipsAfterUncheck": [
+    "paper-to-skill",
+    "本地知识库"
+  ],
+  "storedResources": {
+    "skillIds": [
+      "01_Meta-Skills/paper-to-skill"
+    ],
+    "knowledgeBaseIds": [
+      "local"
+    ],
+    "datasetIds": [],
+    "toolIds": [],
+    "builtinToolIds": [
+      "skill_search",
+      "get_domain_knowledge_local"
+    ]
+  },
+  "storedResourcesExcludePymol": true,
+  "sessionB": {
+    "chips": [
+      "verify-skill"
+    ],
+    "title": "EEG 预处理复现"
+  },
+  "sessionA": {
+    "chips": [
+      "paper-to-skill",
+      "本地知识库"
+    ],
+    "title": "海马体电生理分析"
+  },
+  "afterReload": {
+    "title": "海马体电生理分析",
+    "chips": [
+      "paper-to-skill",
+      "本地知识库"
+    ]
+  },
+  "toolsPopover": {
+    "rows": 3,
+    "text": "本次对话的内置工具 技能库检索 让智能体按关键词找研究技能。关掉后，它用不了这些技能。 本地知识库检索 让智能体在你的资料里按意思找内容。关掉后查不了。 本地论文搜索 让智能体按标题、作者、期刊或年份找论文。关掉后看不了本地论文库。 只影响这次对话。"
+  },
+  "narrow": {
+    "innerWidth": 1024,
+    "documentWidth": 1024,
+    "bodyWidth": 1024,
+    "panel": {
+      "x": 12,
+      "y": 12,
+      "width": 520,
+      "height": 439.390625,
+      "top": 12,
+      "right": 532,
+      "bottom": 451.390625,
+      "left": 12
+    },
+    "noOverflow": true
+  },
+  "consoleErrorsRaw": [
+    "[SSE] onerror: 9249830e-a154-4751-a6d5-3972e3dbec42, reconnectAttempt=1",
+    "[SSE] onerror: 2dc377b7-6cf7-46f7-b0a9-f7cbd65e47a0, reconnectAttempt=1"
+  ],
+  "consoleErrors": [],
+  "capturePass": true
+}

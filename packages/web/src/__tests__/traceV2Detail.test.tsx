@@ -31,9 +31,11 @@ describe("TraceNodeDetail V2 sections", () => {
     const node = { ...a, artifacts: [{ path: "/data/evidence.csv", type: "data" }, { path: "checkpoint:internal", type: "checkpoint" }] };
     const html = renderToStaticMarkup(<TraceNodeDetail node={node} onSelectNode={() => {}} onSelectArtifact={() => {}} t={(key, vars) => key === "trace.node.artifacts" ? `${vars?.count} artifacts` : key} />);
     expect(html).toContain("trace-artifact-row");
-    expect(html).toContain('title="/data/evidence.csv"');
+    expect(html).not.toContain('title="/data/evidence.csv"');
     expect(html).toContain("1 artifacts");
     expect(html).not.toContain("checkpoint:internal");
+    const technical = html.slice(html.indexOf("trace.details.technical"));
+    expect(technical).toContain("/data/evidence.csv");
   });
   it("separates official/candidate/episode data and exposes decisions", () => {
     const html = renderToStaticMarkup(
@@ -88,7 +90,9 @@ describe("TraceNodeDetail V2 sections", () => {
     expect(html).toContain("trace.origin.system");
     expect(html).not.toContain("Session Start");
     expect(html).not.toContain("Initial context and structural root");
-    expect(html).not.toContain(">host<");
+    const visible = html.slice(0, html.indexOf("trace.details.technical"));
+    expect(visible).not.toContain(">host<");
+    expect(html.slice(html.indexOf("trace.details.technical"))).toContain("host");
   });
 });
 

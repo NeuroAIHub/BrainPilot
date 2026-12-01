@@ -14,7 +14,7 @@ import { FilePreviewView, PreviewSource } from "../files/FilePreviewView";
 import { getPreviewKind, isMarkdown } from "../files/filePreview";
 import { IconButton } from "../primitives/IconButton";
 import { TraceGraphView } from "../session/TraceGraphView";
-import { getNodeKind, getNodeKindLabelKey, relationLabels } from "../session/traceLayout";
+import { formatTraceNodeTitle, getNodeKind, getNodeKindLabelKey, relationLabels } from "../session/traceLayout";
 import {
   buildDemoBundle,
   DemoBundleTooLargeError,
@@ -171,7 +171,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
     return key ? t(key) : kind;
   };
   const formatNodeTitle = (node: TraceNode) =>
-    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title;
+    getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const formatAgent = (agent: string) => agent === "host" ? t("trace.origin.system") : agent;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -696,7 +696,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
           <header className="demo-landing__header">
             <span className="workspace-panel__eyebrow">{t("demo.eyebrow")}</span>
             <h1>{t("demo.landing.heading")}</h1>
-            <p>{t("demo.landing.subtitle")}</p>
           </header>
           {error ? <p className="demo-landing__error">{error}</p> : null}
           <div className="demo-landing__cards">
@@ -705,7 +704,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 <MessageSquare size={16} />
                 <h2>{t("demo.landing.fromSession.title")}</h2>
               </div>
-              <p>{t("demo.landing.fromSession.desc")}</p>
               <p className="demo-card__privacy">{t("demo.privacyNotice")}</p>
               <div className="demo-card__sessions">
                 {sessions.length === 0 ? (
@@ -731,7 +729,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 <FileUp size={16} />
                 <h2>{t("demo.landing.import.title")}</h2>
               </div>
-              <p>{t("demo.landing.import.desc")}</p>
               <button
                 className={`demo-dropzone ${dragOver ? "is-dragover" : ""}`}
                 disabled={busy}
@@ -877,6 +874,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 emptyLabel={nodes.length === 0 ? t("demo.trace.empty") : undefined}
                 formatKind={formatNodeKind}
                 formatNodeTitle={formatNodeTitle}
+                rawNodeTitle={(node) => getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : node.title}
                 formatAgent={formatAgent}
                 formatRelation={(relation) => relationLabels[relation] ? t(`trace.relation.${relation}`) : relation}
                 revokedLabel={t("trace.node.revoked")}

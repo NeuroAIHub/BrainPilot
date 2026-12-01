@@ -23,6 +23,7 @@ import type {
   Orchestrator,
   RuntimeHandle,
 } from "./orchestrator.js";
+import { defaultPiAgentDir } from "./runtime-paths.js";
 
 /** Minimal shape we need from a spawned process — eases stubbing in tests. */
 export interface SpawnedProcess {
@@ -180,9 +181,16 @@ export class LocalProcessOrchestrator implements Orchestrator {
 
   /** Build the env injected into the runtime child. Exposed for testing. */
   buildEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
+    // Pi's global config/credential dir must follow the BrainPilot data dir
+    // instead of the invoking user's home, which may be read-only (containers,
+    // supervised accounts, sandboxes). An explicit operator value wins. Set it
+    // here — before the runtime child starts and before it imports Pi — because
+    // Pi resolves getAgentDir() from this env.
+    const configuredAgentDir = process.env.PI_CODING_AGENT_DIR?.trim();
     return {
       ...process.env,
       BP_DATA_DIR: this.opts.dataDir,
+      PI_CODING_AGENT_DIR: configuredAgentDir || defaultPiAgentDir(this.opts.dataDir),
       PORT: String(this.opts.port),
       AGENT_RUNTIME_PORT: String(this.opts.port),
       BP_MODE: process.env.BP_MODE ?? "single",

@@ -1,0 +1,9 @@
+
+ RUN  v5.0.2 /Users/lucasli/Desktop/BrainPilot/worktrees/error20-20261130
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:28:15
+   Duration  200ms (transform 67%, import 29%, tests 2%, worker 2%)
+

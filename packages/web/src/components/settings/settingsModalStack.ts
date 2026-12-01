@@ -1,16 +1,20 @@
 /**
  * Nested settings modal Escape stack (#328).
- * Topmost dialog closes first: MCP → Provider → Settings.
+ * Topmost dialog closes first: removal confirmation → MCP → Provider →
+ * Settings. The confirmation is a separate layer (not a nested form) so Escape
+ * returns focus to the Remove button that opened it.
  */
 
-export type SettingsModalLayer = "mcp" | "provider" | "settings";
+export type SettingsModalLayer = "remove-confirm" | "mcp" | "provider" | "settings";
 
 export function resolveEscapeLayer(state: {
   isMcpFormOpen: boolean;
   isProviderFormOpen: boolean;
   isSettingsOpen: boolean;
+  isRemoveConfirmOpen?: boolean;
 }): SettingsModalLayer | null {
   if (!state.isSettingsOpen) return null;
+  if (state.isRemoveConfirmOpen) return "remove-confirm";
   if (state.isMcpFormOpen) return "mcp";
   if (state.isProviderFormOpen) return "provider";
   return "settings";

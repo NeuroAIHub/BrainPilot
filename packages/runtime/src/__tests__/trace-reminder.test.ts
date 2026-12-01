@@ -298,6 +298,13 @@ describe("trace-reminder: failures and message envelope", () => {
     expect(pi.sent).toEqual([]);
   });
 
+  it("forbids visible trace acknowledgements in the follow-up", () => {
+    const { sent } = runOnce("principal", ["bash"]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.content).toContain('not write "Trace recorded"');
+    expect(sent[0]!.content).toMatch(/only the wrapper/i);
+  });
+
   it("every reminder is wrapped in a strip-able system-message marker", () => {
     const { sent } = runOnce("expert", ["read"], { hasPendingTasks: () => true });
     expect(sent).toHaveLength(1);

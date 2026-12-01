@@ -16,7 +16,7 @@
  * Self-hosted builds have no BYOK endpoint, so SettingsDialog never renders this.
  */
 import { useState, type FormEvent } from "react";
-import { Loader2, KeyRound } from "lucide-react";
+import { Check, Loader2, KeyRound, Trash2 } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
 
@@ -101,7 +101,7 @@ export function McpByokCard({ kind, configured, onChanged }: McpByokCardProps) {
         </label>
         <div className="mcp-byok__actions">
           <button className="settings-button" disabled={isBusy || !apiKey.trim()} type="submit">
-            {isBusy ? <Loader2 aria-hidden className="spin" size={14} /> : null}
+            {isBusy ? <Loader2 aria-hidden className="spin" size={16} /> : <Check aria-hidden="true" size={16} />}
             {configured ? t("settings.mcp.byok.replace") : t("settings.mcp.byok.save")}
           </button>
           {configured ? (
@@ -111,6 +111,7 @@ export function McpByokCard({ kind, configured, onChanged }: McpByokCardProps) {
               onClick={() => void clear()}
               type="button"
             >
+              <Trash2 aria-hidden="true" size={16} />
               {t("settings.mcp.byok.clear")}
             </button>
           ) : null}

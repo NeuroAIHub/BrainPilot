@@ -18,35 +18,33 @@ import type { IAgentSession, PiAgentEvent } from "../types.js";
  * (via parseEvent) and that the expected types appear in order.
  */
 describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
+  // Pi 1.7.0 rebuilds every provider request from
+  // SessionManager.buildSessionProjection() inside AgentSession.prepareRequest, so
+  // this stub only owns the canonical leaf. The resulting request projection being
+  // clean (no leaked interrupted turn) is covered with a real AgentSession by
+  // rollback-interrupted-turn.test.ts.
   it("branches real Pi context back before an interrupted top-level turn", async () => {
     let leaf: string | null = "completed-turn";
     let streaming = false;
     let releasePrompt!: () => void;
     const branches: string[] = [];
     const promptLeaves: Array<string | null> = [];
-    const promptStates: unknown[][] = [];
     let promptCount = 0;
     const piSession = {
       sessionId: "rollback-interrupted-turn",
       get isStreaming() { return streaming; },
-      state: { messages: ["completed-context"] as unknown[] },
       sessionManager: {
         getLeafId: () => leaf,
         branch: (entryId: string) => { branches.push(entryId); leaf = entryId; },
         resetLeaf: () => { leaf = null; },
-        buildSessionContext: () => ({
-          messages: leaf === "completed-turn" ? ["completed-context"] : [],
-        }),
       },
       subscribe: () => () => {},
       prompt: () => {
         promptLeaves.push(leaf);
-        promptStates.push([...piSession.state.messages]);
         promptCount += 1;
         if (promptCount > 1) return Promise.resolve();
         streaming = true;
         leaf = "partial-tool-turn";
-        piSession.state.messages.push("stale interrupted tool call");
         return new Promise<void>((resolve) => {
           releasePrompt = () => { streaming = false; resolve(); };
         });
@@ -72,10 +70,6 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
 
     expect(branches).toEqual(["completed-turn"]);
     expect(promptLeaves).toEqual(["completed-turn", "completed-turn"]);
-    expect(promptStates).toEqual([
-      ["completed-context"],
-      ["completed-context"],
-    ]);
   });
 
   it("clears SDK follow-up queues on both sides of abort settlement", async () => {
@@ -524,9 +518,14 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       const sys = captured.filter((e) => e.type === "system_message") as Array<{
         level: string;
         message: string;
+        details?: string;
       }>;
-      expect(sys.some((s) => s.level === "info" && /压缩上下文/.test(s.message))).toBe(true);
-      expect(sys.some((s) => s.level === "info" && /压缩完成/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /整理对话中/.test(s.message))).toBe(true);
+      expect(sys.some((s) => s.level === "info" && /已整理/.test(s.message))).toBe(true);
+      for (const s of sys) {
+        expect(s.message).not.toMatch(/token|Agent|principal|上下文/);
+      }
+      expect(sys.some((s) => s.details?.includes("195,000") && s.details?.includes("24,000"))).toBe(true);
     });
 
     it("failure path → warning system_message with provider detail", async () => {
@@ -543,7 +542,7 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       const warn = captured.find(
         (e) => e.type === "system_message" && (e as { level?: string }).level === "warning",
       ) as { message: string; details?: string } | undefined;
-      expect(warn?.message).toMatch(/压缩失败/);
+      expect(warn?.message).toMatch(/整理失败/);
       expect(warn?.details).toContain("provider 429");
     });
   });
@@ -663,8 +662,9 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
     const error = captured.find((event) => event.type === "RUN_ERROR") as
       | { code?: string; message?: string }
       | undefined;
-    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_FAILED" });
-    expect(error?.message).toContain("data_inspection_failed");
+    expect(error).toMatchObject({ code: "CONTEXT_COMPACTION_SUMMARY_FAILED" });
+    expect(error?.message).toContain("请求被拒绝（400）");
+    expect(error?.message).not.toContain("data_inspection_failed");
     expect(agent.lastErrorKind).toBe("fatal");
   });
 
@@ -690,7 +690,54 @@ describe("event mapping (Pi -> AG-UI via parseEvent)", () => {
       .toMatchObject({ code: "CONTEXT_COMPACTION_FAILED" });
   });
 
-  it("clears a held compaction failure if a later compaction succeeds in the same prompt", async () => {
+  it.each([
+    ["missing cut point",
+      "Context compaction failed: [CONTEXT_COMPACTION_NO_CUT_POINT] the conversation is too short to summarize, but the request already exceeds the safe context budget",
+      "CONTEXT_COMPACTION_NO_CUT_POINT"],
+    ["upstream summary failure",
+      "Context compaction failed: [CONTEXT_COMPACTION_SUMMARY_FAILED] Summary request failed: upstream 500",
+      "CONTEXT_COMPACTION_SUMMARY_FAILED"],
+  ])("keeps the distinct %s code on the terminal run error", async (_label, errorMessage, code) => {
+    const bus = new EventBus();
+    const captured: AgUiEvent[] = [];
+    bus.subscribe((event) => captured.push(event));
+    let listener: ((event: unknown) => void) | undefined;
+    const session = {
+      subscribe(next: (event: unknown) => void) { listener = next; return () => {}; },
+      async prompt() {
+        listener?.({ type: "message_end", message: {
+          role: "assistant", stopReason: "error", errorMessage,
+        } });
+      },
+      async abort() {}, dispose() {},
+    };
+    const agent = new MasAgent({ sessionId: `code-${code}`, name: "Engineer", role: "expert",
+      session: session as never, bus });
+    await agent.prompt("write the report");
+    expect(captured.find((event) => event.type === "RUN_ERROR"))
+      .toMatchObject({ code });
+  });
+
+  it("treats an empty summary with a normal stop as a compaction failure", async () => {
+    const bus = new EventBus();
+    const captured: AgUiEvent[] = [];
+    bus.subscribe((event) => captured.push(event));
+    let listener: ((event: unknown) => void) | undefined;
+    const session = {
+      subscribe(next: (event: unknown) => void) { listener = next; return () => {}; },
+      async prompt() {
+        listener?.({ type: "compaction_end", reason: "threshold", aborted: false,
+          willRetry: false, result: { summary: "   " } });
+        listener?.({ type: "message_end", message: { role: "assistant", stopReason: "stop" } });
+      },
+      async abort() {}, dispose() {},
+    };
+    const agent = new MasAgent({ sessionId: "empty-summary", name: "Engineer", role: "expert",
+      session: session as never, bus });
+    await agent.prompt("continue");
+    expect(captured.find((event) => event.type === "RUN_ERROR"))
+      .toMatchObject({ code: "CONTEXT_COMPACTION_EMPTY_SUMMARY" });
+  });  it("clears a held compaction failure if a later compaction succeeds in the same prompt", async () => {
     const bus = new EventBus();
     const captured: AgUiEvent[] = [];
     bus.subscribe((event) => captured.push(event));

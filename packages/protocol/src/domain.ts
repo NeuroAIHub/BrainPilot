@@ -28,6 +28,36 @@ export const EXAMPLE_MODEL = "claude-sonnet-4-6";
 export const DomainResourcesSchema = z.enum(["full", "base"]);
 export type DomainResources = z.infer<typeof DomainResourcesSchema>;
 
+/** The three built-in tools a user may switch per conversation. */
+export const SessionBuiltinToolIdSchema = z.enum([
+  "skill_search",
+  "get_domain_knowledge_local",
+  "search_papers_local",
+]);
+export type SessionBuiltinToolId = z.infer<typeof SessionBuiltinToolIdSchema>;
+
+/** An id is a relative path segment or `category/name`; never an absolute path. */
+const ResourceIdSchema = z.string().trim().min(1).max(200);
+
+/**
+ * Per-conversation resource scope. For the four scoped kinds an omitted field
+ * and an empty array both mean "everything available"; the runtime drops empty
+ * arrays when it parses this value. The schema still accepts them for older
+ * clients.
+ *
+ * `toolIds` addresses external MCP servers by their configured server name.
+ * `builtinToolIds` is an explicit switch list: an empty array means all
+ * built-in tools off. It never turns a globally disabled tool back on.
+ */
+export const SessionResourcesSchema = z.object({
+  skillIds: z.array(ResourceIdSchema).max(500).optional(),
+  knowledgeBaseIds: z.array(ResourceIdSchema).max(50).optional(),
+  datasetIds: z.array(ResourceIdSchema).max(500).optional(),
+  toolIds: z.array(ResourceIdSchema).max(200).optional(),
+  builtinToolIds: z.array(SessionBuiltinToolIdSchema).max(3).optional(),
+});
+export type SessionResources = z.infer<typeof SessionResourcesSchema>;
+
 /** Shared reasoning effort for every agent in a session. */
 export const ThinkingLevelSchema = z.enum(["off", "low", "medium", "high"]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
@@ -46,6 +76,8 @@ export const SessionSchema = z.object({
   /** Provider/model frozen when the session was created (never includes credentials). */
   providerId: z.string().optional(),
   modelId: z.string().optional(),
+  /** Chosen resources for this conversation; omitted means the runtime default. */
+  resources: SessionResourcesSchema.optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 
@@ -913,8 +945,18 @@ export function deriveProviderApi(adapter?: ProviderAdapter): ProviderApi | unde
   }
 }
 
-/** Context-window presets exposed by provider settings. Omission means auto. */
+/**
+ * Context-window presets exposed by provider settings. Omission means auto.
+ *
+ * 32K (32768) and 128K (131072) are the small-window presets needed to match
+ * smaller self-hosted models and to run long-dialogue compaction at a sane
+ * cost; 256K and 1M stay for existing profiles. The set is deliberately closed:
+ * the editor only offers these values, so a stray number (e.g. 40000) must be
+ * rejected instead of persisted as a window the runtime cannot reason about.
+ */
 export const ProviderContextWindowSchema = z.union([
+  z.literal(32_768),
+  z.literal(131_072),
   z.literal(262_144),
   z.literal(1_000_000),
 ]);

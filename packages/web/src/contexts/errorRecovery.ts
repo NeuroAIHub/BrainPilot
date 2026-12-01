@@ -3,9 +3,12 @@ import type { ChatMessage, SystemMessageView } from "../contracts/backend";
 export type ProviderFailureCategory =
   | "auth"
   | "model"
+  | "noProvider"
+  | "balance"
   | "rateLimit"
   | "timeout"
   | "network"
+  | "context"
   | "unknown";
 
 function failureText(view: SystemMessageView): string {
@@ -15,14 +18,29 @@ function failureText(view: SystemMessageView): string {
 /** Classify terminal provider/run failures into product-level recovery paths. */
 export function classifyProviderFailure(view: SystemMessageView): ProviderFailureCategory {
   const text = failureText(view);
+  // Context budget failures are not provider/auth/network failures. Retrying
+  // the same overfull conversation fails again; the recovery path is a new
+  // conversation. Prefer the structured run-error code when present.
+  if (
+    view.code?.startsWith("CONTEXT_COMPACTION_")
+    || /context compaction failed|no usable summary|context window/.test(text)
+  ) return "context";
+  // "No model service configured" is a setup problem, not an auth failure:
+  // retrying cannot help, and the recovery action is Add Provider.
+  if (/还没有模型服务|未配置.*(?:模型服务|provider)|no provider configured|no model service/.test(text)) {
+    return "noProvider";
+  }
+  if (
+    /\b402\b|insufficient[ _-]?(?:balance|quota|credit)|balance[^\n]*insufficient|余额不足|账户余额|credit balance/.test(text)
+  ) return "balance";
   if (
     /\b(401|403)\b|invalid api key|api key.*(?:missing|invalid)|no api key|no provider|unauthor|forbidden|authentication|permission denied/.test(text)
   ) return "auth";
   if (
     /unknown model|model[^\n]*(?:not found|does not exist|unavailable|unsupported|invalid|disabled)|(?:not found|unavailable)[^\n]*model|\b404\b[^\n]*model/.test(text)
   ) return "model";
-  if (/\b429\b|rate.?limit|too many requests|quota exceeded/.test(text)) return "rateLimit";
-  if (/\b408\b|timeout|timed out|etimedout|deadline exceeded/.test(text)) return "timeout";
+  if (/\b429\b|rate.?limit|too many requests/.test(text)) return "rateLimit";
+  if (/\b408\b|timeout|timed out|etimedout|deadline exceeded|超时|等太久/.test(text)) return "timeout";
   if (
     /\b5\d{2}\b|network|fetch failed|econnreset|econnrefused|enotfound|socket hang up|connection (?:error|refused|reset)|unable to connect|could not connect|service unavailable|temporarily unavailable|overload/.test(text)
   ) return "network";
@@ -32,9 +50,12 @@ export function classifyProviderFailure(view: SystemMessageView): ProviderFailur
 export function providerFailureMessageKey(category: ProviderFailureCategory):
   | "chat.errorRecovery.auth"
   | "chat.errorRecovery.model"
+  | "chat.errorRecovery.noProvider"
+  | "chat.errorRecovery.balance"
   | "chat.errorRecovery.rateLimit"
   | "chat.errorRecovery.timeout"
   | "chat.errorRecovery.network"
+  | "chat.errorRecovery.context"
   | "chat.errorRecovery.unknown" {
   return `chat.errorRecovery.${category}`;
 }

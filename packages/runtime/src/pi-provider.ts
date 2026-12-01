@@ -20,9 +20,15 @@
  * Returns the resolved `{ model, modelRuntime }` to pass to
  * `createAgentSession`, or `{}` when nothing custom is configured.
  */
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deriveProviderApi, type ProviderAdapter } from "@brainpilot/protocol";
+import {
+  assertPiAgentDirWritable,
+  enforcePiCredentialModes,
+  mapPiAgentDirError,
+  writePiAgentFile,
+} from "./pi-agent-dir.js";
 
 /** The synthetic provider id under which the auto-generated gateway lives. */
 export const GATEWAY_PROVIDER = "bp-gateway";
@@ -95,15 +101,60 @@ export interface CompactionSettings {
 }
 
 /**
- * A 1M context needs a proportionally larger safety margin than Pi's 16K
- * default. This triggers compaction at 900K and retains one full 64K tool
- * result plus nearby reasoning. Smaller/automatic contexts keep Pi defaults.
+ * Pi's defaults (reserve 16,384 + keepRecent 20,000) only work on large
+ * windows. Every supported window gets an explicit budget that satisfies:
+ *
+ *   reserve + keepRecent <= 60% of the window
+ *   systemPrompt + keepRecent + summaryHeadroom <= window - reserve
+ *
+ * The second invariant is what makes a cut point possible: Pi triggers at
+ * `window - reserve` and needs `keepRecent` tokens of non-system history below
+ * that trigger. A 32K window with the diagnostic's ≈10.9K system prompt has
+ * 24,576 - 10,915 ≈ 13.6K tokens available at the trigger, so an 8,192-token
+ * keepRecent leaves a real cut point while reserving 8,192 for output and the
+ * summary.
+ *
+ * Tier values:
+ *   32K   → 8,192 / 8,192  (50%; the measured failing window)
+ *   64K   → 16,384 / 20,000 (55.5%; Pi's defaults, which already fit)
+ *   128K  → 16,384 / 20,000 (28%)
+ *   256K  → 16,384 / 20,000 (14%)
+ *   1M    → 100,000 / 64,000 (16.4%; existing 90% trigger)
+ *
+ * Any other positive window is derived from the final model descriptor at the
+ * same 25%/25% ratio with the 60% cap, so a custom/auto window cannot recreate
+ * the 36,384 > 32,768 dead zone. With no window at all, return undefined and
+ * leave Pi's own defaults in place.
  */
 export function resolveCompactionSettings(
-  contextWindow?: number,
+  windowSource?: number | { contextWindow?: number } | null,
+  fallbackContextWindow?: number,
 ): CompactionSettings | undefined {
-  if (contextWindow !== 1_000_000) return undefined;
-  return { enabled: true, reserveTokens: 100_000, keepRecentTokens: 64_000 };
+  const contextWindow = typeof windowSource === "number"
+    ? windowSource
+    : windowSource?.contextWindow ?? fallbackContextWindow;
+  if (!contextWindow || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
+
+  const known: Record<number, { reserveTokens: number; keepRecentTokens: number }> = {
+    32_768: { reserveTokens: 8_192, keepRecentTokens: 4_096 },
+    65_536: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    131_072: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    262_144: { reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    1_000_000: { reserveTokens: 100_000, keepRecentTokens: 64_000 },
+  };
+  const exact = known[contextWindow];
+  if (exact) return { enabled: true, ...exact };
+
+  // Custom/auto windows: 25% output reserve + 25% recent context, capped at 60%
+  // so there is always input budget left. Tiny windows shrink proportionally.
+  const budget = Math.max(2, Math.floor(contextWindow * 0.6));
+  const ratioReserve = Math.max(1, Math.floor(contextWindow * 0.25));
+  const ratioKeep = Math.max(1, Math.floor(contextWindow * 0.25));
+  if (ratioReserve + ratioKeep <= budget) {
+    return { enabled: true, reserveTokens: ratioReserve, keepRecentTokens: ratioKeep };
+  }
+  const reserveTokens = Math.max(1, Math.floor((budget * ratioReserve) / (ratioReserve + ratioKeep)));
+  return { enabled: true, reserveTokens, keepRecentTokens: Math.max(1, budget - reserveTokens) };
 }
 
 export interface ResolvedProvider {
@@ -144,7 +195,7 @@ export async function resolveGatewayModel(
   // Tier 1 — neither set → let Pi use its built-in providers/models.
   if (!baseUrl || !modelId) return {};
 
-  mkdirSync(agentDir, { recursive: true });
+  assertPiAgentDirWritable(agentDir);
   const modelsJsonPath = join(agentDir, "bp-gateway-models.json");
   const desired = JSON.stringify(
     {
@@ -176,7 +227,7 @@ export async function resolveGatewayModel(
   } catch {
     /* not written yet */
   }
-  if (current !== desired) writeFileSync(modelsJsonPath, desired);
+  if (current !== desired) writePiAgentFile(agentDir, modelsJsonPath, desired);
 
   return select(sdk, agentDir, modelsJsonPath, GATEWAY_PROVIDER, modelId);
 }
@@ -215,11 +266,18 @@ async function select(
   provider: string,
   modelId: string,
 ): Promise<ResolvedProvider> {
-  const modelRuntime = await sdk.ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: modelsJsonPath,
-    allowModelNetwork: false,
-  });
+  assertPiAgentDirWritable(agentDir);
+  let modelRuntime: PiModelRuntime;
+  try {
+    modelRuntime = await sdk.ModelRuntime.create({
+      authPath: join(agentDir, "auth.json"),
+      modelsPath: modelsJsonPath,
+      allowModelNetwork: false,
+    });
+  } catch (error) {
+    throw mapPiAgentDirError(agentDir, error);
+  }
+  enforcePiCredentialModes(agentDir);
   const err = modelRuntime.getError();
   if (err) throw new Error(`Pi models.json load error (${modelsJsonPath}): ${err}`);
   const model = modelRuntime.getModel(provider, modelId);
@@ -247,7 +305,7 @@ export async function resolveSessionModel(
 ): Promise<ResolvedProvider> {
   if (!cfg.apiKey || !cfg.baseUrl || !cfg.modelId) return {};
 
-  mkdirSync(agentDir, { recursive: true });
+  assertPiAgentDirWritable(agentDir);
   const api =
     cfg.api ??
     deriveProviderApi(cfg.adapter as ProviderAdapter | undefined) ??
@@ -296,13 +354,19 @@ export async function resolveSessionModel(
   } catch {
     /* not written yet */
   }
-  if (current !== desired) writeFileSync(modelsJsonPath, desired);
+  if (current !== desired) writePiAgentFile(agentDir, modelsJsonPath, desired);
 
-  const modelRuntime = await sdk.ModelRuntime.create({
-    authPath: join(agentDir, `auth-${sanitize(cfg.providerId)}.json`),
-    modelsPath: modelsJsonPath,
-    allowModelNetwork: false,
-  });
+  let modelRuntime: PiModelRuntime;
+  try {
+    modelRuntime = await sdk.ModelRuntime.create({
+      authPath: join(agentDir, `auth-${sanitize(cfg.providerId)}.json`),
+      modelsPath: modelsJsonPath,
+      allowModelNetwork: false,
+    });
+  } catch (error) {
+    throw mapPiAgentDirError(agentDir, error);
+  }
+  enforcePiCredentialModes(agentDir);
   await modelRuntime.setRuntimeApiKey(cfg.providerId, cfg.apiKey);
   const err = modelRuntime.getError();
   if (err) throw new Error(`Pi models.json load error (${modelsJsonPath}): ${err}`);
