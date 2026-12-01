@@ -3,7 +3,9 @@
 # 用法:
 #   bash scripts/release-build.sh                 # 构建全部镜像
 #   bash scripts/release-build.sh sandbox         # 只构建名字含 "sandbox" 的镜像（子集）
-#   bash scripts/release-build.sh main sandbox-gpu# 多个子集
+#   bash scripts/release-build.sh main sandbox-gpu # 多个子集
+#   bash scripts/release-build.sh --no-latest     # 只打版本号 tag，不动本地 latest
+# 环境变量 RELEASE_TAG_LATEST=0 与 --no-latest 等价；默认（不设/为 1）仍打 latest + 版本号。
 # 镜像源/代理来自 release-mirrors.local.sh（不提交），无则用官方源默认。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +16,25 @@ source scripts/release-images.sh
 
 VERSION="$(node -p "require('./package.json').version")"
 PROXY="${BUILD_PROXY:-http://127.0.0.1:7890}"
+
+# latest tag 开关。rc/preview 在生产机上本地构建时必须关掉，否则会改掉生产机
+# 已有的 latest 指向。CLI 参数与环境变量都支持：环境变量便于把设置透传给
+# 间接调用方，参数便于操作员在命令行上显式声明。
+TAG_LATEST=1
+case "${RELEASE_TAG_LATEST:-1}" in
+  0|false|no) TAG_LATEST=0 ;;
+  1|true|yes|"") TAG_LATEST=1 ;;
+  *) echo "RELEASE_TAG_LATEST 只接受 0/1（当前: $RELEASE_TAG_LATEST）" >&2; exit 2 ;;
+esac
+IMAGE_FILTERS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-latest) TAG_LATEST=0; shift ;;
+    --) shift; IMAGE_FILTERS+=("$@"); break ;;
+    -*) echo "未知参数: $1" >&2; exit 2 ;;
+    *) IMAGE_FILTERS+=("$1"); shift ;;
+  esac
+done
 
 # 子集匹配：无参数=全建；有参数=镜像名包含任一参数子串才建
 _matches() { # _matches <镜像名> <参数...>
@@ -42,7 +63,7 @@ echo "==> version=${VERSION} proxy=${PROXY} (mirrors: pip=${PIP_INDEX_URL:-官�
 built=()
 for entry in "${RELEASE_IMAGES[@]}"; do
   IFS='|' read -r name dockerfile target <<< "$entry"
-  if [ $# -gt 0 ] && ! _matches "$name" "$@"; then
+  if [ ${#IMAGE_FILTERS[@]} -gt 0 ] && ! _matches "$name" "${IMAGE_FILTERS[@]}"; then
     echo "==> skip $name (不匹配子集)"
     continue
   fi
@@ -68,9 +89,16 @@ for entry in "${RELEASE_IMAGES[@]}"; do
     fi
   fi
   target_arg=(); [ -n "$target" ] && target_arg=( --target "$target" )
-  echo "==> building $name (tags: latest, $VERSION${target:+, target=$target})"
-  sudo DOCKER_BUILDKIT=0 docker build "${COMMON[@]}" "${target_arg[@]}" \
-    -f "$dockerfile" -t "$name:latest" -t "$name:$VERSION" .
+  tag_args=( -t "$name:$VERSION" )
+  tag_desc="$VERSION"
+  if [ "$TAG_LATEST" -eq 1 ]; then
+    tag_args=( -t "$name:latest" "${tag_args[@]}" )
+    tag_desc="latest, $VERSION"
+  fi
+  echo "==> building $name (tags: $tag_desc${target:+, target=$target})"
+  # `${arr[@]+...}` keeps empty target_arg safe under `set -u` on bash 3.2 (macOS).
+  sudo DOCKER_BUILDKIT=0 docker build "${COMMON[@]}" ${target_arg[@]+"${target_arg[@]}"} \
+    -f "$dockerfile" "${tag_args[@]}" .
   built+=("$name")
 done
 
