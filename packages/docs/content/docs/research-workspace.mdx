@@ -23,6 +23,12 @@ Open **Process**, select a step, and use a file action to open the associated ou
 
 Check that the file contains the expected output and that reported numbers match it. A recorded action, a completed task, or a downloadable result is not scientific approval. If a file has been moved or removed since the process event, recover it from your retained files or rerun the necessary step; the event itself is not a replacement for the artifact.
 
+## Timeouts
+
+Model provider turns are bounded by idle time, not total wall-clock time: a turn is interrupted only after the provider reports no activity for 180 seconds by default. Set `BP_PROMPT_IDLE_TIMEOUT_MS` to change the window in milliseconds; `0` disables the idle timeout. Long-running analyses therefore continue while the provider is still responding.
+
+The `bash` tool's `timeout` argument is optional. It defaults to 120 seconds and accepts at most 300; set a shorter value for quick checks or a longer value, up to the cap, for one bounded command.
+
 ## Stop and return later
 
 Use **Stop** to interrupt the current model/tool work. Wait for cancellation to settle before sending a revised request. Reopen the conversation to inspect its saved history and files; retain the same BrainPilot data directory across restarts and upgrades.

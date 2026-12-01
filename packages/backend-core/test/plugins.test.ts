@@ -36,7 +36,7 @@ function manifest(id: string, version: string, dependencies?: PluginManifest["de
     displayName: id,
     description: `Fixture ${id}@${version}`,
     categories: ["other"],
-    engines: { brainpilot: ">=0.2.0 <0.3.0" },
+    engines: { brainpilot: ">=0.3.0 <0.4.0" },
     ...(dependencies ? { dependencies } : {}),
     contributes: { panels: [{ id: "main", title: "Fixture", entry: "ui/index.html" }] },
   };
@@ -233,7 +233,7 @@ describe("plugin marketplace control plane", () => {
     const marketplace = await (await app.request("/api/plugins/marketplace")).json() as Array<{ manifest: { id: string; version: string }; releases: Array<{ version: string }> }>;
     const entry = marketplace.find((candidate) => candidate.manifest.id === id);
     expect(entry?.manifest.version).toBe("0.1.1");
-    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.2.0 <0.3.0");
+    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.3.0 <0.4.0");
     expect(entry?.releases.map((release) => release.version)).toEqual(["0.1.1", "0.1.0"]);
 
     const asset = `/api/plugins/${id}/0.1.1/assets/ui/index.html`;
@@ -270,7 +270,7 @@ describe("plugin marketplace control plane", () => {
       executesLocalCode: true,
     }));
     expect(entry?.manifest.version).toBe("6.2.1-bp.1");
-    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.2.0 <0.3.0");
+    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.3.0 <0.4.0");
     expect(entry?.manifest.contributes?.skills).toHaveLength(14);
 
     expect((await app.request("/api/plugins/install", {
@@ -315,7 +315,7 @@ describe("plugin marketplace control plane", () => {
       executesLocalCode: true,
     }));
     expect(entry?.manifest.version).toBe("0.0.79-bp.1");
-    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.2.0 <0.3.0");
+    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.3.0 <0.4.0");
 
     expect((await app.request("/api/plugins/install", {
       method: "POST",
@@ -367,7 +367,7 @@ describe("plugin marketplace control plane", () => {
     const marketplace = await (await app.request("/api/plugins/marketplace")).json() as Array<MarketplaceEntry>;
     const entry = marketplace.find((candidate) => candidate.manifest.id === id);
     expect(entry?.manifest.version).toBe("0.2.0");
-    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.2.0 <0.3.0");
+    expect(entry?.manifest.engines?.brainpilot).toBe(">=0.3.0 <0.4.0");
     expect(await listEnabledRuntimeTools(dataDir)).toEqual([]);
     expect((await installPlugin(dataDir, id))?.verified).toBe(true);
     await setPluginEnabled(dataDir, id, true);

@@ -3,6 +3,32 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+## [0.3.0] - 2026-12-01
+
+- Upgrade the agent runtime to Pi SDK 1.7.0, with compaction fixes for small context windows (32K), a data-directory-based Pi config location, and clearer errors when that directory is not writable.
+- Add an in-conversation resource picker: choose skills, knowledge bases and external tools per conversation from the composer. Nothing selected means everything stays available; datasets are not yet selectable per conversation.
+- Show external tool connection state in the picker, with the failure reason and a shortcut to Settings.
+- Rebuild the plugin and resource pages (compact lists, one primary action per card, trust confirmation) and unify the Settings, Agents and Process pages.
+- Tighten interface copy to short status phrases; use one term for conversations across the UI.
+- Make errors actionable: failed steps state a reason, denied writes name the writable locations without internal paths, provider rejections show the provider's reason, and waiting or reconnecting states are visible.
+- Bound provider turns by idle time (default 180 seconds, `BP_PROMPT_IDLE_TIMEOUT_MS` to adjust, `0` to disable) instead of wall-clock time, so long analyses are no longer cut off.
+- Reduce tool argument failures: bash `timeout` is optional (default 120 seconds, capped at 300), a shared `path` placed inside `edits[]` is lifted to the top level, and write accepts `file_path`.
+- Add `python` and `xxd` to the shared sandbox base layer.
+- Add a three-step onboarding card, a 32K context preset, and a flagged hint for sandbox-local addresses in hosted mode.
+- Rebuild the documentation site (start, guides, concepts, reference, tutorials, troubleshooting, contributing) in English and Chinese.
+- Add regression suites for 12 production error classes and 9 user-reported problems.
+
+### Packaging and upgrade
+
+- Upgrade with `npm install -g @brainpilot/app@0.3.0`, then restart with the same data and knowledge-base roots. Use matching 0.3.0 sandbox images.
+- The sandbox `python` and `xxd` commands require rebuilt CPU and GPU images; the GPU base image must be rebuilt first.
+- Plugin manifests now declare compatibility with BrainPilot `>=0.3.0 <0.4.0`.
+- Cloud is released separately.
+
+### Release scope
+
+Pi SDK 1.7.0, in-conversation resources, page redesign, copy and error handling, tool argument fixes. Not included: per-conversation dataset selection, continue-or-terminate after a command timeout, an automatic retry after tool argument errors.
+
 ## [0.2.3] - 2026-09-08
 
 - Expand dataset discovery to 48 entries across 15 overlapping research topics, including smaller selections where available and bilingual research questions/access metadata.
@@ -258,6 +284,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.0...v0.2.1

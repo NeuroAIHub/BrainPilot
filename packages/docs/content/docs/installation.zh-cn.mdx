@@ -43,7 +43,7 @@ brew install node@22
 node -v
 
 # 安装并启动 BrainPilot
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -66,7 +66,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up --no-open
 ```
 
@@ -82,7 +82,7 @@ ssh -L 9001:127.0.0.1:9001 user@server
 ```bash
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 ```
 
 ### Windows
@@ -91,7 +91,7 @@ npm install -g @brainpilot/app@0.2.3
 
 ```powershell
 node -v
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -127,7 +127,7 @@ docker compose ps
 docker compose down
 ```
 
-不想本地构建，就在 `.env` 里把 `BP_SANDBOX_IMAGE` 设成固定镜像，例如 `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3`，再运行 `docker compose up -d`。沙箱镜像只是运行时，不是独立 Web 应用；界面仍由主容器提供。GPU 和托管变体见 [Docker 部署](./docker)。
+不想本地构建，就在 `.env` 里把 `BP_SANDBOX_IMAGE` 设成固定镜像，例如 `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0`，再运行 `docker compose up -d`。沙箱镜像只是运行时，不是独立 Web 应用；界面仍由主容器提供。GPU 和托管变体见 [Docker 部署](./docker)。
 
 > **端口：**`BP_MAIN_PORT` 默认 `9001`，`BP_SANDBOX_PORT` 默认 `8081`。被占用了，先在 `.env` 里改再启动。
 

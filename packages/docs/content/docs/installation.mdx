@@ -43,7 +43,7 @@ brew install node@22
 node -v
 
 # Install BrainPilot and start it
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -66,7 +66,7 @@ Add that `export` line to your shell profile (`~/.zshrc` or `~/.bashrc`) to make
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up --no-open
 ```
 
@@ -82,7 +82,7 @@ Avoid `sudo npm install -g`. If global installs need elevated permissions, confi
 ```bash
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 ```
 
 ### Windows
@@ -91,7 +91,7 @@ Run these commands in PowerShell (not in a WSL shell unless you intentionally in
 
 ```powershell
 node -v
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -127,7 +127,7 @@ Open `http://localhost:9001`. The host data directory defaults to `./brainpilot`
 docker compose down
 ```
 
-To use official prebuilt sandbox images instead of building, set `BP_SANDBOX_IMAGE` in `.env` to a pinned image, for example `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3`, then run `docker compose up -d`. The sandbox image is a runtime, not a standalone web application; the main container still serves the UI. See [Docker deployment](./docker) for GPU and hosted variants.
+To use official prebuilt sandbox images instead of building, set `BP_SANDBOX_IMAGE` in `.env` to a pinned image, for example `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0`, then run `docker compose up -d`. The sandbox image is a runtime, not a standalone web application; the main container still serves the UI. See [Docker deployment](./docker) for GPU and hosted variants.
 
 > **Ports:** `BP_MAIN_PORT` defaults to `9001` and `BP_SANDBOX_PORT` to `8081`. If either is occupied, change it in `.env` before starting.
 

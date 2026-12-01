@@ -43,6 +43,8 @@ BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它
 
 ## 📰 最新动态
 
+- **2026-12-01** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) 将智能体运行时升级到 Pi SDK 1.7.0，新增对话内资源选择与更清晰的错误提示，并重做插件页、资源页和文档站。详见[更新日志](CHANGELOG.md#030---2026-12-01)。
+
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) 扩展研究数据集，打通桌面端数据与证据工作流，并更新中英文指南。详见[更新日志](CHANGELOG.md#023---2026-09-08)。
 
 - **2026-08-22** — [BrainPilot v0.2.2](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.2) 让托管界面与当前已开放的 Cloud 能力保持一致，并移除不受支持的控制面请求。详见[更新日志](CHANGELOG.md#022---2026-08-22)。
@@ -125,7 +127,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -223,6 +225,10 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 <p align="center">
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot 技能库与知识库统计" width="100%"/>
 </p>
+
+**按对话选择资源。** 输入框旁的「资源」和「工具」菜单可以指定这次对话可用的技能、知识库和外部
+工具。不勾选时保持全部可用；勾选后只影响当前对话。外部工具会显示连接状态和失败原因，并提供
+「设置」入口。数据集暂不支持按对话选择。
 
 ### 内置技能库
 
@@ -448,8 +454,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | 全球 | 中国大陆 |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.2.3` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.2.3` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.0` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.0` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语

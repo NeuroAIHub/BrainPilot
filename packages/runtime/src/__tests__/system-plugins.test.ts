@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isBrainPilotVersionCompatible } from "@brainpilot/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import {
   AUDITOR_PLUGIN_ID,
@@ -127,6 +129,19 @@ describe("bundled system plugins", () => {
     expect(request).toContain("Parameter configuration and provenance");
     expect(request).toContain("Implementation checkpoint or diff");
     expect(request).toContain("Validation run and code/config revision");
+  });
+
+  it("accepts the current host version for every bundled plugin manifest", () => {
+    const hostVersion = (JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+    ) as { version: string }).version;
+    const plugins = loadBundledSystemPlugins({}, hostVersion);
+    expect(plugins).toHaveLength(4);
+    for (const plugin of plugins) {
+      expect(plugin.manifest.version).toBe(hostVersion);
+      expect(plugin.manifest.engines?.brainpilot).toBe(`>=${hostVersion} <0.4.0`);
+      expect(isBrainPilotVersionCompatible(plugin.manifest.engines?.brainpilot, hostVersion)).toBe(true);
+    }
   });
 
   it("rejects a bundled plugin outside its declared BrainPilot range", () => {

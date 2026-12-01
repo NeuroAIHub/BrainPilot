@@ -43,6 +43,8 @@ BrainPilot is an open-source, human-in-the-loop agentic system for brain science
 
 ## 📰 News
 
+- **2026-12-01** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) upgrades the agent runtime to Pi SDK 1.7.0, adds in-conversation resource selection and clearer errors, and rebuilds the plugin, resource and documentation pages. See the [changelog](CHANGELOG.md#030---2026-12-01).
+
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 
 - **2026-08-22** — [BrainPilot v0.2.2](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.2) aligns the hosted interface with currently available Cloud capabilities and removes unsupported control-plane requests. See the [changelog](CHANGELOG.md#022---2026-08-22).
@@ -125,7 +127,7 @@ This is the recommended way to get started.
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.0
 brainpilot up
 ```
 
@@ -232,6 +234,12 @@ Globally install the @brainpilot/app npm package, then run brainpilot up and giv
 <p align="center">
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot skill-library and knowledge-base statistics" width="100%"/>
 </p>
+
+**Per-conversation resources.** The composer's **Resources** and **Tools** menus choose which
+skills, knowledge bases and external tools a conversation can use. Leaving everything unselected
+keeps the full catalog available; selecting a subset restricts that conversation only. External
+tools show their connection state and failure reason, with a shortcut to Settings. Dataset
+selection per conversation is not yet available.
 
 ### Built-in skills library
 
@@ -482,8 +490,8 @@ production; `latest` follows the newest release.
 
 | Variant | Global | Mainland China |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.2.3` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.2.3` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.0` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.0` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

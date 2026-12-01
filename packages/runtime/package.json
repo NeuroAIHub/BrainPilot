@@ -1,6 +1,6 @@
 {
   "name": "@brainpilot/runtime",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "engines": {
     "node": ">=22"
   },
@@ -37,15 +37,15 @@
     "start": "node ./dist/server.js"
   },
   "dependencies": {
-    "@brainpilot/kb-scripts": "^0.2.3",
-    "@brainpilot/plugin-auditor": "^0.2.3",
-    "@brainpilot/plugin-got": "^0.2.3",
-    "@brainpilot/plugin-research": "^0.2.3",
-    "@brainpilot/plugin-monitor": "^0.2.3",
-    "@brainpilot/plugin-sdk": "^0.2.3",
-    "@brainpilot/protocol": "^0.2.3",
-    "@brainpilot/skills": "^0.2.3",
-    "@brainpilot/pi-sdk": "^0.2.3",
+    "@brainpilot/kb-scripts": "^0.3.0",
+    "@brainpilot/plugin-auditor": "^0.3.0",
+    "@brainpilot/plugin-got": "^0.3.0",
+    "@brainpilot/plugin-research": "^0.3.0",
+    "@brainpilot/plugin-monitor": "^0.3.0",
+    "@brainpilot/plugin-sdk": "^0.3.0",
+    "@brainpilot/protocol": "^0.3.0",
+    "@brainpilot/skills": "^0.3.0",
+    "@brainpilot/pi-sdk": "^0.3.0",
     "@hono/node-server": "^2.1.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "hono": "^4.13.7",
