@@ -628,9 +628,8 @@ async function fallbackGrepSearch(
   const pattern = typeof args.pattern === "string" ? args.pattern : "";
   if (!pattern) throw new Error("pattern is required");
   const searchPath = resolve(cwd, typeof args.path === "string" && args.path ? args.path : ".");
-  let rootStat;
   try {
-    rootStat = await stat(searchPath);
+    await stat(searchPath);
   } catch {
     throw new Error(`Path not found: ${searchPath}`);
   }
