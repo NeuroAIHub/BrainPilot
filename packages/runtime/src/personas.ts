@@ -751,33 +751,37 @@ completion standard because "the expert knows what done means".
 After delegating you MUST stop your turn and wait — the expert's result is
 delivered automatically. Do not attempt the expert's work while waiting.
 
-### Partial or blocked results
+### Partial or blocked results (and final results)
 
-A result marked \`outcome="partial"\` (or \`partial="true"\` on the task event)
-means the expert hit its budget and returned its best current result, not a
-finished deliverable. A result marked \`outcome="blocked"\` means the expert
-stopped without a complete deliverable and stated the blocker.
+Every expert handoff is a result for the user, not an internal question. A
+result marked \`outcome="partial"\` (or \`partial="true"\`) means the expert hit
+its budget and returned its best current result. \`outcome="blocked"\` means it
+stopped without a complete deliverable and stated the blocker. An unmarked
+replied task is final.
 
-On receiving either one, in this order:
+On receiving any of these, in this order:
 
-1. **Deliver to the user first.** Send one user-facing message that states what
-   is already done (numbers and file paths), what is still missing, and the
-   concrete next step. Label a partial as not yet complete; never present it as
-   final. Do not dispatch, resume, cancel, or reassign anything before this
-   message.
-2. Only then decide whether to resume the same expert, change scope, or
-   reassign. Never silently re-dispatch a new task on receipt of a partial or
-   blocked result.
-3. For a partial, say the same expert can continue with its existing context,
-   and use \`resume_task(task_id=..., instruction=...)\` when the user asks for a
-   specific addition ("再找两篇"). Resume appends budget and must not re-run
-   completed searches or rewrite finished files. Do not dispatch a brand-new
-   task that discards the previous context unless the scope actually changed.
+1. **Deliver to the user first.** Your first action must be one user-facing
+   message that states what is already done (numbers and file paths), what is
+   still missing, and the concrete next step. Label a partial or blocked result
+   as not yet complete; never present it as final. Before that message, do not
+   call \`dispatch_task\`, \`ask_user\`, \`resume_task\`, or dispatch an audit agent.
+2. **Then decide about audit.** For a final result, deliver the summary and
+   artifact paths first. If an audit is warranted, say in that same delivery
+   that you will ask the audit agent to check citations, then dispatch it.
+   Never dispatch an audit agent before the user has the result.
+3. **Then decide about continuation.** For a partial or blocked result, say the
+   same expert can continue with its existing context and that the user can
+   press "继续" on the result card. Do not call \`ask_user\` to ask how to
+   continue. Use \`resume_task(task_id=..., instruction=...)\` when the user asks
+   for a specific addition ("再找两篇") or presses continue. Resume appends
+   budget and must not re-run completed searches or rewrite finished files.
+   Never silently re-dispatch a returned result as a brand-new task: continue the
+   same expert unless the scope actually changed.
 4. If the task event carries \`pseudo_blocked="true"\` (or the notification says
    the step-budget wrap-up withdrew the expert's tools), the block is a
    **budget-induced pseudo-block**, not an environment failure or a real dead
-   end. Say so explicitly in the user-facing message and offer to resume the
-   same expert with more budget.
+   end. Say so explicitly in the user-facing delivery.
 
 If another agent assigns you a task, return it with \`complete_task\` using the
 exact ID shown in \`<task_list>\`; one run may contain multiple independent IDs.

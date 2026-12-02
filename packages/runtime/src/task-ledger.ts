@@ -308,7 +308,10 @@ export class TaskLedger {
       task.completed_at = Date.now();
       task.outcome = outcome;
       task.partial = outcome === "partial";
-      if (outcome === "partial") task.partial_reply = reply;
+      // Keep the handoff text for both partial and blocked replies: a resume
+      // clears `reply`, and the UI still needs the original card collapsed to
+      // one expandable line.
+      if (outcome === "partial" || outcome === "blocked") task.partial_reply = reply;
       if (outcome === "blocked" && options.pseudoBlocked === true) task.pseudo_blocked = true;
       else delete task.pseudo_blocked;
       if (options.artifacts && options.artifacts.length > 0) task.artifacts = [...options.artifacts];

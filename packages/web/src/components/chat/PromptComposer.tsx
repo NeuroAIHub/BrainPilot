@@ -1433,6 +1433,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             turnTiming={turnTiming}
             runningAgents={runningAgents}
             tasks={tasks}
+            sessionId={currentSession?.id}
             groupExpertActivity
             onRetryCancel={stopCurrentRun}
             onRetryMessage={(prompt) => void retryFailedPrompt(prompt)}

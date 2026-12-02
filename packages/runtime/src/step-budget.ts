@@ -12,12 +12,27 @@
  */
 import type { TaskRecord } from "./task-ledger.js";
 
-/** Progress check-in interval (model turns). */
+/** Progress check-in interval (model turns) for a normal budget. */
 export const PROGRESS_INTERVAL_STEPS = 5;
-/** When this many turns remain, the expert is told to start consolidating. */
-export const WRAP_UP_REMAINING_STEPS = 2;
+/** At or below this budget the interval halves so a summary lands before the final step. */
+export const SMALL_BUDGET_MAX_STEPS = 8;
+/** Never ask more often than every other turn, even for a tiny budget. */
+export const MIN_PROGRESS_INTERVAL_STEPS = 2;
 /** Default appended budget when a partial task is resumed without an override. */
 export const DEFAULT_RESUME_STEPS = 12;
+/**
+ * Progress interval for a task budget. A small budget (<= 8 turns) halves its
+ * interval so at least one check-in lands before the final instruction; the
+ * floor of 2 keeps the expert from spending every turn on progress reports.
+ */
+export function progressIntervalSteps(maxSteps: number): number {
+  const max = Math.max(1, Math.trunc(maxSteps));
+  return max <= SMALL_BUDGET_MAX_STEPS
+    ? Math.max(MIN_PROGRESS_INTERVAL_STEPS, Math.floor(max / 2))
+    : PROGRESS_INTERVAL_STEPS;
+}
+/** When this many turns remain, the expert is told to start consolidating. */
+export const WRAP_UP_REMAINING_STEPS = 2;
 /**
  * Model turns tolerated AFTER the final instruction before the host aborts the
  * run. Two over-budget turns are allowed so a slow provider can still settle the
@@ -72,10 +87,12 @@ export const WRAP_UP_NOTICE = (remaining: number): string =>
   `and move toward the deliverable. The next turn is your final handoff. [/SYSTEM-MESSAGE]`;
 
 export const FINAL_STEP_INSTRUCTION = (taskId: string): string =>
-  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. All tools except complete_task have been withdrawn. ` +
+  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. All tools except complete_task have been withdrawn, ` +
+  `including any mcp__* external tools. ` +
   `A "Tool ... not found" / "not available" result means the tool is unavailable by budget design — this is NOT an ` +
   `environment failure. Do not retry it, do not investigate the toolset, and do not open another turn: hand back directly. ` +
-  `Return your best current result now in exactly three sections, using these labels:\n` +
+  `Before the three sections, write exactly one progress line of your own: "进展：<one sentence with a concrete number>" ` +
+  `(for example "进展：已检索 12 篇候选，核实 5 个 DOI"). Then return your best current result in exactly three sections, using these labels:\n` +
   `已完成：\n<what is actually done, with numbers and artifact paths>\n` +
   `还差什么：\n<what is still missing or unverified>\n` +
   `建议下一步：\n<the concrete next action, and who can do it>\n` +
@@ -199,7 +216,8 @@ export class StepBudgetTracker {
   }
 
   private isProgressDue(task: TaskRecord, state: BudgetState): boolean {
-    if (state.used <= 0 || state.used % PROGRESS_INTERVAL_STEPS !== 0) return false;
+    const interval = progressIntervalSteps(state.max);
+    if (state.used <= 0 || state.used % interval !== 0) return false;
     return state.progressReportedAt !== state.used && task.status === "pending";
   }
 
@@ -374,6 +392,23 @@ export class StepBudgetTracker {
     const state = this.ensure(task);
     return state.used >= state.max || task.wrap_up_requested === true ? task : undefined;
   }
+}
+
+/**
+ * The one progress line the final instruction asks the expert to write before
+ * the three-section handoff. Returns the model's own sentence, or undefined
+ * when it did not write one (the host must never invent a summary).
+ */
+export function extractHandoffProgress(reply: string): string | undefined {
+  const explicit = /(?:^|\n)\s*进展[:：]\s*(.+?)\s*(?:\n|$)/.exec(reply)?.[1]?.trim();
+  if (explicit && explicit.length <= 280) return explicit;
+  // A model can ignore the extra line. Fall back to the first sentence of its
+  // own 已完成 section when that sentence already carries a concrete number;
+  // never synthesize a summary from anything else.
+  const done = /(?:^|\n)\s*已完成[:：]\s*([\s\S]*?)(?=\n\s*还差什么[:：]|$)/.exec(reply)?.[1]?.trim();
+  const firstSentence = done?.split(/(?<=[。！？.!?])\s*/)[0]?.trim();
+  if (firstSentence && firstSentence.length <= 280 && /\d/.test(firstSentence)) return firstSentence;
+  return undefined;
 }
 
 /** Extract workspace-looking paths from a free-text reply (best effort). */

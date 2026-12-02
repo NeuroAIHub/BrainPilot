@@ -11,6 +11,7 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
+import { TaskResultCard } from "./TaskResultCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
 import { formatToolName, formatPayload } from "../../utils/toolDisplay";
 import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
@@ -76,6 +77,8 @@ interface MessageStreamProps {
   runningAgents?: ReadonlySet<string>;
   /** Flat task ledger (budgets / partial flags) for the expert-group summary. */
   tasks?: TaskRecord[];
+  /** Live session id, used by the result card's continue action. */
+  sessionId?: string;
   /**
    * #219 — fold non-PI (specialist) agent activity into collapsible per-run
    * groups so the Principal narrative reads cleanly by default. Off by default
@@ -126,6 +129,7 @@ function MessageStreamImpl({
   runningAgents,
   tasks,
   groupExpertActivity = false,
+  sessionId,
   workspaceFileSessionId,
   onOpenWorkspaceFile,
 }: MessageStreamProps) {
@@ -617,6 +621,9 @@ function MessageStreamImpl({
     const singleTask = item.agents.length === 1 ? taskForAgent(item.agents[0]) : undefined;
     const singleName = item.agents.length === 1 ? displayAgentName(item.agents[0], t) : "";
     const partial = singleTask?.partial === true || singleTask?.outcome === "partial";
+    const groupResultTasks = item.agents
+      .map((agent) => taskForAgent(agent))
+      .filter((task): task is TaskRecord => !!task);
     const summary =
       item.agents.length === 1
         ? expertGroupStepSummary(singleTask, singleName, t)
@@ -637,6 +644,9 @@ function MessageStreamImpl({
           </summary>
           <div className="expert-group__body">{item.items.map(renderItem)}</div>
         </details>
+        {groupResultTasks.map((task) => (
+          <TaskResultCard key={`result-${task.id}`} task={task} sessionId={sessionId} />
+        ))}
       </div>
     );
   };

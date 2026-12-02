@@ -182,6 +182,10 @@ function isFoldableExpertItem(item: RenderItem): boolean {
   if (itemAgent(item) === PRINCIPAL) return false;
   if (item.type === "single") {
     if (item.message.role === "user") return false;
+    // A progress check-in is the small-budget guarantee that the user sees at
+    // least one mid-task summary. Folding it into the closed specialist group
+    // would hide exactly the row the product promises.
+    if (item.message.kind === "progress") return false;
     if (isImportantEvent(item.message)) return false;
   }
   return true;

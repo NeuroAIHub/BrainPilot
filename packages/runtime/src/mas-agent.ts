@@ -199,6 +199,13 @@ export interface MasAgentOpts {
    * or inject a wrap-up follow-up. Must be synchronous.
    */
   onTurnEnd?: (name: string) => TurnEndDirective | undefined;
+  /**
+   * Called with every non-empty assistant text block at `message_end`, before
+   * any tool calls from that turn execute. The SessionManager uses it to clear
+   * the host-owned deliver-first guard once the principal has actually said
+   * something to the user.
+   */
+  onAssistantText?: (name: string, text: string) => void;
   /** Deterministic Process-view capture; host-owned and best-effort. */
   onTraceToolStart?: (info: TraceToolStartInfo) => void;
   onTraceToolEnd?: (info: TraceToolEndInfo) => void;
@@ -1244,7 +1251,10 @@ export class MasAgent {
           this.pendingProviderError = undefined;
           this.outputLimitReached = false;
           const text = assistantMessageText(end.message);
-          if (text.trim()) this._lastAssistantText = text;
+          if (text.trim()) {
+            this._lastAssistantText = text;
+            this.opts.onAssistantText?.(this.name, text);
+          }
         }
         // Accumulate real provider token usage for this assistant turn. Pi
         // attaches `usage` to the finalized assistant message; user/tool

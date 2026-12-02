@@ -58,10 +58,12 @@ import {
   StepBudgetTracker,
   buildPartialReply,
   defaultStepBudget,
+  extractHandoffProgress,
   extractReplyArtifacts,
   FINAL_STEP_INSTRUCTION,
   normalizeStepBudget,
 } from "./step-budget.js";
+import { DeliverFirstGuard } from "./deliver-first.js";
 import { ToolCallGuard } from "./tool-call-guard.js";
 import { GraphOfTrace } from "./trace.js";
 import { AutoTraceRecorder } from "./auto-trace.js";
@@ -366,6 +368,8 @@ interface SessionEntry {
   stepBudget: StepBudgetTracker;
   /** Duplicate-call cache + external-tool circuit breaker. */
   toolGuard: ToolCallGuard;
+  /** Host-owned deliver-first guard for a principal expert-handoff turn. */
+  deliverFirst: DeliverFirstGuard;
   trace: GraphOfTrace;
   /** Deterministic operational steps captured for the Process view. */
   autoTrace: AutoTraceRecorder;
@@ -1695,6 +1699,7 @@ export class SessionManager {
       taskLedger,
       stepBudget,
       toolGuard,
+      deliverFirst: new DeliverFirstGuard(),
       trace,
       autoTrace,
       subagents,
@@ -1963,6 +1968,9 @@ export class SessionManager {
       return { accepted: false };
     }
     const agent = await this.ensureAgent(sessionId, agentName);
+    // A new explicit user message starts a user-owned turn: it can never be
+    // subject to the deliver-first guard for a previous expert handoff.
+    if (agentName === "principal") entry.deliverFirst.disarm();
 
     // Snapshot user/Bench-provided inputs before the first agent prompt. Without
     // this baseline the first record_trace diffs against Git's empty tree and
@@ -2700,6 +2708,7 @@ export class SessionManager {
           entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "replied", task }));
           this.touch(entry);
           this.emitSessionState(entry);
+          this.emitHandoffProgress(entry, name, task.id, reply);
         }
         return task;
       },
@@ -2789,11 +2798,30 @@ export class SessionManager {
     }
     const skillSearchEnabled = isToolEnabled(toolToggles, "skill_search");
     const systemTools = systemToolsForRole(role, name, deps, toolToggles);
+    // rc.4: the principal must deliver an expert handoff to the user before it
+    // may dispatch new work or ask a question. Enforced in the runtime (not
+    // only the persona) so a model cannot skip the delivery. The guard is a
+    // no-op for every other role and for ordinary user-triggered turns.
+    const governedSystemTools = name === "principal"
+      ? systemTools.map((tool) => {
+          if (tool.name !== "dispatch_task" && tool.name !== "ask_user") return tool;
+          return {
+            ...tool,
+            execute: async (params: Record<string, unknown>) => {
+              const reason = entry.deliverFirst.blockReason(tool.name);
+              if (reason) {
+                return { content: [{ type: "text" as const, text: reason }], isError: true };
+              }
+              return tool.execute(params);
+            },
+          };
+        })
+      : systemTools;
     // External MCP tools go to non-trace agents (trace agent is graph-only, §9).
     const mcpTools = role === "trace"
       ? []
       : filterMcpToolsForSession(await this.ensureMcpTools(), entry.resources);
-    const rawTools = [...systemTools, ...mcpTools];
+    const rawTools = [...governedSystemTools, ...mcpTools];
     // Built-in skills are loaded by Pi natively (not as tools). Materialize the
     // generic bundled library for non-Trace roles. System plugins may still
     // contribute narrowly targeted skills to Trace without exposing that library.
@@ -2911,6 +2939,9 @@ export class SessionManager {
       },
       // v0.3.0: one completed model turn advances the current task's budget.
       // The decision is synchronous; durable counter writes are best-effort.
+      onAssistantText: (agentName, text) => {
+        if (agentName === "principal") entry.deliverFirst.noteUserFacingText(text);
+      },
       onTurnEnd: (agentName) => {
         const decision = entry.stepBudget.noteTurnEnd(agentName);
         if (!decision) return undefined;
@@ -3011,6 +3042,33 @@ export class SessionManager {
     // One budget block per turn, derived from the same counter the UI shows.
     const budget = entry.stepBudget.render(name);
     return [tasks, budget].filter(Boolean).join("\n\n");
+  }
+
+  /**
+   * Emit the model's own final-step progress line as a task_progress event.
+   * Only called when the expert actually wrote one; never synthesizes a summary.
+   */
+  private emitHandoffProgress(
+    entry: SessionEntry,
+    agent: string,
+    taskId: string,
+    reply: string,
+  ): void {
+    const summary = extractHandoffProgress(reply);
+    if (!summary) return;
+    const task = entry.taskLedger.get(taskId);
+    if (!task) return;
+    // Use the completed task's own counter. `recordTaskProgress` resolves the
+    // agent's oldest *pending* task, which is wrong once this one has replied.
+    entry.bus.emit(ev.custom({ sessionId: entry.id, agentName: agent }, CUSTOM_EVENT.TASK_PROGRESS, {
+      task_id: task.id,
+      agent,
+      step: task.steps_used ?? 0,
+      ...(task.max_steps ? { max_steps: task.max_steps } : {}),
+      summary,
+      created_at: Date.now(),
+    }));
+    this.touch(entry);
   }
 
   /** Persist + broadcast one expert-authored progress sentence. */
@@ -3505,7 +3563,14 @@ export class SessionManager {
         ? this.parseInternalEnvelope<TraceNodeRecord>(notifications[0]?.content, "Trace-Record")
         : undefined;
       if (name === "trace") entry.currentTraceRecord = traceRecord;
-      const taskEvents = this.renderTaskEvents(entry, notifications);
+      const taskEvents = this.renderTaskEvents(entry, notifications, name);
+      // Only arm when this delivery starts a fresh principal run. A handoff
+      // spliced into an already-streaming user turn would let that turn's own
+      // text clear the guard before the follow-up turn runs.
+      const deliverFirstRun = name === "principal"
+        && !agent.isStreaming
+        && notifications.some((notification) => this.isExpertHandoff(entry, notification));
+      if (deliverFirstRun) entry.deliverFirst.arm();
       const deliveryInput = monitorBatch
         ? this.renderMonitorEvents([monitorBatch])
         : taskEvents;
@@ -3544,6 +3609,9 @@ export class SessionManager {
         }
       } finally {
         if (name === "trace") entry.currentTraceRecord = undefined;
+        // Scope the guard to the run triggered by the handoff. A later user
+        // turn is never blocked even if this run produced no text.
+        if (deliverFirstRun) entry.deliverFirst.disarm();
       }
       if (!ran || entry.taskLedger.isPaused(name)) return;
 
@@ -3711,6 +3779,7 @@ export class SessionManager {
         }));
         this.touch(entry);
         this.emitSessionState(entry);
+        this.emitHandoffProgress(entry, agent.name, completed.id, reply);
         this.wakeAgent(entry.id, completed.created_by);
       }
     } catch {
@@ -3906,7 +3975,19 @@ export class SessionManager {
     for (const creator of creators) this.wakeAgent(entry.id, creator);
   }
 
-  private renderTaskEvents(entry: SessionEntry, notifications: readonly TaskNotification[]): string {
+  /** True when this notification is an expert's terminal result for the principal. */
+  private isExpertHandoff(entry: SessionEntry, notification: TaskNotification): boolean {
+    if (notification.kind !== "replied") return false;
+    if (notification.from_agent === "principal") return false;
+    const record = notification.task_id ? entry.taskLedger.get(notification.task_id) : undefined;
+    return record?.status === "replied";
+  }
+
+  private renderTaskEvents(
+    entry: SessionEntry,
+    notifications: readonly TaskNotification[],
+    recipient?: string,
+  ): string {
     return `<task_events>\n${notifications.map((notification) => {
       if (notification.kind === "trace") return notification.content;
       const task = notification.task_id ? ` task_id="${notification.task_id}"` : "";
@@ -3925,7 +4006,18 @@ export class SessionManager {
           `substantive dead end. Tell the user what the expert already produced, label this limitation explicitly, ` +
           `and only then decide whether to resume or reassign.`
         : notification.content;
-      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${content}\n</task_event>`;
+      // Host-owned ordering rule for the one turn triggered by an expert
+      // handoff. The persona says the same thing, but this marker travels with
+      // the event so a model cannot forget it after a long history.
+      const deliverFirst = recipient === "principal"
+        && this.isExpertHandoff(entry, notification)
+        ? `[deliver-first] Host rule: before calling dispatch_task, ask_user, or resume_task, send the user one message that delivers this expert result: ` +
+          `what is already done (with numbers and file paths), what is still missing, and the concrete next step. ` +
+          `Do not ask the user how to continue; the result card already offers "继续". ` +
+          `For a final result, deliver it first and only then decide whether to dispatch the auditor, and say in that delivery that you will ask the auditor to check citations.`
+        : "";
+      const body = deliverFirst ? `${deliverFirst}\n\n${content}` : content;
+      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${body}\n</task_event>`;
     }).join("\n\n")}\n</task_events>`;
   }
 

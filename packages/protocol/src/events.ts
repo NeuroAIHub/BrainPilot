@@ -351,6 +351,8 @@ export const TaskRecordSchema = z.object({
   wrap_up_requested: z.boolean().optional(),
   /** True iff the expert returned `outcome:"partial"` (never a final result). */
   partial: z.boolean().optional(),
+  /** Last partial/blocked handoff text, retained after a resume clears `reply`. */
+  partial_reply: z.string().optional(),
   outcome: TaskOutcomeSchema.optional(),
   /** A `blocked` reply caused by budget wrap-up withdrawing tools, not a real dead end. */
   pseudo_blocked: z.boolean().optional(),
