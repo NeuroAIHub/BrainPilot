@@ -352,6 +352,8 @@ export const TaskRecordSchema = z.object({
   /** True iff the expert returned `outcome:"partial"` (never a final result). */
   partial: z.boolean().optional(),
   outcome: TaskOutcomeSchema.optional(),
+  /** A `blocked` reply caused by budget wrap-up withdrawing tools, not a real dead end. */
+  pseudo_blocked: z.boolean().optional(),
   /** Workspace artifact paths named by the expert on handoff. */
   artifacts: z.array(z.string()).optional(),
   /** Number of resume transitions (replied/interrupted → pending). */

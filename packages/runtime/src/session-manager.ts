@@ -2687,7 +2687,15 @@ export class SessionManager {
       cancelTask: (taskId, reason) => this.cancelTask(sessionId, name, taskId, reason),
       completeTask: async (taskId, reply, options: CompleteTaskOptions = {}) => {
         const before = entry.taskLedger.get(taskId);
-        const task = await entry.taskLedger.complete(taskId, name, reply, options);
+        // A blocked reply during wrap-up is caused by the host withdrawing
+        // tools. Mark it so the principal reports a budget pseudo-block instead
+        // of treating it as a real dead end or environment failure.
+        const pseudoBlocked = options.outcome === "blocked"
+          && (before?.wrap_up_requested === true || entry.stepBudget.isFinalPhase(taskId));
+        const task = await entry.taskLedger.complete(taskId, name, reply, {
+          ...options,
+          ...(pseudoBlocked ? { pseudoBlocked: true } : {}),
+        });
         if (before?.status !== "replied") {
           entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "replied", task }));
           this.touch(entry);
@@ -2913,6 +2921,7 @@ export class SessionManager {
         return {
           ...(decision.allowedTools ? { allowedTools: decision.allowedTools } : {}),
           ...(decision.followUp ? { followUp: decision.followUp } : {}),
+          ...(decision.hardStop ? { hardStop: true } : {}),
         };
       },
       onTraceToolStart: (info) => {
@@ -3113,6 +3122,10 @@ export class SessionManager {
    * model turn the final one (complete_task-only). Not an abort: the task stays
    * pending until the expert hands back or the final-step fallback persists the
    * last assistant text as partial.
+   *
+   * A running expert keeps its tools for the rest of the current turn. The
+   * restriction and the final instruction are applied together at `turn_end`,
+   * so a click never yanks a tool out from under an in-flight call.
    */
   async requestWrapUp(
     sessionId: string,
@@ -3151,15 +3164,19 @@ export class SessionManager {
     }
     entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "updated", task: updated }));
     const agent = entry.agents.get(agentName);
+    const finalPrompted = Boolean(agent && !agent.isStreaming);
+    // Narrow the tracker budget immediately so the UI and the end-of-turn
+    // decision agree. When we are about to start the final prompt ourselves,
+    // record its injection now so `turn_end` cannot queue a second copy.
+    entry.stepBudget.requestWrapUp(updated, { finalPrompted });
     if (agent) {
-      if (agent.isStreaming) {
-        // The current turn finishes; turn_end restricts the next one and
-        // injects the three-section instruction. No abort, no lost tool work.
-        agent.restrictToCompleteTask();
+      if (!finalPrompted) {
+        // Running expert: leave the toolset untouched for the rest of this
+        // turn. `turn_end` restricts the next turn and injects the handoff
+        // instruction (including when remaining is already 0).
       } else {
         // Idle expert: this prompt IS the final step, so consume the budget
         // exactly once and don't inject a second final instruction.
-        entry.stepBudget.requestWrapUp(updated);
         void this.withProviderSlot(sessionId, () => agent.promptWrapUp(FINAL_STEP_INSTRUCTION(task.id)))
           .catch(() => {});
       }
@@ -3530,11 +3547,38 @@ export class SessionManager {
       }
       if (!ran || entry.taskLedger.isPaused(name)) return;
 
-      // v0.3.0: a clean run that reached the final budget step without calling
+      // v0.3.0: a run that reached the final budget step without calling
       // complete_task is still a deliverable. Persist the model's own last text
       // as a three-section partial rather than leaving the task pending forever.
-      if (!monitorBatch && agent.lastRunOutcome === "ok") {
-        await this.finalizeExhaustedTask(entry, agent);
+      // The hard stop aborts the run, so the fallback must also run for our own
+      // budget abort (but never for a user Stop, which leaves `budgetAborted`
+      // false and keeps the existing pause/replay behaviour).
+      const budgetAborted = agent.budgetAborted;
+      const finalized = !monitorBatch && (agent.lastRunOutcome === "ok" || budgetAborted)
+        ? await this.finalizeExhaustedTask(entry, agent)
+        : undefined;
+      if (budgetAborted && !monitorBatch) {
+        // The aborted run is a budget outcome, not a failed delivery. Once the
+        // fallback (or a racing complete_task) resolved THIS task, acknowledge
+        // the assignment and keep the agent available for any queued next task.
+        const stillPending = finalized
+          ? entry.taskLedger.get(finalized.id)?.status === "pending"
+          : notifications.some((item) =>
+              item.task_id !== undefined
+              && entry.taskLedger.get(item.task_id)?.status === "pending");
+        if (!stillPending) {
+          const acknowledged = await entry.taskLedger.acknowledgeIfActive(
+            name,
+            notifications.map((item) => item.id),
+          );
+          if (!acknowledged) return;
+          entry.deliveryErrors.delete(name);
+          continue;
+        }
+        // The fallback could not write (unexpected ledger failure). Do not spin
+        // on the same assignment; preserve it and let the next user turn retry.
+        await entry.taskLedger.pauseAgent(name);
+        return;
       }
 
       if (monitorBatch) {
@@ -3637,12 +3681,22 @@ export class SessionManager {
   /**
    * Host-owned fallback for a task whose budget is exhausted (or whose wrap-up
    * was requested) and whose expert ended the run without complete_task.
-   * Uses only the model's own last text; never fabricates findings.
+   * Uses only the model's own last text; never fabricates findings. Runs for
+   * both a clean end and the host's budget hard-stop; ledger serialization makes
+   * a concurrent `complete_task` win exactly once.
    */
-  private async finalizeExhaustedTask(entry: SessionEntry, agent: MasAgent): Promise<void> {
+  private async finalizeExhaustedTask(
+    entry: SessionEntry,
+    agent: MasAgent,
+  ): Promise<TaskRecord | undefined> {
     const task = entry.stepBudget.shouldFallbackToPartial(agent.name);
-    if (!task) return;
-    const reply = buildPartialReply(agent.lastAssistantText, task);
+    if (!task) return undefined;
+    const budget = entry.stepBudget.snapshot(agent.name);
+    const reply = buildPartialReply(
+      agent.lastAssistantText,
+      task,
+      budget ? { used: budget.used, max: budget.max } : undefined,
+    );
     const artifacts = extractReplyArtifacts(reply);
     try {
       const before = entry.taskLedger.get(task.id);
@@ -3662,6 +3716,7 @@ export class SessionManager {
     } catch {
       // A concurrent complete_task won the race; its result is authoritative.
     }
+    return entry.taskLedger.get(task.id) ?? task;
   }
 
   private parseInternalEnvelope<T>(content: string | undefined, key: string): T | undefined {
@@ -3858,12 +3913,19 @@ export class SessionManager {
       const record = notification.task_id ? entry.taskLedger.get(notification.task_id) : undefined;
       // Keep the historical final tag byte-identical; only partial/blocked
       // results carry extra attributes so existing consumers/tests stay valid.
+      const pseudoBlocked = record?.pseudo_blocked === true;
       const budgetAttrs = record?.partial || record?.outcome === "partial"
         ? ` outcome="partial" partial="true"`
         : record?.outcome === "blocked"
-          ? ` outcome="blocked"`
+          ? ` outcome="blocked"${pseudoBlocked ? ' pseudo_blocked="true"' : ""}`
           : "";
-      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${notification.content}\n</task_event>`;
+      const content = pseudoBlocked
+        ? `${notification.content}\n\n[budget-wrap-up] This blocked outcome is a budget-induced pseudo-block: ` +
+          `the step-budget wrap-up withdrew the expert's tools, so the block is not an environment failure or a ` +
+          `substantive dead end. Tell the user what the expert already produced, label this limitation explicitly, ` +
+          `and only then decide whether to resume or reassign.`
+        : notification.content;
+      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${content}\n</task_event>`;
     }).join("\n\n")}\n</task_events>`;
   }
 

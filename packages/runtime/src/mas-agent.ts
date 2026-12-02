@@ -175,6 +175,8 @@ export function addUsage(acc: TokenUsage, u: PiUsage | undefined): TokenUsage {
 export interface TurnEndDirective {
   allowedTools?: string[];
   followUp?: string;
+  /** Abort this run: the model kept producing turns past the final handoff. */
+  hardStop?: boolean;
 }
 
 export interface MasAgentOpts {
@@ -257,6 +259,12 @@ export class MasAgent {
   private outputLimitReached = false;
   /** True while an explicit BrainPilot interrupt is unwinding the active run. */
   private abortRequested = false;
+  /**
+   * True when the host aborted THIS run because the model ignored the final
+   * handoff. Unlike a user Stop, the delivery loop must still write the
+   * fallback partial, so the two abort causes cannot share one flag.
+   */
+  private _budgetAborted = false;
   /** Delivery runs defer user-visible terminal recovery to SessionManager. */
   private currentErrorTerminal = true;
   private currentRunId: string | undefined;
@@ -338,6 +346,11 @@ export class MasAgent {
 
   get lastRunOutcome(): RunStatsStatus | undefined {
     return this._lastRunOutcome;
+  }
+
+  /** The last run was stopped by the step-budget hard-stop, not by the user. */
+  get budgetAborted(): boolean {
+    return this._budgetAborted;
   }
 
   /** Best current text from the model, used when the budget forces a partial. */
@@ -751,6 +764,7 @@ export class MasAgent {
     this.abortRequested = false;
     this.currentErrorTerminal = terminalErrors;
     this._lastRunOutcome = undefined;
+    this._budgetAborted = false;
     this.currentRetry = undefined;
     this.pendingProviderError = undefined;
     this.pendingCompactionError = undefined;
@@ -1060,10 +1074,22 @@ export class MasAgent {
     const ctx = { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId };
     switch (e.type) {
       case "turn_end": {
+        // An aborted run may still drain a trailing turn_end (mock Pi, or a
+        // provider that settles after abort). It is not a completed model turn
+        // and must not advance the task budget or re-trigger the hard stop.
+        if (this.abortRequested) return;
         // v0.3.0: task-level step budget. The host advances the counter after
         // the turn is persisted and may restrict the next turn to
         // complete_task and/or inject the forced-handoff instruction.
         const directive = this.opts.onTurnEnd?.(this.name);
+        if (directive?.hardStop) {
+          // The model kept calling withdrawn tools after the final instruction.
+          // Stop producing turns now; the delivery loop writes one fallback
+          // partial from this run's last assistant text.
+          this._budgetAborted = true;
+          void this.abort();
+          return;
+        }
         if (directive?.allowedTools) this.session.setActiveToolsByName?.(directive.allowedTools);
         if (directive?.followUp && this.session.isStreaming) {
           void this.session.prompt(directive.followUp, { streamingBehavior: "followUp" }).catch(() => {});

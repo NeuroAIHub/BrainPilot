@@ -22,6 +22,12 @@ export interface TaskRecord {
   /** Last partial handoff text, retained after a resume clears `reply`. */
   partial_reply?: string;
   outcome?: TaskOutcome;
+  /**
+   * A `blocked` reply produced while the step-budget wrap-up had withdrawn the
+   * expert's tools. The block is a budget artifact, not an environment failure;
+   * the task event tells the principal to present it as such.
+   */
+  pseudo_blocked?: boolean;
   artifacts?: string[];
   resume_count?: number;
   interrupted_at?: number;
@@ -55,6 +61,8 @@ export interface DispatchTaskOptions {
 export interface CompleteTaskOptions {
   outcome?: TaskOutcome;
   artifacts?: string[];
+  /** Mark a blocked reply as caused by the budget wrap-up (set by the host). */
+  pseudoBlocked?: boolean;
 }
 
 export interface ResumeTaskOptions {
@@ -301,6 +309,8 @@ export class TaskLedger {
       task.outcome = outcome;
       task.partial = outcome === "partial";
       if (outcome === "partial") task.partial_reply = reply;
+      if (outcome === "blocked" && options.pseudoBlocked === true) task.pseudo_blocked = true;
+      else delete task.pseudo_blocked;
       if (options.artifacts && options.artifacts.length > 0) task.artifacts = [...options.artifacts];
       task.wrap_up_requested = false;
       // A completed task must never look interrupted or half-notified.
@@ -321,11 +331,10 @@ export class TaskLedger {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
       if (!task) return;
       const observed = Math.max(0, Math.trunc(stepsUsed));
-      // A wrap-up can narrow the budget mid-run; the one extra final turn must
-      // not make the user-facing counter read "6 / 5".
-      task.steps_used = task.max_steps !== undefined
-        ? Math.min(observed, task.max_steps)
-        : observed;
+      // Never clamp to `max_steps`: a wrap-up can narrow the budget mid-run and
+      // the model may still produce over-budget turns. Hiding that as "1 / 1"
+      // was exactly what made the incident look like a normal wrap-up.
+      task.steps_used = Math.max(task.steps_used ?? 0, observed);
       result = this.publicTask(task);
     });
     return result;
@@ -414,6 +423,7 @@ export class TaskLedger {
       delete task.completed_at;
       delete task.partial;
       delete task.outcome;
+      delete task.pseudo_blocked;
       delete task.wrap_up_requested;
       delete task.interrupted_at;
       delete task.reminded_at;

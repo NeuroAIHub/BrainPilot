@@ -3,6 +3,11 @@ import type { TaskRecord } from "@brainpilot/protocol";
 import { applyTaskStateEdge } from "../contexts/SessionContext";
 import { reduceMessagesForEvent } from "../contexts/messageReducer";
 import type { ChatMessage } from "../contracts/backend";
+import {
+  expertGroupStepSummary,
+  isOverStepBudget,
+} from "../components/chat/expertGroupSummary";
+import { translate } from "../i18n/translate";
 
 const base: TaskRecord = {
   id: "task_000001",
@@ -29,6 +34,20 @@ describe("task ledger UI state", () => {
     expect(tasks[0]).toMatchObject({ status: "replied", partial: true, outcome: "partial" });
     tasks = applyTaskStateEdge(tasks, { op: "snapshot", tasks: [{ ...base, seq: 2, id: "task_000002" }] });
     expect(tasks.map((task) => task.id)).toEqual(["task_000002"]);
+  });
+
+  it("shows an over-budget task honestly instead of clamping steps to the budget", () => {
+    const over = { ...base, steps_used: 3, max_steps: 1 };
+    expect(isOverStepBudget(over)).toBe(true);
+    const zh = (key: string, vars?: Record<string, string | number>) =>
+      translate("zh-CN", key, vars);
+    expect(expertGroupStepSummary(over, "librarian", zh))
+      .toBe("librarian · 已用 3 / 1 步 · 超出预算");
+    // The ledger edge keeps the observed count; the UI must not re-clamp it.
+    const tasks = applyTaskStateEdge([], { op: "updated", task: over });
+    expect(tasks[0]!.steps_used).toBe(3);
+    expect(expertGroupStepSummary(base, "librarian", zh))
+      .toBe("librarian · 已用 0 / 36 步");
   });
 
   it("turns a task_progress event into one quiet progress row", () => {

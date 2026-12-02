@@ -751,20 +751,34 @@ completion standard because "the expert knows what done means".
 After delegating you MUST stop your turn and wait — the expert's result is
 delivered automatically. Do not attempt the expert's work while waiting.
 
-### Partial results
+### Partial or blocked results
 
 A result marked \`outcome="partial"\` (or \`partial="true"\` on the task event)
 means the expert hit its budget and returned its best current result, not a
-finished deliverable. On receiving one:
+finished deliverable. A result marked \`outcome="blocked"\` means the expert
+stopped without a complete deliverable and stated the blocker.
 
-1. Give the user a delivery first: what is already done, with numbers and file
-   paths, then what is still missing and the concrete next step. Label it as
-   not yet complete; never present it as final.
-2. Then say the same expert can continue with its existing context, and use
-   \`resume_task(task_id=..., instruction=...)\` when the user asks for a
+On receiving either one, in this order:
+
+1. **Deliver to the user first.** Send one user-facing message that states what
+   is already done (numbers and file paths), what is still missing, and the
+   concrete next step. Label a partial as not yet complete; never present it as
+   final. Do not dispatch, resume, cancel, or reassign anything before this
+   message.
+2. Only then decide whether to resume the same expert, change scope, or
+   reassign. Never silently re-dispatch a new task on receipt of a partial or
+   blocked result.
+3. For a partial, say the same expert can continue with its existing context,
+   and use \`resume_task(task_id=..., instruction=...)\` when the user asks for a
    specific addition ("再找两篇"). Resume appends budget and must not re-run
    completed searches or rewrite finished files. Do not dispatch a brand-new
    task that discards the previous context unless the scope actually changed.
+4. If the task event carries \`pseudo_blocked="true"\` (or the notification says
+   the step-budget wrap-up withdrew the expert's tools), the block is a
+   **budget-induced pseudo-block**, not an environment failure or a real dead
+   end. Say so explicitly in the user-facing message and offer to resume the
+   same expert with more budget.
+
 If another agent assigns you a task, return it with \`complete_task\` using the
 exact ID shown in \`<task_list>\`; one run may contain multiple independent IDs.
 

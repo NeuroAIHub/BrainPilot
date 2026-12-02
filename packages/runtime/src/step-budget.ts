@@ -18,6 +18,13 @@ export const PROGRESS_INTERVAL_STEPS = 5;
 export const WRAP_UP_REMAINING_STEPS = 2;
 /** Default appended budget when a partial task is resumed without an override. */
 export const DEFAULT_RESUME_STEPS = 12;
+/**
+ * Model turns tolerated AFTER the final instruction before the host aborts the
+ * run. Two over-budget turns are allowed so a slow provider can still settle the
+ * final `complete_task`; the third proves the model is ignoring the handoff and
+ * the host stops it. The abort path then writes one fallback partial.
+ */
+export const MAX_FINAL_OVERRUN_TURNS = 2;
 
 /**
  * Default per-expert soft budgets, in model turns.
@@ -65,8 +72,10 @@ export const WRAP_UP_NOTICE = (remaining: number): string =>
   `and move toward the deliverable. The next turn is your final handoff. [/SYSTEM-MESSAGE]`;
 
 export const FINAL_STEP_INSTRUCTION = (taskId: string): string =>
-  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. Tools other than complete_task are unavailable. ` +
-  `Do not call any other tool. Return your best current result now in exactly three sections, using these labels:\n` +
+  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. All tools except complete_task have been withdrawn. ` +
+  `A "Tool ... not found" / "not available" result means the tool is unavailable by budget design — this is NOT an ` +
+  `environment failure. Do not retry it, do not investigate the toolset, and do not open another turn: hand back directly. ` +
+  `Return your best current result now in exactly three sections, using these labels:\n` +
   `已完成：\n<what is actually done, with numbers and artifact paths>\n` +
   `还差什么：\n<what is still missing or unverified>\n` +
   `建议下一步：\n<the concrete next action, and who can do it>\n` +
@@ -94,6 +103,11 @@ export interface TurnBudgetDecision {
   allowedTools?: string[];
   /** True on the last affordable turn (host auto-completes partial after it). */
   final: boolean;
+  /**
+   * True when the model kept producing turns well past the final instruction.
+   * The host must abort the run and persist one fallback partial.
+   */
+  hardStop?: boolean;
 }
 
 interface BudgetState {
@@ -105,6 +119,8 @@ interface BudgetState {
   finalInjectedAt?: number;
   /** Budget generation whose final instruction was already injected. */
   finalInjectedForMax?: number;
+  /** One-shot latch so a failing abort cannot re-trigger every turn. */
+  hardStopIssued?: boolean;
   progressReportedAt?: number;
 }
 
@@ -205,12 +221,27 @@ export class StepBudgetTracker {
       // One final instruction per budget generation: after it is injected, the
       // following turn is the last one and must not queue another. A resume
       // raises `max`, which authorizes a new final instruction.
-      const shouldInject = state.finalInjectedForMax !== state.max && remaining > 0;
+      //
+      // The instruction MUST also go out when `remaining` is already 0: that is
+      // exactly the "先交付" click at 0 used steps (or a run that crossed the
+      // budget inside one tool loop). Suppressing it there left the model with
+      // only a vanishing toolset and no explanation.
+      const shouldInject = state.finalInjectedForMax !== state.max;
       if (shouldInject) {
         state.finalInjectedForMax = state.max;
         state.finalInjectedAt = state.used;
         void this.ledger.markFinalNotice(task.id, state.used).catch(() => {});
       }
+      // Count turns produced after the final instruction went out. The final
+      // handoff turn itself is overrun #1; three past it means the model is
+      // ignoring both the withdrawn tools and the instruction.
+      const overrunTurns = state.finalInjectedAt === undefined
+        ? 0
+        : state.used - state.finalInjectedAt;
+      const hardStop = state.finalInjectedForMax === state.max
+        && !state.hardStopIssued
+        && overrunTurns > MAX_FINAL_OVERRUN_TURNS;
+      if (hardStop) state.hardStopIssued = true;
       return {
         taskId: task.id,
         agent,
@@ -220,6 +251,7 @@ export class StepBudgetTracker {
         kind: "final",
         final: true,
         allowedTools: ["complete_task"],
+        ...(hardStop ? { hardStop: true } : {}),
         ...(shouldInject ? { followUp: FINAL_STEP_INSTRUCTION(task.id) } : {}),
       };
     }
@@ -300,11 +332,36 @@ export class StepBudgetTracker {
     state.progressReportedAt = state.used;
   }
 
-  /** Mark early wrap-up requested (task record already updated). */
-  requestWrapUp(task: TaskRecord): void {
+  /**
+   * Mark early wrap-up requested (task record already updated).
+   *
+   * `finalPrompted` is set by the idle path, which starts the final prompt
+   * itself. Recording that injection here prevents `turn_end` from queuing a
+   * second copy of the same instruction after the run completes.
+   */
+  requestWrapUp(task: TaskRecord, options: { finalPrompted?: boolean } = {}): void {
     const state = this.ensure(task);
     // The next turn is final even when many turns nominally remain.
     state.max = Math.min(state.max, state.used + 1);
+    if (options.finalPrompted) {
+      state.finalInjectedForMax = state.max;
+      state.finalInjectedAt = state.used;
+      void this.ledger.markFinalNotice(task.id, state.used).catch(() => {});
+    }
+  }
+
+  /**
+   * True while the current budget generation is in its wrap-up/final phase.
+   * Used to label a `blocked` reply caused by the host withdrawing tools as a
+   * budget-induced pseudo-block rather than a real dead end.
+   */
+  isFinalPhase(taskId: string): boolean {
+    const task = this.ledger.get(taskId);
+    if (!task) return false;
+    const state = this.ensure(task);
+    return task.wrap_up_requested === true
+      || state.finalInjectedForMax === state.max
+      || state.used >= state.max;
   }
 
   /**
@@ -335,17 +392,36 @@ export function extractReplyArtifacts(reply: string, limit = 20): string[] {
  * `已完成` section is the model's own last text, and the remaining sections say
  * explicitly that the work stopped at the budget boundary.
  */
-export function buildPartialReply(lastText: string | undefined, task: TaskRecord): string {
+export function buildPartialReply(
+  lastText: string | undefined,
+  task: TaskRecord,
+  budget?: { used: number; max: number },
+): string {
   const text = (lastText ?? "").trim();
+  const used = budget?.used ?? task.steps_used ?? 0;
+  const max = budget?.max ?? task.max_steps;
+  const overrun = max !== undefined && used > max ? used - max : 0;
   const hasSections = /已完成[:：]/.test(text) && /还差什么[:：]/.test(text) && /建议下一步[:：]/.test(text);
-  if (hasSections) return text;
-  const done = text || "预算用尽前没有产出可交付文本。";
+  if (hasSections) {
+    // Keep the model's own handoff, but never hide a budget overrun from the
+    // reader. The suffix is host metadata, not invented content.
+    if (overrun > 0 && !text.includes("超出步数预算")) {
+      return `${text}\n\n[预算收尾] 已用 ${used} / ${max} 步，超出 ${overrun} 步；模型在收尾后仍继续尝试不可用的工具，运行时已强制中止。`;
+    }
+    return text;
+  }
+  const done = text || "尚无可交付内容（预算结束前模型没有产出可交付文本）。";
+  const stopReason = overrun > 0
+    ? `任务 ${task.id} 超出步数预算（已用 ${used} / ${max} 步，超出 ${overrun} 步）。模型在收尾后仍继续尝试调用已不可用的工具，运行时已强制中止该次运行并交回停点前的最好结果，可能仍有未核验内容或未写出的文件。`
+    : task.wrap_up_requested === true
+      ? `任务 ${task.id} 按用户“先交付”请求在步数预算内收尾（已用 ${used} / ${max ?? "?"} 步），未调用 complete_task 声明 final。以上是停点前的最好结果，可能仍有未核验内容或未写出的文件。`
+      : `任务 ${task.id} 在步数预算内没有完成最终交付（已用 ${used} / ${max ?? "?"} 步，未调用 complete_task 声明 final）。以上是停点前的最好结果，可能仍有未核验内容或未写出的文件。`;
   return [
     "已完成：",
     done,
     "",
     "还差什么：",
-    `任务 ${task.id} 在步数预算内没有完成最终交付（未调用 complete_task 声明 final）。以上是停点前的最好结果，可能仍有未核验内容或未写出的文件。`,
+    stopReason,
     "",
     "建议下一步：",
     `请用户确认是否继续。续做会在同一专家、同一上下文上追加预算，保留已读材料与已写文件，不重复已完成的检索。`,

@@ -6,6 +6,7 @@ import { buildRenderItems } from "../../contexts/messageGroups";
 import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
 import { displayAgentName } from "./agentName";
+import { expertGroupStepSummary } from "./expertGroupSummary";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
@@ -618,13 +619,7 @@ function MessageStreamImpl({
     const partial = singleTask?.partial === true || singleTask?.outcome === "partial";
     const summary =
       item.agents.length === 1
-        ? singleTask?.max_steps !== undefined
-          ? t("chat.expertGroup.summarySteps", {
-              agent: singleName,
-              used: singleTask.steps_used ?? 0,
-              max: singleTask.max_steps,
-            })
-          : t("chat.expertGroup.summaryAgent", { agent: singleName })
+        ? expertGroupStepSummary(singleTask, singleName, t)
         : t("chat.expertGroup.summaryMulti", { n: item.agents.length });
     const summaryWithState = partial
       ? `${summary} · ${t("chat.expertGroup.partial")}`

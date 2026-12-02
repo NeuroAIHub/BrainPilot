@@ -19,6 +19,15 @@
  *     at all, so the UI still shows "waiting for the model"), then streams the
  *     normal reply. Stopping during the silence cancels the timer and ends the
  *     prompt with no events.
+ *   - contains "[[slow-expert:N]]": the same silence, but ONLY for a non-principal
+ *     session. Useful when a delegated task contract must pause its expert
+ *     without delaying the principal that dispatches it.
+ *   - contains "[[loop-forever:N tool:NAME {json} complete:partial delay:MS]]":
+ *     a realistic ReAct loop. After the host withdraws NAME, every turn still
+ *     runs, receives "Tool NAME not found", and produces another turn instead of
+ *     ending — exactly the real-Pi behaviour that used to hang the wrap-up.
+ *     `complete:partial|blocked`, when present, calls complete_task once the
+ *     tool is withdrawn (the normal, compliant path) and then stops.
  */
 import type { IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
 import type { ThinkingLevel } from "@brainpilot/protocol";
@@ -30,6 +39,8 @@ export const MOCK_WRITE_DENIED_CONTROL = "[[write-denied]]";
 export const MOCK_FAIL_NO_REASON_CONTROL = "[[fail-no-reason]]";
 /** `[[slow:N]]` — N seconds of complete event silence before the reply. */
 export const MOCK_SLOW_CONTROL_RE = /\[\[slow:(\d+(?:\.\d+)?)\]\]/;
+/** `[[slow-expert:N]]` — silence that only the non-principal expert honours. */
+export const MOCK_EXPERT_SLOW_CONTROL_RE = /\[\[slow-expert:(\d+(?:\.\d+)?)\]\]/;
 const MOCK_DENIED_WRITE_PATH = "/root/.bp-root/workspaces/mock-session/report.md";
 
 export interface MockSessionConfig {
@@ -49,7 +60,15 @@ const TOOL_RE = /\[\[tool:([a-zA-Z_0-9]+)\s*(\{.*?\})?\]\]/;
  * calls report_progress every fifth turn (verification fixture only).
  */
 const LOOP_RE = /\[\[loop:(\d+)\s+tool:([a-zA-Z_0-9]+)\s*(\{.*?\})?(?:\s+progress:(.+?))?(?:\s+delay:(\d+))?\]\]/;
-const MOCK_PARTIAL_TEXT =
+/**
+ * Real-Pi regression fixture. Unlike `[[loop:...]]`, it does NOT stop when the
+ * host withdraws the tool: it emits `Tool <name> not found` and starts another
+ * turn until the host aborts the run. Optional `complete:partial|blocked`
+ * models the compliant model that calls complete_task on its final turn.
+ */
+const LOOP_FOREVER_RE = /\[\[loop-forever:(\d+)\s+tool:([a-zA-Z_0-9]+)\s*(\{.*?\})?(?:\s+complete:(partial|blocked))?(?:\s+delay:(\d+))?\]\]/;
+const TASK_ID_RE = /task_id="([^"]+)"/;
+export const MOCK_PARTIAL_TEXT =
   "已完成：已拿到当前候选与元数据。\n\n还差什么：预算用尽，尚未完成最终核验与文件保存。\n\n建议下一步：确认后在同一专家上续做。";
 
 export class MockAgentSession implements IAgentSession {
@@ -59,6 +78,17 @@ export class MockAgentSession implements IAgentSession {
   /** Tools declared to the model; host budget can shrink this between turns. */
   private activeToolNames: Set<string>;
   private readonly initialToolNames: Set<string>;
+  /**
+   * Every prompt text the session received, including streamed follow-ups.
+   * Test-only observability: lets assertions prove the final instruction was
+   * injected exactly once even after the model overran the budget.
+   */
+  readonly history: string[] = [];
+  /** Tool-set changes, annotated with how many turns had completed. */
+  readonly restrictions: Array<{ tools: string[]; streaming: boolean; turnEnds: number }> = [];
+  /** Number of `abort()` calls; proves the budget hard-stop actually fired. */
+  abortCount = 0;
+  private turnEndCount = 0;
   /** Follow-ups injected while a loop is running (Pi-compatible queue). */
   private pendingFollowUps: string[] = [];
   private aborted = false;
@@ -75,6 +105,7 @@ export class MockAgentSession implements IAgentSession {
   }
 
   setActiveToolsByName(toolNames: string[]): void {
+    this.restrictions.push({ tools: [...toolNames], streaming: this.processing, turnEnds: this.turnEndCount });
     this.activeToolNames = new Set(toolNames.filter((name) => this.toolMap.has(name)));
   }
 
@@ -100,6 +131,7 @@ export class MockAgentSession implements IAgentSession {
   }
 
   private emit(e: PiAgentEvent): void {
+    if (e.type === "turn_end") this.turnEndCount += 1;
     for (const l of this.listeners) {
       try {
         l(e);
@@ -117,9 +149,11 @@ export class MockAgentSession implements IAgentSession {
     // Pi queues a follow-up into the in-flight run. Mirror that so the host's
     // turn_end injection does not recursively start a second run.
     if (this.processing && opts?.streamingBehavior === "followUp") {
+      this.history.push(text);
       this.pendingFollowUps.push(text);
       return;
     }
+    this.history.push(text);
     this.aborted = false;
     this.processing = true;
     try {
@@ -132,7 +166,8 @@ export class MockAgentSession implements IAgentSession {
   private async runPrompt(text: string): Promise<void> {
     // `[[slow:N]]` must delay the FIRST event, not just the text: the UI's
     // "waiting for the model" state ends on the first event of the run.
-    const slow = MOCK_SLOW_CONTROL_RE.exec(text);
+    const slow = MOCK_SLOW_CONTROL_RE.exec(text)
+      ?? (this.cfg.agentName === "principal" ? null : MOCK_EXPERT_SLOW_CONTROL_RE.exec(text));
     if (slow) {
       const seconds = Number(slow[1]);
       if (Number.isFinite(seconds) && seconds > 0) await this.sleep(seconds * 1000);
@@ -158,15 +193,23 @@ export class MockAgentSession implements IAgentSession {
     // Stream a short assistant message.
     const msg = { role: "assistant", content: [] as Array<{ type: string; text?: string }> };
     this.emit({ type: "message_start", message: { ...msg } });
+    // Verification fixture: the principal quotes the expert's three-section
+    // handoff in its user-facing delivery, so the partial is visible in the UI.
+    const partialEvent = /<task_event[^>]*outcome="partial"[^>]*>([\s\S]*?)<\/task_event>/.exec(text)?.[1]?.trim();
     const script = this.cfg.scriptText ?? (
       text.includes(MOCK_WRITE_DENIED_CONTROL)
         ? "明白，我把这段结论写进报告里。"
         : text.includes(MOCK_FAIL_NO_REASON_CONTROL)
           ? "我继续跑下一步。"
-          : text.includes('outcome="partial"') && this.cfg.agentName === "principal"
-            // Verification fixture: show the required partial-first delivery.
-            ? "先交付当前结果：librarian 已找到候选并核验了一部分，任务尚未完成。还差的核验和写作已列在它的交回里；可以让我在同一专家上继续。"
-            : `mock reply from ${this.cfg.agentName}`
+          : text.includes('pseudo_blocked="true"') && this.cfg.agentName === "principal"
+            // Verification fixture: a budget pseudo-block must be delivered
+            // first and labelled as a budget artifact, not an environment fault.
+            ? "先交付当前结果：librarian 已找到部分候选并写在 docs/reports/x.md。这次阻断是预算收尾造成的伪阻断，不是环境故障；还差的核验可以让我在同一专家上续做。"
+            : text.includes('outcome="partial"') && this.cfg.agentName === "principal"
+              // Verification fixture: show the required partial-first delivery,
+              // quoting the expert's own three-section handoff.
+              ? `先交付当前结果：\n\n${partialEvent || "librarian 已找到候选并核验了一部分，任务尚未完成。"}\n\n以上是当前成果；还差的核验和写作已列在交回里。可以让我在同一专家上继续。`
+              : `mock reply from ${this.cfg.agentName}`
     );
     for (const chunk of script.match(/.{1,8}/g) ?? [script]) {
       if (this.aborted) break;
@@ -264,7 +307,9 @@ export class MockAgentSession implements IAgentSession {
     // it. Once the requested tool leaves the active set, the loop stops and the
     // final text is the forced three-section handoff.
     const loop = this.cfg.agentName === "principal" ? null : LOOP_RE.exec(text);
+    let loopRan = false;
     if (loop && !this.aborted) {
+      loopRan = true;
       const total = Math.max(1, Math.min(200, Number(loop[1]) || 1));
       const loopTool = loop[2]!;
       const loopArgs = loop[3] ? safeJson(loop[3]) : {};
@@ -314,9 +359,111 @@ export class MockAgentSession implements IAgentSession {
       }
     }
 
+    // Real-Pi regression loop: keep producing turns after the tool is
+    // withdrawn, exactly like a model that answers "Tool X not found" by trying
+    // again. Only the host's hard stop ends this run (or an explicit
+    // complete_task when `complete:` is requested).
+    const forever = this.cfg.agentName === "principal" ? null : LOOP_FOREVER_RE.exec(text);
+    if (forever && !this.aborted) {
+      loopRan = true;
+      const total = Math.max(1, Math.min(200, Number(forever[1]) || 1));
+      const loopTool = forever[2]!;
+      const loopArgs = forever[3] ? safeJson(forever[3]) : {};
+      const completeMode = forever[4] as "partial" | "blocked" | undefined;
+      const delayMs = Math.max(0, Math.min(5_000, Number(forever[5]) || 0));
+      const taskId = TASK_ID_RE.exec(text)?.[1];
+      for (let turn = 2; turn <= total && !this.aborted; turn += 1) {
+        if (this.pendingFollowUps.length > 0) this.pendingFollowUps.shift();
+        this.emit({ type: "turn_start" });
+        const toolActive = this.isToolActive(loopTool);
+        const toolCallId = `tc_${loopTool}_forever_${turn}_${Date.now()}`;
+        this.emit({ type: "tool_execution_start", toolCallId, toolName: loopTool, args: loopArgs });
+        if (toolActive) {
+          const tool = this.toolMap.get(loopTool);
+          try {
+            const res = await tool!.execute(loopArgs);
+            this.emit({
+              type: "tool_execution_end",
+              toolCallId,
+              toolName: loopTool,
+              result: res.content.map((c) => c.text).join(""),
+              isError: res.isError ?? false,
+            });
+          } catch (err) {
+            this.emit({
+              type: "tool_execution_end",
+              toolCallId,
+              toolName: loopTool,
+              result: String((err as Error).message),
+              isError: true,
+            });
+          }
+        } else {
+          // The exact shape real Pi reports for a tool that is no longer
+          // declared. The mock keeps going on purpose.
+          this.emit({
+            type: "tool_execution_end",
+            toolCallId,
+            toolName: loopTool,
+            result: `Tool ${loopTool} not found`,
+            isError: true,
+          });
+        }
+        const script = toolActive
+          ? `mock loop turn ${turn}: still calling ${loopTool}`
+          : "已找到部分候选并写入 docs/reports/x.md，但尚未完成最终核验。";
+        const msg = { role: "assistant", content: [] as Array<{ type: string; text?: string }> };
+        this.emit({ type: "message_start", message: { ...msg } });
+        if (!this.aborted) {
+          this.emit({
+            type: "message_update",
+            message: { ...msg },
+            assistantMessageEvent: { type: "text_delta", delta: script },
+          });
+        }
+        this.emit({
+          type: "message_end",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: script }],
+            usage: { input: 10, output: Math.max(1, Math.ceil(script.length / 4)), totalTokens: 10 + Math.max(1, Math.ceil(script.length / 4)) },
+          },
+        });
+        this.emit({ type: "turn_end" });
+        if (!toolActive && completeMode) {
+          const complete = this.toolMap.get("complete_task");
+          if (complete && taskId) {
+            const completeId = `tc_complete_${turn}_${Date.now()}`;
+            const completeArgs = {
+              task_id: taskId,
+              outcome: completeMode,
+              reply: completeMode === "partial"
+                ? MOCK_PARTIAL_TEXT
+                : "已完成：已找到部分候选。\n还差什么：预算收尾前无法继续。\n建议下一步：确认后在同一专家上续做。",
+            };
+            this.emit({ type: "tool_execution_start", toolCallId: completeId, toolName: "complete_task", args: completeArgs });
+            const res = await complete.execute(completeArgs);
+            this.emit({
+              type: "tool_execution_end",
+              toolCallId: completeId,
+              toolName: "complete_task",
+              result: res.content.map((c) => c.text).join(""),
+              isError: res.isError ?? false,
+            });
+          }
+          break;
+        }
+        if (this.aborted) break;
+        if (delayMs > 0) {
+          await this.sleep(delayMs);
+          if (this.aborted) break;
+        }
+      }
+    }
+
     // Leaf sessions have one mandatory delivery channel. Auto-submit in mock
     // mode so lifecycle tests do not depend on model tool-selection behavior.
-    if (!m && !loop && !this.aborted) {
+    if (!m && !loop && !forever && !this.aborted) {
       const submit = this.toolMap.get("submit_result");
       if (submit) {
         await submit.execute({
@@ -331,11 +478,14 @@ export class MockAgentSession implements IAgentSession {
       }
     }
 
-    this.emit({ type: "turn_end" });
+    // A loop turn already emitted its own turn_end. Emitting another here was
+    // double-counting the last turn in the budget tracker.
+    if (!loopRan) this.emit({ type: "turn_end" });
     this.emit({ type: "agent_end", messages: [], willRetry: false });
   }
 
   async abort(): Promise<void> {
+    this.abortCount += 1;
     this.aborted = true;
     this.cancelSleep();
   }

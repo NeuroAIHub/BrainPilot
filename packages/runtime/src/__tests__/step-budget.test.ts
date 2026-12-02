@@ -97,6 +97,38 @@ describe("StepBudgetTracker", () => {
     tracker.requestWrapUp(initial);
     expect(tracker.noteTurnEnd("librarian")?.kind).toBe("final");
   });
+
+  it("injects the final instruction even when remaining is already zero", () => {
+    const tracker = new StepBudgetTracker(ledgerWith([task({ max_steps: 1, steps_used: 0 })]));
+    const final = tracker.noteTurnEnd("librarian");
+    expect(final).toMatchObject({ kind: "final", used: 1, remaining: 0, final: true });
+    expect(final?.followUp).toContain("step-budget-final");
+    expect(final?.followUp).toContain("environment failure");
+    // The same budget generation must never queue a second copy.
+    const next = tracker.noteTurnEnd("librarian");
+    expect(next?.followUp).toBeUndefined();
+  });
+
+  it("does not inject a second final instruction after the idle wrap-up prompt", () => {
+    const initial = task({ max_steps: 12, steps_used: 3 });
+    const tracker = new StepBudgetTracker(ledgerWith([initial]));
+    tracker.requestWrapUp(initial, { finalPrompted: true });
+    const final = tracker.noteTurnEnd("librarian");
+    expect(final).toMatchObject({ kind: "final", used: 4, remaining: 0 });
+    expect(final?.followUp).toBeUndefined();
+  });
+
+  it("hard-stops only after more than two turns past the final instruction", () => {
+    const tracker = new StepBudgetTracker(ledgerWith([task({ max_steps: 1, steps_used: 0 })]));
+    tracker.noteTurnEnd("librarian"); // injection at used=1
+    expect(tracker.noteTurnEnd("librarian")?.hardStop).toBeUndefined(); // +1
+    expect(tracker.noteTurnEnd("librarian")?.hardStop).toBeUndefined(); // +2
+    const stop = tracker.noteTurnEnd("librarian"); // +3
+    expect(stop).toMatchObject({ used: 4, hardStop: true, final: true });
+    expect(stop?.followUp).toBeUndefined();
+    // The latch prevents abort storms if the run drains more events.
+    expect(tracker.noteTurnEnd("librarian")?.hardStop).toBeUndefined();
+  });
 });
 
 describe("partial handoff text", () => {
@@ -112,6 +144,19 @@ describe("partial handoff text", () => {
   it("keeps a model-authored three-section reply", () => {
     const authored = "已完成：5 篇\n还差什么：2 篇\n建议下一步：续做";
     expect(buildPartialReply(authored, task())).toBe(authored);
+  });
+
+  it("names the budget overrun and never invents deliverable content", () => {
+    const reply = buildPartialReply(undefined, task({ max_steps: 1, steps_used: 3 }), {
+      used: 3,
+      max: 1,
+    });
+    expect(reply).toContain("尚无可交付内容");
+    expect(reply).toContain("已用 3 / 1 步");
+    expect(reply).toContain("超出 2 步");
+    expect(reply).toContain("已完成：");
+    expect(reply).toContain("还差什么：");
+    expect(reply).toContain("建议下一步：");
   });
 
   it("extracts workspace artifact paths without inventing others", () => {
