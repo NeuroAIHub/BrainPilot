@@ -17,6 +17,9 @@ history, follow the comparison links for each version.
 - Add a three-step onboarding card, a 32K context preset, and a flagged hint for sandbox-local addresses in hosted mode.
 - Rebuild the documentation site (start, guides, concepts, reference, tutorials, troubleshooting, contributing) in English and Chinese.
 - Add regression suites for 12 production error classes and 9 user-reported problems.
+- Record agent steps in the Process view automatically: which expert was delegated to, which kind of tools ran, and which files were written. Process rows, tool rows and expert messages in a conversation show icons.
+- Give expert tasks a step budget. An expert writes a short progress note every few steps and wraps up before the budget runs out, then hands back what is done, what is still missing, and a suggested next step. Choose **Deliver now** while a task runs, then ask the same expert to continue later without starting over.
+- Stop repeated work: the same query is not run twice, an external tool is skipped after two failures in a row, and an expert that receives a skill it cannot run is told to switch methods.
 
 ### Packaging and upgrade
 
@@ -27,7 +30,7 @@ history, follow the comparison links for each version.
 
 ### Release scope
 
-Pi SDK 1.7.0, in-conversation resources, page redesign, copy and error handling, tool argument fixes. Not included: per-conversation dataset selection, continue-or-terminate after a command timeout, an automatic retry after tool argument errors.
+Pi SDK 1.7.0, in-conversation resources, page redesign, copy and error handling, tool argument fixes, automatic process capture, expert task step budgets and resume. Not included: per-conversation dataset selection, continue-or-terminate after a command timeout, an automatic retry after tool argument errors.
 
 ## [0.2.3] - 2026-09-08
 
