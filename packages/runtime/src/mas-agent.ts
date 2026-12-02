@@ -58,6 +58,23 @@ export type ToolInterruptResult = {
   reason?: "already_finished" | "not_cancellable" | "timeout";
 };
 
+export interface TraceToolStartInfo {
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  startedAt: number;
+  runId?: string;
+}
+
+export interface TraceToolEndInfo {
+  toolCallId: string;
+  toolName: string;
+  result: unknown;
+  isError: boolean;
+  durationMs: number;
+  runId?: string;
+}
+
 export interface MasAgentPromptOptions {
   /** Whether a run failure is final from the user's perspective. */
   terminalErrors?: boolean;
@@ -168,6 +185,9 @@ export interface MasAgentOpts {
    * per-session total, push a session_state frame, and persist usage.json.
    */
   onUsage?: (name: string, delta: TokenUsage, cumulative: TokenUsage) => void;
+  /** Deterministic Process-view capture; host-owned and best-effort. */
+  onTraceToolStart?: (info: TraceToolStartInfo) => void;
+  onTraceToolEnd?: (info: TraceToolEndInfo) => void;
   /**
    * Idle, not wall-clock, bound for one provider turn. The timer restarts on
    * every Pi event and pauses while tools run, so a long but active turn is
@@ -471,6 +491,18 @@ export class MasAgent {
     this.bus.emit(
       ev.toolCallResult(ctx, toolCallId, resultStr, interrupted || isError, `tool-result:${toolCallId}`),
     );
+    try {
+      this.opts.onTraceToolEnd?.({
+        toolCallId,
+        toolName: started.toolName,
+        result,
+        isError,
+        durationMs,
+        runId: ctx.runId,
+      });
+    } catch {
+      // Trace capture must never break tool completion.
+    }
     started.complete();
     this.emitStateUpdate();
 
@@ -1185,6 +1217,17 @@ export class MasAgent {
           recordSkillCall(this.cumulativeStats.skills, t.args);
         }
         this.bus.emit(ev.toolCallStart(ctx, t.toolCallId, t.toolName, this.currentMessageId));
+        try {
+          this.opts.onTraceToolStart?.({
+            toolCallId: t.toolCallId,
+            toolName: t.toolName,
+            args,
+            startedAt: this.activeToolCalls.get(t.toolCallId)?.startedAt ?? Date.now(),
+            runId: ctx.runId,
+          });
+        } catch {
+          // Trace capture must never break a tool call.
+        }
         const argsStr = safeStringify(t.args);
         if (argsStr) this.bus.emit(ev.toolCallArgs(ctx, t.toolCallId, argsStr));
         const usage = domainResourceUsageOnStart(t.toolName, args);

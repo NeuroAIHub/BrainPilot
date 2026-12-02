@@ -51,6 +51,7 @@ import {
   type TaskRecord,
 } from "./task-ledger.js";
 import { GraphOfTrace } from "./trace.js";
+import { AutoTraceRecorder } from "./auto-trace.js";
 import { WorkspaceCheckpointStore } from "./workspace-checkpoints.js";
 import { MasAgent, addUsage, emptyTokenUsage } from "./mas-agent.js";
 import {
@@ -349,6 +350,8 @@ interface SessionEntry {
   bus: EventBus;
   taskLedger: TaskLedger;
   trace: GraphOfTrace;
+  /** Deterministic operational steps captured for the Process view. */
+  autoTrace: AutoTraceRecorder;
   subagents: SubagentManager;
   checkpoints: WorkspaceCheckpointStore;
   workspaceOperationActive: boolean;
@@ -1592,6 +1595,7 @@ export class SessionManager {
         bus.emit(ev.custom({ sessionId: id }, CUSTOM_EVENT.TRACE_DELTA, delta));
       },
     );
+    const autoTrace = new AutoTraceRecorder(trace, bus);
     const checkpoints = new WorkspaceCheckpointStore(
       id,
       this.workspaceDir(id),
@@ -1671,6 +1675,7 @@ export class SessionManager {
       bus,
       taskLedger,
       trace,
+      autoTrace,
       subagents,
       checkpoints,
       workspaceOperationActive: false,
@@ -2847,6 +2852,20 @@ export class SessionManager {
         this.touch(entry);
         this.emitSessionState(entry);
         void this.writeUsage(entry);
+      },
+      onTraceToolStart: (info) => {
+        try {
+          entry.autoTrace.onToolStart({ ...info, agent: name });
+        } catch {
+          // Automatic trace capture must never break a tool call.
+        }
+      },
+      onTraceToolEnd: (info) => {
+        try {
+          entry.autoTrace.onToolEnd({ ...info, agent: name });
+        } catch {
+          // Automatic trace capture must never break a tool call.
+        }
       },
       // Per-run stats: append a RunStats entry, refresh the per-agent
       // cumulative snapshot, recompute the session `total`, and persist

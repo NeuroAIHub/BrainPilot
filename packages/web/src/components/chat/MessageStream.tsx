@@ -11,6 +11,8 @@ import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
 import { formatToolName, formatPayload } from "../../utils/toolDisplay";
+import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
+import { getAgentIcon } from "../session/agentNetworkShared";
 import { formatElapsed } from "../../utils/format";
 import { getChatScroll, setChatScroll, resolveScrollTop } from "./chatScrollMemory";
 import { findFailedPrompt } from "../../contexts/errorRecovery";
@@ -327,13 +329,13 @@ function MessageStreamImpl({
     );
   };
 
-  // Circular monogram avatar for an agent. Scales to any agent name; principal
-  // uses the info accent, expert agents the success/green accent. When
+  // Circular agent icon. Uses getAgentIcon so chat and the Agents view agree on
+  // each identity; principal uses the info accent, experts the success accent. When
   // `ghost` is set (a continuation row) the avatar is rendered as an invisible
   // placeholder so the body stays aligned but the monogram isn't repeated.
   const renderAvatar = (agent: string | undefined, isExpert: boolean, ghost = false) => {
     const name = agent || "principal";
-    const initial = name.charAt(0).toUpperCase() || "·";
+    const Icon = getAgentIcon(name);
     if (ghost) {
       return <div className="message-avatar message-avatar--ghost" aria-hidden="true" />;
     }
@@ -343,7 +345,7 @@ function MessageStreamImpl({
         aria-hidden="true"
         title={name}
       >
-        {initial}
+        <Icon size={14} aria-hidden="true" />
       </div>
     );
   };
@@ -483,6 +485,7 @@ function MessageStreamImpl({
       // #84: render a friendly tool name (mcp__server__tool → server · tool) and
       // un-escaped payloads. The raw name stays in `title` for debugging/copy.
       const friendly = t("chat.toolPrefix", { name: formatToolName(step.toolName) });
+      const ToolIcon = getToolIcon(step.toolName);
       const lifecycle = step.streaming
         ? ""
         : step.toolStatus && step.durationMs !== undefined
@@ -496,6 +499,7 @@ function MessageStreamImpl({
         <div className="activity-step" key={step.id}>
           <details>
             <summary title={step.toolName || undefined}>
+              <ToolIcon size={14} className="activity-step__icon" aria-hidden="true" />
               {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
               {friendly}{lifecycle}
             </summary>
@@ -549,18 +553,22 @@ function MessageStreamImpl({
 
   // A folded reasoning/tool activity block. Extracted so it renders identically
   // at the top level and nested inside an expert group (#219).
-  const renderActivityBlock = (id: string, steps: ChatMessage[], streaming: boolean) => (
+  const renderActivityBlock = (id: string, steps: ChatMessage[], streaming: boolean) => {
+    const ActivityIcon = getActivityIcon(steps);
+    return (
     <div className="activity-block" key={id}>
       <details>
         <summary className="activity-summary" aria-label={t("chat.aria.expandThinking")}>
           {streaming ? <span className="activity-summary__dot" /> : null}
           <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
+          <ActivityIcon size={14} className="activity-summary__icon" aria-hidden="true" />
           <span className="activity-summary__subtitle">{activitySubtitle(steps, streaming)}</span>
         </summary>
         <div className="activity-steps">{steps.map(renderActivityStep)}</div>
       </details>
     </div>
-  );
+    );
+  };
 
   // Render one top-level or nested render item (single row or activity block).
   // expertGroup is handled by renderExpertGroup, not here.
@@ -580,6 +588,7 @@ function MessageStreamImpl({
   // mode) forces every group open.
   const renderExpertGroup = (item: Extract<(typeof renderItems)[number], { type: "expertGroup" }>) => {
     const count = item.items.length;
+    const GroupIcon = item.agents.length === 1 ? getAgentIcon(item.agents[0]!) : Users;
     const summary =
       item.agents.length === 1
         ? t("chat.expertGroup.summary", {
@@ -593,7 +602,7 @@ function MessageStreamImpl({
           <summary className="expert-group__summary" aria-label={t("chat.aria.expandExpert")}>
             {item.streaming ? <span className="activity-summary__dot" /> : null}
             <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
-            <Users size={13} className="expert-group__icon" aria-hidden="true" />
+            <GroupIcon size={13} className="expert-group__icon" aria-hidden="true" />
             <span className="activity-summary__subtitle">{summary}</span>
           </summary>
           <div className="expert-group__body">{item.items.map(renderItem)}</div>

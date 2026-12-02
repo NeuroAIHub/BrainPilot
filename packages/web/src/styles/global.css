@@ -1413,6 +1413,11 @@ button {
   font-size: 9px;
 }
 
+.trace-map-node__icon {
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
 .trace-empty {
   display: grid;
   min-height: 420px;
@@ -3805,6 +3810,11 @@ button.onboarding-card__step:focus-visible {
   transform: rotate(180deg);
 }
 
+.activity-summary__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .activity-summary__subtitle {
   flex: 1;
   min-width: 0;
@@ -4197,8 +4207,16 @@ button.onboarding-card__step:focus-visible {
 }
 
 .activity-step summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
   color: inherit;
+}
+
+.activity-step__icon {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 .activity-step pre {
@@ -12680,6 +12698,7 @@ button.onboarding-card__step:focus-visible {
 
 .trace-detail__technical > div {
   display: grid;
+  min-width: 0;
   grid-template-columns: minmax(100px, max-content) minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
@@ -12691,7 +12710,61 @@ button.onboarding-card__step:focus-visible {
 }
 
 .trace-detail__technical dd {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.trace-detail__technical .trace-technical-calls {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trace-technical-calls details {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  padding: 6px 8px;
+}
+
+.trace-technical-calls summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.trace-technical-calls summary small {
+  color: var(--color-text-muted);
+}
+
+.trace-detail__technical .trace-technical-calls > details > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.trace-technical-calls pre {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-code-bg);
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
