@@ -19,6 +19,7 @@ history, follow the comparison links for each version.
 - Add regression suites for 12 production error classes and 9 user-reported problems.
 - Record agent steps in the Process view automatically: which expert was delegated to, which kind of tools ran, and which files were written. Process rows, tool rows and expert messages in a conversation show icons.
 - Give expert tasks a step budget. An expert writes a short progress note every few steps and wraps up before the budget runs out, then hands back what is done, what is still missing, and a suggested next step. Choose **Deliver now** while a task runs, then ask the same expert to continue later without starting over.
+- Choose **Deliver now** or run out of budget and the expert wraps up within a turn or two, even if it keeps calling tools. Steps over budget stay visible. When a result is partial or blocked, BrainPilot gives you that handoff first, then decides whether to continue.
 - Stop repeated work: the same query is not run twice, an external tool is skipped after two failures in a row, and an expert that receives a skill it cannot run is told to switch methods.
 
 ### Packaging and upgrade
