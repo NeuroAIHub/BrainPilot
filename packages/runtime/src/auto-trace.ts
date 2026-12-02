@@ -385,7 +385,9 @@ export class AutoTraceRecorder {
       const value = event.value as { op?: string; task?: TaskRecord } | undefined;
       if (!value?.op || !value.task) return;
       if (value.op === "created") this.onTaskCreated(value.task);
-      else if (value.op === "replied" || value.op === "cancelled") this.onTaskUpdated(value.task);
+      else if (value.op === "replied" || value.op === "cancelled" || value.op === "resumed" || value.op === "updated") {
+        this.onTaskUpdated(value.task);
+      }
       return;
     }
     if (event.name === CUSTOM_EVENT.SUBAGENT_STATE) {
@@ -425,15 +427,21 @@ export class AutoTraceRecorder {
     const nodeId = this.delegations.get(task.id);
     if (!nodeId) return;
     const status = task.status === "replied"
-      ? "completed"
+      ? (task.outcome === "partial" || task.partial ? "partial" : "completed")
       : task.status === "cancelled"
         ? "cancelled"
         : "in_progress";
-    const artifacts = task.status === "replied" ? extractMentionedPaths(task.reply) : [];
+    const artifacts = task.status === "replied" ? extractMentionedPaths(task.reply) : (task.artifacts ?? []);
     if (task.status !== "pending" && this.delegationByAgent.get(task.assigned_to) === nodeId) {
       this.delegationByAgent.delete(task.assigned_to);
     }
+    const title = status === "partial"
+      ? `委派给 ${task.assigned_to}（未完成）`
+      : task.status === "pending" && (task.resume_count ?? 0) > 0
+        ? `续做：${task.assigned_to}`
+        : undefined;
     this.trace.updateNode(nodeId, {
+      ...(title ? { title } : {}),
       status,
       ...(artifacts.length ? { artifacts: artifacts.map((path) => ({ path, type: "file" })) } : {}),
       metadata: {
@@ -444,6 +452,11 @@ export class AutoTraceRecorder {
         to: task.assigned_to,
         taskStatus: task.status,
         task: task.content,
+        ...(task.outcome ? { outcome: task.outcome } : {}),
+        ...(task.partial ? { partial: true } : {}),
+        ...(task.resume_count ? { resumeCount: task.resume_count } : {}),
+        ...(task.steps_used !== undefined ? { stepsUsed: task.steps_used } : {}),
+        ...(task.max_steps !== undefined ? { maxSteps: task.max_steps } : {}),
         ...(task.reply !== undefined ? { reply: detail(task.reply) } : {}),
       },
       ...(status === "cancelled" ? { errorMessage: oneLine(task.reply ?? "任务已取消") } : {}),

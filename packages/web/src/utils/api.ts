@@ -936,6 +936,54 @@ export const api = {
       );
     },
 
+    /**
+     * Soft early delivery for one expert. The runtime keeps the running turn,
+     * makes the next step final, and returns the task as partial.
+     */
+    async wrapUp(
+      sessionId: string,
+      agent: string,
+      taskId?: string,
+    ): Promise<{ wrapped: boolean; task_id?: string; reason?: string }> {
+      if (runtimeConfig.useMockBackend) {
+        return { wrapped: true };
+      }
+      return handleJson<{ wrapped: boolean; task_id?: string; reason?: string }>(
+        await apiFetch(
+          `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/agents/${encodeURIComponent(agent)}/wrap-up`,
+          {
+            method: "POST",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify(taskId ? { task_id: taskId } : {}),
+          },
+        ),
+      );
+    },
+
+    /** Continue a partial/interrupted task with the same expert (same context). */
+    async resumeTask(
+      sessionId: string,
+      taskId: string,
+      opts: { additionalSteps?: number; instruction?: string } = {},
+    ): Promise<{ resumed: boolean; reason?: string }> {
+      if (runtimeConfig.useMockBackend) {
+        return { resumed: true };
+      }
+      return handleJson<{ resumed: boolean; reason?: string }>(
+        await apiFetch(
+          `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/tasks/${encodeURIComponent(taskId)}/resume`,
+          {
+            method: "POST",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...(opts.additionalSteps ? { additional_steps: opts.additionalSteps } : {}),
+              ...(opts.instruction ? { instruction: opts.instruction } : {}),
+            }),
+          },
+        ),
+      );
+    },
+
     async interruptTool(
       sessionId: string,
       toolCallId: string,

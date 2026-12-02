@@ -20,6 +20,7 @@ export function getStatusLabelKey(status: string): string | null {
   if (status === "running" || status === "in_progress") {
     return "trace.status.running";
   }
+  if (status === "partial") return "trace.status.partial";
   if (status === "failed" || status === "error") return "trace.status.failed";
   if (status === "cancelled" || status === "interrupted") return "trace.status.cancelled";
   if (status === "pending" || status === "queued") return "trace.status.pending";

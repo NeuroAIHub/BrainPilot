@@ -65,6 +65,11 @@ export interface QueryResultEntry {
   score: number;
   matched_fields: string[];
   matched_terms: string[];
+  /** Execution prerequisites detected in the skill body (currently "bash"). */
+  requires_tools?: string[];
+  /** True when this agent lacks a required tool, so executing the skill will fail. */
+  unavailable?: boolean;
+  capability_notice?: string;
 }
 
 export interface QueryResult {
@@ -303,11 +308,51 @@ function jsonText(value: unknown): string {
  * Pure search/browse implementation. Throws on any error path so the wrapping
  * Pi tool surfaces a real failure (matching the runtime's tool-error contract).
  */
+export interface SkillCapabilityOptions {
+  allowedSkillIds?: ReadonlySet<string>;
+  /** Builtin tools this agent actually has (read/write/grep/find/glob/bash/...). */
+  builtinTools?: readonly string[];
+}
+
+/**
+ * Detect the concrete execution prerequisites a skill body assumes. The
+ * production incident loaded Europe PMC/OpenAlex skills that told the librarian
+ * to `uv run scripts/...` even though it had no bash, so it spent ~2 minutes
+ * searching the filesystem for those scripts.
+ */
+export function skillRequiredTools(content: string): string[] {
+  const needsShell =
+    /\buv\s+run\b/i.test(content) ||
+    /(?:python3?|bash|sh|node|Rscript)\s+(?:\.\/)?scripts\//i.test(content) ||
+    /```(?:bash|sh|shell)\b/i.test(content) ||
+    /\b(?:chmod|chown|mkdir -p|export [A-Z_]+=)/.test(content);
+  return needsShell ? ["bash"] : [];
+}
+
+export function skillCapabilityNotice(required: readonly string[], builtinTools: readonly string[] | undefined): string | undefined {
+  if (required.length === 0) return undefined;
+  if (builtinTools === undefined) return undefined;
+  const have = new Set(builtinTools);
+  const missing = required.filter((tool) => !have.has(tool));
+  if (missing.length === 0) return undefined;
+  return (
+    `\n\n[CAPABILITY-MISMATCH] You do not have the tool(s) this skill requires: ${missing.join(", ")}. ` +
+    `You cannot execute this skill's ${missing.includes("bash") ? "shell/`uv run`/script" : "required"} steps, and you must not search the filesystem for its scripts. ` +
+    `Use a tool you do have for the same goal (for example an available MCP search/extract tool), or state in your partial handoff that an engineer with ${missing.join("/")} must run it.`
+  );
+}
+
+function annotateSkillBody(body: string, builtinTools: readonly string[] | undefined): string {
+  const notice = skillCapabilityNotice(skillRequiredTools(body), builtinTools);
+  return notice ? `${body}${notice}` : body;
+}
+
 export async function searchSkills(
   base: string,
   args: SkillSearchArgs,
-  options: { allowedSkillIds?: ReadonlySet<string> } = {},
+  options: SkillCapabilityOptions = {},
 ): Promise<string> {
+  const builtinTools = options.builtinTools;
   const allowed = options.allowedSkillIds;
   if (!(await exists(base))) {
     throw new Error(`skills router base does not exist: ${base}`);
@@ -337,7 +382,7 @@ export async function searchSkills(
           if (!isRouterSkillAllowed(`${cat}/${skillName}`, allowed)) continue;
           const candidate = join(baseAbs, cat, skillName, "SKILL.md");
           if (await exists(candidate)) {
-            return await readFile(candidate, "utf8");
+            return annotateSkillBody(await readFile(candidate, "utf8"), builtinTools);
           }
         }
       }
@@ -358,14 +403,26 @@ export async function searchSkills(
     const topk = typeof args.topk === "number" && args.topk > 0 ? Math.floor(args.topk) : 5;
     const scored = skills
       .map((skill) => ({ skill, ...scoreSkill(skill, kws) }))
-      .filter(({ score }) => score > 0);
+      .filter(({ score }) => score > 0)
+      .map((entry) => ({ ...entry, required: [] as string[] }));
     scored.sort((a, b) => b.score - a.score || a.skill.name.localeCompare(b.skill.name));
     const top = scored.slice(0, topk);
-    const result: QueryResult = {
-      keywords: kws,
-      total_matched: scored.length,
-      returned: top.length,
-      results: top.map(({ skill, score, matchedFields, matchedTerms }) => ({
+    // Read the actual SKILL.md body for the returned candidates: command
+    // prerequisites live in the instructions, not in the one-line description.
+    const enriched = await Promise.all(top.map(async ({ skill, score, matchedFields, matchedTerms }) => {
+      let required: string[] = [];
+      const firstPath = skill.relative_paths[0];
+      if (firstPath) {
+        try {
+          required = skillRequiredTools(
+            await readFile(join(baseAbs, ...firstPath.split("/"), "SKILL.md"), "utf8"),
+          );
+        } catch {
+          /* unreadable body → no capability claim */
+        }
+      }
+      const notice = skillCapabilityNotice(required, builtinTools);
+      return {
         name: skill.name,
         description: skill.description,
         relative_paths: skill.relative_paths,
@@ -373,7 +430,15 @@ export async function searchSkills(
         score,
         matched_fields: matchedFields,
         matched_terms: matchedTerms,
-      })),
+        ...(required.length ? { requires_tools: required } : {}),
+        ...(notice ? { unavailable: true, capability_notice: notice.trim() } : {}),
+      };
+    }));
+    const result: QueryResult = {
+      keywords: kws,
+      total_matched: scored.length,
+      returned: enriched.length,
+      results: enriched,
     };
     return jsonText(result);
   }
@@ -448,7 +513,8 @@ export async function searchSkills(
     if (!isRouterSkillAllowed(displayPath, allowed)) {
       throw new Error("path is not available in this conversation");
     }
-    return await readFile(target, "utf8");
+    const body = await readFile(target, "utf8");
+    return /\bSKILL\.md$/i.test(target) ? annotateSkillBody(body, builtinTools) : body;
   }
   throw new Error(`path is neither a file nor a directory: '${args.relative_path}'`);
 }
@@ -508,7 +574,10 @@ export function createSkillSearchTool(deps: ToolDeps): SystemTool {
       const text = await searchSkills(
         deps.routerSkillsDir,
         params as unknown as SkillSearchArgs,
-        deps.skillAllowlist ? { allowedSkillIds: deps.skillAllowlist } : {},
+        {
+          ...(deps.skillAllowlist ? { allowedSkillIds: deps.skillAllowlist } : {}),
+          ...(deps.builtinTools ? { builtinTools: deps.builtinTools } : {}),
+        },
       );
       return { content: [{ type: "text", text }] };
     },

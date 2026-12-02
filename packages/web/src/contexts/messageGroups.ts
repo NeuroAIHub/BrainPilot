@@ -78,7 +78,7 @@ export function stripInternalToolMessages(messages: ChatMessage[]): ChatMessage[
  */
 function isStandalone(message: ChatMessage): boolean {
   if (message.role === "user") return true;
-  if (message.kind === "error" || message.kind === "status" || message.kind === "hook") return true;
+  if (message.kind === "error" || message.kind === "status" || message.kind === "hook" || message.kind === "progress") return true;
   // 修正6 — new-UI kinds each render as their own standalone card.
   if (message.kind === "system_message" || message.kind === "ask_user" || message.kind === "auto_retry") return true;
   if (message.role === "assistant" && (message.kind === "text" || message.kind === undefined)) return true;

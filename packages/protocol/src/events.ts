@@ -309,6 +309,8 @@ export const CUSTOM_EVENT = {
   TRACE_NODE: "trace_node",
   TRACE_DELTA: "trace_delta",
   TASK_STATE: "task_state",
+  /** One expert-authored progress sentence (task_progress value). */
+  TASK_PROGRESS: "task_progress",
   COMPACTION: "compaction",
   /** Auditable, content-free domain tool / skill usage edge. */
   DOMAIN_RESOURCE_USAGE: "domain_resource_usage",
@@ -321,6 +323,15 @@ export const CUSTOM_EVENT = {
 export const TaskStatusSchema = z.enum(["pending", "replied", "cancelled"]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
+/**
+ * Terminal quality of a task reply. `partial` means the expert returned its
+ * best current result because a step budget / wrap-up request was reached; the
+ * task is still `status:"replied"` so older consumers keep working, but the
+ * principal and UI must not present it as final.
+ */
+export const TaskOutcomeSchema = z.enum(["final", "partial", "blocked"]);
+export type TaskOutcome = z.infer<typeof TaskOutcomeSchema>;
+
 export const TaskRecordSchema = z.object({
   id: z.string(),
   seq: z.number().int().positive(),
@@ -331,14 +342,49 @@ export const TaskRecordSchema = z.object({
   reply: z.string().optional(),
   created_at: z.number().nonnegative(),
   completed_at: z.number().nonnegative().optional(),
+  // --- v0.3.0 step budget / partial handoff (all optional, back-compatible) ---
+  /** Soft model-turn budget for this task; absent on records from older runtimes. */
+  max_steps: z.number().int().positive().optional(),
+  /** Model turns consumed so far. Counted at the task level and persisted. */
+  steps_used: z.number().int().nonnegative().optional(),
+  /** Set when the user/principal asked for early delivery. */
+  wrap_up_requested: z.boolean().optional(),
+  /** True iff the expert returned `outcome:"partial"` (never a final result). */
+  partial: z.boolean().optional(),
+  outcome: TaskOutcomeSchema.optional(),
+  /** Workspace artifact paths named by the expert on handoff. */
+  artifacts: z.array(z.string()).optional(),
+  /** Number of resume transitions (replied/interrupted → pending). */
+  resume_count: z.number().int().nonnegative().optional(),
+  /** Timestamp of the last user/principal interrupt while this task was pending. */
+  interrupted_at: z.number().nonnegative().optional(),
+  /** Timestamp of the last resume transition. */
+  resumed_at: z.number().nonnegative().optional(),
 }).strict();
 export type TaskRecord = z.infer<typeof TaskRecordSchema>;
 
 export const TaskStateValueSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("snapshot"), tasks: z.array(TaskRecordSchema) }).strict(),
-  z.object({ op: z.enum(["created", "replied", "cancelled"]), task: TaskRecordSchema }).strict(),
+  z.object({ op: z.enum(["created", "replied", "cancelled", "resumed", "updated"]), task: TaskRecordSchema }).strict(),
 ]);
 export type TaskStateValue = z.infer<typeof TaskStateValueSchema>;
+
+/**
+ * `CUSTOM.name = "task_progress"` — one expert-authored progress sentence.
+ *
+ * The summary is written by the expert (via the `report_progress` tool), not
+ * assembled from a render count, so it can say what was done and with what
+ * numbers. The UI renders it as one quiet line inside that expert's group.
+ */
+export const TaskProgressValueSchema = z.object({
+  task_id: z.string(),
+  agent: z.string(),
+  step: z.number().int().nonnegative(),
+  max_steps: z.number().int().positive().optional(),
+  summary: z.string(),
+  created_at: z.number().nonnegative(),
+});
+export type TaskProgressValue = z.infer<typeof TaskProgressValueSchema>;
 
 /**
  * Normalized resource-use event. Queries, skill bodies, tool results, and

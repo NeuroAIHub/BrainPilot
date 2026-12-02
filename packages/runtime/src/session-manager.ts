@@ -47,9 +47,22 @@ import { HistoryReadError, pendingUserInputs, readHistoryPage, type HistoryPage 
 import {
   TaskLedger,
   TASK_CONTEXT_MAX_CHARS,
+  type CompleteTaskOptions,
+  type DispatchTaskOptions,
+  type ResumeTaskResult,
   type TaskNotification,
   type TaskRecord,
 } from "./task-ledger.js";
+import {
+  DEFAULT_RESUME_STEPS,
+  StepBudgetTracker,
+  buildPartialReply,
+  defaultStepBudget,
+  extractReplyArtifacts,
+  FINAL_STEP_INSTRUCTION,
+  normalizeStepBudget,
+} from "./step-budget.js";
+import { ToolCallGuard } from "./tool-call-guard.js";
 import { GraphOfTrace } from "./trace.js";
 import { AutoTraceRecorder } from "./auto-trace.js";
 import { WorkspaceCheckpointStore } from "./workspace-checkpoints.js";
@@ -349,6 +362,10 @@ interface SessionEntry {
   lastActivityAt: number;
   bus: EventBus;
   taskLedger: TaskLedger;
+  /** Task-level soft step budgets / forced partial handoff. */
+  stepBudget: StepBudgetTracker;
+  /** Duplicate-call cache + external-tool circuit breaker. */
+  toolGuard: ToolCallGuard;
   trace: GraphOfTrace;
   /** Deterministic operational steps captured for the Process view. */
   autoTrace: AutoTraceRecorder;
@@ -1582,6 +1599,8 @@ export class SessionManager {
 
     const bus = new EventBus({ persistPath: persistBase ? join(persistBase, "events.jsonl") : undefined });
     const taskLedger = new TaskLedger(id, persistBase ? join(persistBase, "tasks.json") : undefined);
+    const stepBudget = new StepBudgetTracker(taskLedger);
+    const toolGuard = new ToolCallGuard();
     // #79: push every trace mutation to the SSE stream as CUSTOM:trace_node so
     // the web Graph of Trace updates live instead of polling. The store stays
     // bus-agnostic; the manager owns the wire shape.
@@ -1674,6 +1693,8 @@ export class SessionManager {
       lastActivityAt,
       bus,
       taskLedger,
+      stepBudget,
+      toolGuard,
       trace,
       autoTrace,
       subagents,
@@ -1736,6 +1757,7 @@ export class SessionManager {
         this.sessions.delete(id);
         throw err;
       }
+      stepBudget.hydrate(taskLedger.list());
       await this.loadTrace(entry);
       // Rehydrate cumulative token usage so the running total survives restarts.
       await this.loadUsage(entry);
@@ -2335,6 +2357,7 @@ export class SessionManager {
     if (!entry) return false;
     const wholeSession = agentName === undefined;
     const targets = agentName ? [entry.agents.get(agentName)].filter(Boolean) : [...entry.agents.values()];
+    await entry.taskLedger.markInterrupted(targets.map((agent) => agent!.name));
     const directChild = agentName ? entry.subagents.list().find((child) => child.id === agentName) : undefined;
     const hasSubagentActivity = directChild
       ? directChild.status === "queued" || directChild.status === "waiting_for_capacity" || directChild.status === "running"
@@ -2638,6 +2661,7 @@ export class SessionManager {
     if (existing && existing.status !== "stopped") return existing;
 
     const role = roleFor(name);
+    const builtins = builtinToolNamesForRole(role, name);
     const monitorEnabled = systemPluginEnabled(entry.systemPlugins, MONITOR_PLUGIN_ID);
     const scopedSkills = await this.resolveResourceSkillScope(entry);
     const deps: ToolDeps = {
@@ -2646,23 +2670,47 @@ export class SessionManager {
       trace: entry.trace,
       checkpoints: entry.checkpoints,
       currentTraceRecord: () => entry.currentTraceRecord,
-      dispatchTask: async (target, content) => {
-        const task = await entry.taskLedger.dispatch(name, target, content);
+      builtinTools: builtins,
+      dispatchTask: async (target, content, options: DispatchTaskOptions = {}) => {
+        const maxSteps = normalizeStepBudget(options.maxSteps)
+          ?? defaultStepBudget(target, roleFor(target));
+        const task = await entry.taskLedger.dispatch(name, target, content, { maxSteps });
+        entry.stepBudget.ensure(task);
+        // A new assignment must not inherit the previous task's final-step
+        // restriction (complete_task only).
+        entry.agents.get(target)?.restoreActiveTools();
         entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "created", task }));
         this.touch(entry);
         this.emitSessionState(entry);
         return task;
       },
       cancelTask: (taskId, reason) => this.cancelTask(sessionId, name, taskId, reason),
-      completeTask: async (taskId, reply) => {
+      completeTask: async (taskId, reply, options: CompleteTaskOptions = {}) => {
         const before = entry.taskLedger.get(taskId);
-        const task = await entry.taskLedger.complete(taskId, name, reply);
+        const task = await entry.taskLedger.complete(taskId, name, reply, options);
         if (before?.status !== "replied") {
           entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "replied", task }));
           this.touch(entry);
           this.emitSessionState(entry);
         }
         return task;
+      },
+      resumeTask: async (taskId, additionalSteps, instruction) => {
+        const result = await entry.taskLedger.resume(taskId, name, {
+          additionalSteps,
+          ...(instruction ? { instruction } : {}),
+        });
+        if (!result.resumed) return result;
+        entry.stepBudget.ensure(result.task);
+        entry.agents.get(result.task.assigned_to)?.restoreActiveTools();
+        entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "resumed", task: result.task }));
+        this.touch(entry);
+        this.emitSessionState(entry);
+        this.wakeAgent(sessionId, result.task.assigned_to);
+        return result;
+      },
+      reportProgress: async (summary, taskId) => {
+        this.recordTaskProgress(entry, name, summary, taskId);
       },
       dispatchTrace: async (content) => {
         const notification = await entry.taskLedger.enqueueTrace(name, content);
@@ -2758,8 +2806,8 @@ export class SessionManager {
     ).filter((path) => selectedSkillNames === undefined || selectedSkillNames.has(path.split(sep).at(-1) ?? ""));
     if (pluginSkillPaths.length) skillPaths = [...(skillPaths ?? []), ...pluginSkillPaths];
     // #80: guard every tool result against context-window overflow.
-    const agentTools = rawTools.map((t) => this.wrapToolWithTruncation(t, sessionId, entry.bus));
-    const builtins = builtinToolNamesForRole(role, name);
+    const guardedTools = rawTools.map((t) => entry.toolGuard.wrap(t, name));
+    const agentTools = guardedTools.map((t) => this.wrapToolWithTruncation(t, sessionId, entry.bus));
     const allowedToolNames = [...builtins, ...agentTools.map((t) => t.name)];
 
     // Resolve this session's provider against the SSOT (providers.json). When
@@ -2853,6 +2901,20 @@ export class SessionManager {
         this.emitSessionState(entry);
         void this.writeUsage(entry);
       },
+      // v0.3.0: one completed model turn advances the current task's budget.
+      // The decision is synchronous; durable counter writes are best-effort.
+      onTurnEnd: (agentName) => {
+        const decision = entry.stepBudget.noteTurnEnd(agentName);
+        if (!decision) return undefined;
+        if (decision.kind === "progress" || decision.kind === "wrap-up" || decision.kind === "final") {
+          this.touch(entry);
+          this.emitTaskSnapshot(entry);
+        }
+        return {
+          ...(decision.allowedTools ? { allowedTools: decision.allowedTools } : {}),
+          ...(decision.followUp ? { followUp: decision.followUp } : {}),
+        };
+      },
       onTraceToolStart: (info) => {
         try {
           entry.autoTrace.onToolStart({ ...info, agent: name });
@@ -2932,11 +2994,37 @@ export class SessionManager {
   }
 
   private renderTaskContext(entry: SessionEntry, name: string): string {
-    return renderTaskListBlock(
+    const tasks = renderTaskListBlock(
       entry.taskLedger.pendingAssignedTo(name),
       entry.taskLedger.pendingCreatedBy(name),
       TASK_CONTEXT_MAX_CHARS,
     );
+    // One budget block per turn, derived from the same counter the UI shows.
+    const budget = entry.stepBudget.render(name);
+    return [tasks, budget].filter(Boolean).join("\n\n");
+  }
+
+  /** Persist + broadcast one expert-authored progress sentence. */
+  private recordTaskProgress(entry: SessionEntry, agent: string, summary: string, taskId?: string): void {
+    const task = taskId
+      ? entry.taskLedger.get(taskId)
+      : entry.taskLedger.pendingAssignedTo(agent)[0];
+    if (!task || task.assigned_to !== agent) {
+      throw new Error(`no pending task assigned to ${agent}${taskId ? ` with id ${taskId}` : ""}`);
+    }
+    entry.stepBudget.noteProgressReported(agent);
+    const snapshot = entry.stepBudget.snapshot(agent);
+    entry.bus.emit(ev.custom({ sessionId: entry.id, agentName: agent }, CUSTOM_EVENT.TASK_PROGRESS, {
+      task_id: task.id,
+      agent,
+      // report_progress runs inside the current turn, before turn_end advances
+      // the durable counter, so the user-facing step is one higher.
+      step: (snapshot?.used ?? task.steps_used ?? 0) + 1,
+      ...(task.max_steps ? { max_steps: task.max_steps } : {}),
+      summary,
+      created_at: Date.now(),
+    }));
+    this.touch(entry);
   }
 
   private hasQualifyingPrincipalDelegation(entry: SessionEntry): boolean {
@@ -3018,6 +3106,119 @@ export class SessionManager {
     this.emitSessionState(entry);
     this.wakeAgent(sessionId, task.assigned_to);
     return task;
+  }
+
+  /**
+   * v0.3.0 soft early delivery. Marks the task for wrap-up and makes the next
+   * model turn the final one (complete_task-only). Not an abort: the task stays
+   * pending until the expert hands back or the final-step fallback persists the
+   * last assistant text as partial.
+   */
+  async requestWrapUp(
+    sessionId: string,
+    agentName: string,
+    taskId?: string,
+  ): Promise<{ wrapped: boolean; task_id?: string; steps_used?: number; max_steps?: number; reason?: "no_pending_task" | "already_completed" | "not_running" }> {
+    const entry = this.sessions.get(sessionId);
+    if (!entry) return { wrapped: false, reason: "no_pending_task" };
+    const task = taskId
+      ? entry.taskLedger.get(taskId)
+      : entry.taskLedger.pendingAssignedTo(agentName)[0];
+    if (!task) return { wrapped: false, reason: "no_pending_task" };
+    if (task.assigned_to !== agentName) return { wrapped: false, reason: "not_running" };
+    if (task.status !== "pending") {
+      return {
+        wrapped: false,
+        task_id: task.id,
+        steps_used: task.steps_used,
+        max_steps: task.max_steps,
+        reason: "already_completed",
+      };
+    }
+    let updated: TaskRecord;
+    try {
+      updated = await entry.taskLedger.requestWrapUp(task.id);
+    } catch {
+      // Concurrent complete_task won the race: its terminal state is the answer.
+      const current = entry.taskLedger.get(task.id);
+      return {
+        wrapped: false,
+        task_id: task.id,
+        steps_used: current?.steps_used,
+        max_steps: current?.max_steps,
+        reason: "already_completed",
+      };
+    }
+    entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "updated", task: updated }));
+    const agent = entry.agents.get(agentName);
+    if (agent) {
+      if (agent.isStreaming) {
+        // The current turn finishes; turn_end restricts the next one and
+        // injects the three-section instruction. No abort, no lost tool work.
+        agent.restrictToCompleteTask();
+      } else {
+        // Idle expert: this prompt IS the final step, so consume the budget
+        // exactly once and don't inject a second final instruction.
+        entry.stepBudget.requestWrapUp(updated);
+        void this.withProviderSlot(sessionId, () => agent.promptWrapUp(FINAL_STEP_INSTRUCTION(task.id)))
+          .catch(() => {});
+      }
+    } else {
+      void this.wakeAgent(sessionId, agentName);
+    }
+    this.touch(entry);
+    this.emitSessionState(entry);
+    return {
+      wrapped: true,
+      task_id: task.id,
+      steps_used: updated.steps_used,
+      max_steps: updated.max_steps,
+    };
+  }
+
+  /** Continue a partial/interrupted task in place with the same expert. */
+  async resumeTask(
+    sessionId: string,
+    requester: string,
+    taskId: string,
+    additionalSteps?: number,
+    instruction?: string,
+  ): Promise<ResumeTaskResult> {
+    const entry = this.sessions.get(sessionId);
+    if (!entry) return { resumed: false, reason: "not_found" };
+    const task = entry.taskLedger.get(taskId);
+    const steps = normalizeStepBudget(additionalSteps) ?? DEFAULT_RESUME_STEPS;
+    const result = await entry.taskLedger.resume(taskId, requester, {
+      additionalSteps: steps,
+      ...(instruction ? { instruction } : {}),
+    });
+    if (!result.resumed) {
+      if (result.reason === "still_pending" && task) {
+        return { resumed: false, reason: "still_pending", task };
+      }
+      return result;
+    }
+    entry.stepBudget.ensure(result.task);
+    // A forced final step left only complete_task active; the continuation
+    // needs the expert's full loadout back.
+    entry.agents.get(result.task.assigned_to)?.restoreActiveTools();
+    // A resume is an explicit user/principal instruction to continue, so any
+    // pause left by Stop must not strand the new assignment.
+    await entry.taskLedger.resumeDelivery();
+    entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "resumed", task: result.task }));
+    this.touch(entry);
+    this.emitSessionState(entry);
+    this.wakeAgent(sessionId, result.task.assigned_to);
+    // A resume can land in the tiny window between the assignee's previous
+    // delivery loop draining and deleting its guard key. Retry once after that
+    // loop settles so the resumed notification is never stranded.
+    const resumedAgent = result.task.assigned_to;
+    setTimeout(() => {
+      if (this.sessions.get(sessionId)?.taskLedger.count(resumedAgent)) {
+        this.wakeAgent(sessionId, resumedAgent);
+      }
+    }, 25);
+    return result;
   }
 
   /**
@@ -3287,7 +3488,7 @@ export class SessionManager {
         ? this.parseInternalEnvelope<TraceNodeRecord>(notifications[0]?.content, "Trace-Record")
         : undefined;
       if (name === "trace") entry.currentTraceRecord = traceRecord;
-      const taskEvents = this.renderTaskEvents(notifications);
+      const taskEvents = this.renderTaskEvents(entry, notifications);
       const deliveryInput = monitorBatch
         ? this.renderMonitorEvents([monitorBatch])
         : taskEvents;
@@ -3329,6 +3530,13 @@ export class SessionManager {
       }
       if (!ran || entry.taskLedger.isPaused(name)) return;
 
+      // v0.3.0: a clean run that reached the final budget step without calling
+      // complete_task is still a deliverable. Persist the model's own last text
+      // as a three-section partial rather than leaving the task pending forever.
+      if (!monitorBatch && agent.lastRunOutcome === "ok") {
+        await this.finalizeExhaustedTask(entry, agent);
+      }
+
       if (monitorBatch) {
         if (agent.lastRunOutcome !== "ok") {
           if (await this.handleMonitorDeliveryError(entry, agent, monitorBatch)) continue;
@@ -3357,7 +3565,13 @@ export class SessionManager {
           notification.task_id !== undefined
           && entry.taskLedger.get(notification.task_id)?.status === "cancelled",
         );
-        if (cancelledAssignment && !entry.taskLedger.isPaused(name)) continue;
+        // An explicit resume can land while the aborted run is still settling.
+        // Its new notification must be drained, not paused behind the dead run.
+        const resumedAssignment = notifications.some((notification) => {
+          const task = notification.task_id ? entry.taskLedger.get(notification.task_id) : undefined;
+          return task?.status === "pending" && task.resumed_at !== undefined;
+        });
+        if ((cancelledAssignment || resumedAssignment) && !entry.taskLedger.isPaused(name)) continue;
         if (!entry.taskLedger.isPaused(name)) await entry.taskLedger.pauseAgent(name);
         return;
       }
@@ -3417,6 +3631,36 @@ export class SessionManager {
           });
         }
       }
+    }
+  }
+
+  /**
+   * Host-owned fallback for a task whose budget is exhausted (or whose wrap-up
+   * was requested) and whose expert ended the run without complete_task.
+   * Uses only the model's own last text; never fabricates findings.
+   */
+  private async finalizeExhaustedTask(entry: SessionEntry, agent: MasAgent): Promise<void> {
+    const task = entry.stepBudget.shouldFallbackToPartial(agent.name);
+    if (!task) return;
+    const reply = buildPartialReply(agent.lastAssistantText, task);
+    const artifacts = extractReplyArtifacts(reply);
+    try {
+      const before = entry.taskLedger.get(task.id);
+      const completed = await entry.taskLedger.complete(task.id, agent.name, reply, {
+        outcome: "partial",
+        ...(artifacts.length ? { artifacts } : {}),
+      });
+      if (before?.status !== "replied") {
+        entry.bus.emit(ev.custom({ sessionId: entry.id }, CUSTOM_EVENT.TASK_STATE, {
+          op: "replied",
+          task: completed,
+        }));
+        this.touch(entry);
+        this.emitSessionState(entry);
+        this.wakeAgent(entry.id, completed.created_by);
+      }
+    } catch {
+      // A concurrent complete_task won the race; its result is authoritative.
     }
   }
 
@@ -3607,11 +3851,19 @@ export class SessionManager {
     for (const creator of creators) this.wakeAgent(entry.id, creator);
   }
 
-  private renderTaskEvents(notifications: readonly TaskNotification[]): string {
+  private renderTaskEvents(entry: SessionEntry, notifications: readonly TaskNotification[]): string {
     return `<task_events>\n${notifications.map((notification) => {
       if (notification.kind === "trace") return notification.content;
       const task = notification.task_id ? ` task_id="${notification.task_id}"` : "";
-      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}">\n${notification.content}\n</task_event>`;
+      const record = notification.task_id ? entry.taskLedger.get(notification.task_id) : undefined;
+      // Keep the historical final tag byte-identical; only partial/blocked
+      // results carry extra attributes so existing consumers/tests stay valid.
+      const budgetAttrs = record?.partial || record?.outcome === "partial"
+        ? ` outcome="partial" partial="true"`
+        : record?.outcome === "blocked"
+          ? ` outcome="blocked"`
+          : "";
+      return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${notification.content}\n</task_event>`;
     }).join("\n\n")}\n</task_events>`;
   }
 

@@ -17,6 +17,7 @@ import type {
 import type { WorkspaceCheckpointStore } from "../workspace-checkpoints.js";
 import { TaskQueueFullError, type TaskRecord } from "../task-ledger.js";
 import type { AgentRole, SystemTool } from "../types.js";
+import type { CompleteTaskOptions, DispatchTaskOptions, ResumeTaskResult } from "../task-ledger.js";
 import { createSkillSearchTool } from "./skill-search.js";
 import {
   createGetDomainKnowledgeLocalTool,
@@ -29,9 +30,14 @@ export interface ToolDeps {
   fromAgent: string;
   trace: GraphOfTrace;
   checkpoints?: WorkspaceCheckpointStore;
-  dispatchTask: (to: string, content: string) => Promise<TaskRecord>;
+  dispatchTask: (to: string, content: string, options?: DispatchTaskOptions) => Promise<TaskRecord>;
   cancelTask?: (taskId: string, reason: string) => Promise<TaskRecord>;
-  completeTask: (taskId: string, reply: string) => Promise<TaskRecord>;
+  completeTask: (taskId: string, reply: string, options?: CompleteTaskOptions) => Promise<TaskRecord>;
+  resumeTask?: (taskId: string, additionalSteps: number, instruction?: string) => Promise<ResumeTaskResult>;
+  /** Expert-authored progress sentence for the task_progress channel. */
+  reportProgress?: (summary: string, taskId?: string) => Promise<void>;
+  /** This agent's builtin tools (bash/read/write/...) for capability checks. */
+  builtinTools?: readonly string[];
   dispatchTrace: (content: string) => Promise<{ submissionId: string }>;
   awaitTraceResult?: (
     submissionId: string,
@@ -157,12 +163,28 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
   return {
     name: "dispatch_task",
     description:
-      "Create an independent task for another agent. Returns a stable task ID; include all context and relevant workspace file paths. To replace your own pending task, pass supersedes_task_id so the old execution is cancelled before the replacement is dispatched. After dispatching, stop the turn and wait for the result before claiming completion.",
+      "Create an independent task for another agent. Returns a stable task ID; include all context and relevant workspace file paths. " +
+      "Write the task as a contract with two explicit parts: (1) a completion standard that says exactly when to stop and hand back " +
+      "(for example \"return after finding 3 usable papers\"), and (2) the required delivery format and artifact path. " +
+      "The task has a soft model-turn budget; when it runs out the expert returns its best current result marked partial and can be resumed in place. " +
+      "To replace your own pending task, pass supersedes_task_id so the old execution is cancelled before the replacement is dispatched. " +
+      "After dispatching, stop the turn and wait for the result before claiming completion.",
     parameters: {
       type: "object",
       properties: {
-        content: { type: "string", minLength: 1, description: "Self-contained task and acceptance criteria" },
+        content: {
+          type: "string",
+          minLength: 1,
+          description:
+            "Self-contained task. Must state the completion standard (when to stop and hand back) and the delivery format/artifact path.",
+        },
         to: { type: "string", description: "Target agent name" },
+        max_steps: {
+          type: "integer",
+          minimum: 1,
+          maximum: 200,
+          description: "Optional soft model-turn budget for this task; overrides the expert default. One step = one model turn including its tool calls.",
+        },
         supersedes_task_id: { type: "string", description: "Optional pending task created by this agent to cancel before replacement" },
         supersede_reason: { type: "string", description: "Optional user-facing reason for replacing the task" },
       },
@@ -173,6 +195,9 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
       const content = String(params.content ?? "").trim();
       const supersedesTaskId = String(params.supersedes_task_id ?? "").trim();
       const supersedeReason = String(params.supersede_reason ?? "").trim() || `Superseded by a replacement task from ${deps.fromAgent}.`;
+      const maxSteps = Number.isFinite(Number(params.max_steps)) && Number(params.max_steps) >= 1
+        ? Math.min(200, Math.trunc(Number(params.max_steps)))
+        : undefined;
       if (!to || !content) return { ...ok("to and content are required"), isError: true };
       if (to === deps.fromAgent) return { ...ok("cannot dispatch a task to yourself"), isError: true };
       if (to === "trace") return { ...ok("cannot dispatch user tasks to the trace agent"), isError: true };
@@ -185,10 +210,12 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
           if (!deps.cancelTask) return { ...ok("task cancellation is unavailable"), isError: true };
           await deps.cancelTask(supersedesTaskId, supersedeReason);
         }
-        const task = await deps.dispatchTask(to, content);
+        const task = await deps.dispatchTask(to, content, maxSteps ? { maxSteps } : {});
         deps.wakeAgent(to);
+        const budget = task.max_steps ? ` Soft budget: ${task.max_steps} model turns.` : "";
         return ok(
-          `task ${task.id} dispatched to ${to}. Stop this turn now and wait for the task result; do not claim completion while it is pending.`,
+          `task ${task.id} dispatched to ${to}.${budget} Stop this turn now and wait for the task result; ` +
+          `do not claim completion while it is pending. A partial result means the expert hit its budget, not that the work is final.`,
         );
       } catch (err) {
         if (err instanceof TaskQueueFullError) {
@@ -231,25 +258,135 @@ export function createCompleteTaskTool(deps: ToolDeps): SystemTool {
   return {
     name: "complete_task",
     description:
-      "Complete one task assigned to you and return its result to the task creator. Include conclusions and relevant workspace file paths; if blocked, explain why.",
+      "Complete one task assigned to you and return its result to the task creator. Include conclusions and relevant workspace file paths. " +
+      "Use outcome=final only when the completion standard is met. If you are stopping because budget/wrap-up was reached, use outcome=partial " +
+      "and structure the reply as 已完成 / 还差什么 / 建议下一步; partial is a normal handoff, not a failure. Use outcome=blocked when an external " +
+      "dependency prevents progress.",
     parameters: {
       type: "object",
       properties: {
         task_id: { type: "string", minLength: 1, description: "Exact ID from assigned_to_me" },
         reply: { type: "string", minLength: 1, description: "Result, limitations, and artifact paths" },
+        outcome: {
+          type: "string",
+          enum: ["final", "partial", "blocked"],
+          description: "final = acceptance criteria met; partial = best current result at the budget/wrap-up boundary; blocked = external blocker.",
+        },
+        artifacts: {
+          type: "array",
+          items: { type: "string" },
+          description: "Workspace artifact paths produced by this task (optional).",
+        },
       },
       required: ["task_id", "reply"],
     },
     execute: async (params: Record<string, unknown>) => {
       const taskId = String(params.task_id ?? "").trim();
       const reply = String(params.reply ?? "").trim();
+      const rawOutcome = String(params.outcome ?? "").trim();
+      const outcome = rawOutcome === "partial" || rawOutcome === "blocked" ? rawOutcome : "final";
+      const artifacts = Array.isArray(params.artifacts)
+        ? params.artifacts.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        : [];
       if (!taskId || !reply) return { ...ok("task_id and reply are required"), isError: true };
       try {
-        const task = await deps.completeTask(taskId, reply);
+        const task = await deps.completeTask(taskId, reply, {
+          outcome,
+          ...(artifacts.length ? { artifacts } : {}),
+        });
         deps.wakeAgent(task.created_by);
-        return ok(`task ${task.id} replied to ${task.created_by}`);
+        return ok(
+          `task ${task.id} replied to ${task.created_by} (outcome=${task.outcome ?? "final"}${task.partial ? ", partial" : ""}). ` +
+          `If partial, the creator will deliver this best current result first and can resume the same expert with more budget.`,
+        );
       } catch (err) {
         return { ...ok(`cannot complete task: ${(err as Error).message}`), isError: true };
+      }
+    },
+  };
+}
+
+export function createResumeTaskTool(deps: ToolDeps): SystemTool {
+  return {
+    name: "resume_task",
+    description:
+      "Resume one of your returned partial tasks with the SAME expert and its existing context, appending budget instead of creating a new task. " +
+      "Use this when the user asks for a small addition to work that already came back (for example \"find two more papers\"). " +
+      "The expert keeps its conversation history and already-written files; completed searches must not be repeated.",
+    parameters: {
+      type: "object",
+      properties: {
+        task_id: { type: "string", minLength: 1, description: "The partial task ID you created" },
+        additional_steps: {
+          type: "integer",
+          minimum: 1,
+          maximum: 200,
+          description: "Extra model-turn budget to append. Defaults to the expert's normal budget increment.",
+        },
+        instruction: {
+          type: "string",
+          maxLength: 4000,
+          description: "Optional focused instruction for the continuation (for example \"add two more papers\").",
+        },
+      },
+      required: ["task_id"],
+    },
+    execute: async (params: Record<string, unknown>) => {
+      if (!deps.resumeTask) return { ...ok("task resumption is unavailable"), isError: true };
+      const taskId = String(params.task_id ?? "").trim();
+      if (!taskId) return { ...ok("task_id is required"), isError: true };
+      const rawSteps = Number(params.additional_steps);
+      const additionalSteps = Number.isFinite(rawSteps) && rawSteps >= 1 ? Math.min(200, Math.trunc(rawSteps)) : 12;
+      const instruction = typeof params.instruction === "string" ? params.instruction.trim() : undefined;
+      try {
+        const result = await deps.resumeTask(taskId, additionalSteps, instruction);
+        if (!result.resumed) {
+          return { ...ok(`cannot resume task: ${result.reason}`), isError: true };
+        }
+        deps.wakeAgent(result.task.assigned_to);
+        return ok(
+          `task ${result.task.id} resumed with ${result.task.assigned_to} (budget now ${result.task.steps_used ?? 0}/${result.task.max_steps ?? "?"} steps). ` +
+          `Stop this turn and wait for its next result; the existing context and artifacts are preserved.`,
+        );
+      } catch (err) {
+        return { ...ok(`cannot resume task: ${(err as Error).message}`), isError: true };
+      }
+    },
+  };
+}
+
+export function createReportProgressTool(deps: ToolDeps): SystemTool {
+  return {
+    name: "report_progress",
+    description:
+      "Post ONE user-readable progress sentence for the current task (what is done, with concrete numbers). " +
+      "Use it when the task context asks for a progress check-in, and not more than once per check-in. " +
+      "The sentence appears quietly in the conversation under your activity; it is not a completion signal.",
+    parameters: {
+      type: "object",
+      properties: {
+        summary: {
+          type: "string",
+          minLength: 1,
+          maxLength: 280,
+          description: "One sentence with concrete numbers, e.g. \"已找到 5 篇候选，正在核验 DOI\".",
+        },
+        task_id: { type: "string", description: "Optional exact task ID; defaults to the current assigned task." },
+      },
+      required: ["summary"],
+    },
+    execute: async (params: Record<string, unknown>) => {
+      const summary = String(params.summary ?? "").trim();
+      const taskId = String(params.task_id ?? "").trim() || undefined;
+      if (!summary || summary.length > 280) {
+        return { ...ok("summary must contain 1–280 characters"), isError: true };
+      }
+      if (!deps.reportProgress) return { ...ok("progress reporting is unavailable"), isError: true };
+      try {
+        await deps.reportProgress(summary, taskId);
+        return ok("progress recorded");
+      } catch (err) {
+        return { ...ok(`cannot record progress: ${(err as Error).message}`), isError: true };
       }
     },
   };
@@ -467,12 +604,14 @@ export function createSpawnSubagentTool(deps: ToolDeps): SystemTool {
     description:
       "Run 1-4 context-isolated leaf subagents in parallel in the shared session workspace. By default this waits for structured results; " +
       "set wait=false to receive child ids immediately, continue other work, then use wait_subagent or get_subagent. " +
-      "Pass all required background explicitly; children do not inherit your conversation.",
+      "Pass all required background explicitly; children do not inherit your conversation. " +
+      "Each child has a soft model-turn budget; when it runs out it must submit its best current result instead of continuing forever.",
     parameters: {
       type: "object",
       properties: {
         context: { type: "string", description: "Optional shared background for every child." },
         wait: { type: "boolean", description: "Wait for all results. Defaults to true; false launches in the background." },
+        max_steps: { type: "integer", minimum: 1, maximum: 200, description: "Default soft model-turn budget for every child (per-task max_steps wins)." },
         tasks: {
           type: "array", minItems: 1, maxItems: 4,
           items: {
@@ -486,6 +625,7 @@ export function createSpawnSubagentTool(deps: ToolDeps): SystemTool {
                 enum: ["isolated", "shared"],
                 description: "Run directly in the shared session workspace or in isolated scratch space. Defaults to shared.",
               },
+              max_steps: { type: "integer", minimum: 1, maximum: 200, description: "Soft model-turn budget for this child." },
               inputs: {
                 type: "array",
                 items: {
@@ -508,7 +648,16 @@ export function createSpawnSubagentTool(deps: ToolDeps): SystemTool {
     },
     execute: async (params) => {
       if (!deps.spawnSubagents) return { ...ok("subagent spawning is unavailable"), isError: true };
-      const tasks = Array.isArray(params.tasks) ? params.tasks as SubagentTask[] : [];
+      const defaultMax = Number.isFinite(Number(params.max_steps)) && Number(params.max_steps) >= 1
+        ? Math.min(200, Math.trunc(Number(params.max_steps)))
+        : undefined;
+      const tasks = (Array.isArray(params.tasks) ? params.tasks as SubagentTask[] : []).map((task) => {
+        const own = Number.isFinite(Number(task.max_steps)) && Number(task.max_steps) >= 1
+          ? Math.min(200, Math.trunc(Number(task.max_steps)))
+          : undefined;
+        const max = own ?? defaultMax;
+        return max ? { ...task, max_steps: max } : task;
+      });
       const args = { ...(typeof params.context === "string" ? { context: params.context } : {}), tasks };
       if (params.wait === false) {
         if (!deps.startSubagents) return { ...ok("background subagent spawning is unavailable"), isError: true };
@@ -1001,6 +1150,8 @@ export function allSystemTools(
     createDispatchTaskTool(deps),
     createCancelTaskTool(deps),
     createCompleteTaskTool(deps),
+    createResumeTaskTool(deps),
+    createReportProgressTool(deps),
     createAskUserTool(deps),
     createCreateAgentTool(deps),
     createDestroyAgentTool(deps),
@@ -1193,6 +1344,11 @@ export function systemToolsForRole(
   toggles?: ToolToggles | null,
 ): SystemTool[] {
   const allowed = new Set(systemToolNamesForRole(role, agentName));
+  // v0.3.0 tools are opt-in by capability: the host must supply the callback
+  // that makes them real. They are added here (not in the static role table)
+  // so older/embedded deps keep exactly their previous tool surface.
+  if (deps.resumeTask && agentName !== "auditor" && role !== "trace") allowed.add("resume_task");
+  if (deps.reportProgress && role !== "trace") allowed.add("report_progress");
   // Toggles filter INSIDE `allSystemTools`; if a role names a disabled tool,
   // the lookup misses and the filter drops it. Role config stays declarative
   // ("who is allowed") and orthogonal to physical availability ("does this

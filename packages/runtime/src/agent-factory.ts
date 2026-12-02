@@ -246,7 +246,7 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
   installBrainPilotRetryClassifier(session);
   installContextCompactionGuard(session, sdk.estimateTokens);
 
-  return new RealAgentSession(session, bashControllers);
+  return new RealAgentSession(session, bashControllers, params.allowedToolNames);
 };
 
 type BashDefinition = ReturnType<PiSdk["createBashToolDefinition"]>;
@@ -476,10 +476,15 @@ export class RealAgentSession implements IAgentSession {
   private promptCheckpoint: string | null | undefined;
   private retainCheckpointForAbort = false;
 
+  private readonly initialToolNames: string[];
+
   constructor(
     private readonly s: PiSession,
     private readonly bashControllers: Map<string, AbortController>,
-  ) {}
+    initialToolNames: string[] = [],
+  ) {
+    this.initialToolNames = [...initialToolNames];
+  }
   get sessionId(): string {
     return this.s.sessionId;
   }
@@ -507,6 +512,12 @@ export class RealAgentSession implements IAgentSession {
   }
   setThinkingLevel(level: import("@brainpilot/protocol").ThinkingLevel): void {
     this.s.setThinkingLevel(level);
+  }
+  setActiveToolsByName(toolNames: string[]): void {
+    this.s.setActiveToolsByName(toolNames);
+  }
+  restoreActiveTools(): void {
+    if (this.initialToolNames.length > 0) this.s.setActiveToolsByName(this.initialToolNames);
   }
   abort(): Promise<void> {
     if (this.promptCheckpoint !== undefined) this.retainCheckpointForAbort = true;
@@ -554,6 +565,7 @@ interface PiSession {
   subscribe(listener: (e: unknown) => void): () => void;
   prompt(text: string, opts?: { streamingBehavior?: "steer" | "followUp" }): Promise<void>;
   setThinkingLevel(level: import("@brainpilot/protocol").ThinkingLevel): void;
+  setActiveToolsByName(toolNames: string[]): void;
   abort(): Promise<void>;
   clearQueue(): unknown;
   dispose(): void;

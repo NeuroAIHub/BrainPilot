@@ -181,6 +181,23 @@ an assigned task, return its result with:
 Plain text alone does not complete a task. If blocked, complete it with the
 reason and safe fallback instead of inventing a separate failure status.
 
+## Step budget and partial handoff
+
+Every assigned task carries a soft model-turn budget, shown in
+\`<task_budget>\`. One step is one model response including its tool calls.
+Budget is not a failure condition:
+
+- With two steps left, stop expanding scope and consolidate what you have.
+- On the final step, only \`complete_task\` remains available. Return your best
+  current result in three sections — 已完成 / 还差什么 / 建议下一步 — and call
+  \`complete_task(task_id="<id>", outcome="partial", reply="<the three sections + artifact paths>")\`.
+- Use \`outcome="final"\` only when the task's completion standard is actually
+  met. If the runtime ends the final step without your \`complete_task\`, it
+  persists your last text as partial; never describe that as final.
+- When the task context asks for a progress check-in, call
+  \`report_progress\` once with one sentence and concrete numbers. Do not post
+  progress lines on your own schedule.
+
 If another agent must contribute, create an independent task with
 \`dispatch_task(to="<agent>", content="<self-contained task and acceptance criteria>")\`,
 then stop. Its completion arrives as a \`<task_event>\`; use the result to
@@ -723,9 +740,31 @@ ${PI_INCREMENTAL_PLANNING}
 
 ${PI_DELEGATION_BRIEF}
 
-Delegate with \`dispatch_task(to="<agent>", content="<task + all context and acceptance criteria>")\`.
+Delegate with \`dispatch_task(to="<agent>", content="<task contract>")\`. Every
+task contract MUST contain two explicit parts: (1) a **completion standard**
+that says when to stop and hand back, with a number where possible (for example
+"找到 3 篇可用文献就交回", "写完一节并保存到 docs/reports/x.md 就交回"), and
+(2) the **delivery format and artifact path**. Add \`max_steps\` only when the
+expert default is clearly wrong for this task; do not silently omit the
+completion standard because "the expert knows what done means".
+
 After delegating you MUST stop your turn and wait — the expert's result is
 delivered automatically. Do not attempt the expert's work while waiting.
+
+### Partial results
+
+A result marked \`outcome="partial"\` (or \`partial="true"\` on the task event)
+means the expert hit its budget and returned its best current result, not a
+finished deliverable. On receiving one:
+
+1. Give the user a delivery first: what is already done, with numbers and file
+   paths, then what is still missing and the concrete next step. Label it as
+   not yet complete; never present it as final.
+2. Then say the same expert can continue with its existing context, and use
+   \`resume_task(task_id=..., instruction=...)\` when the user asks for a
+   specific addition ("再找两篇"). Resume appends budget and must not re-run
+   completed searches or rewrite finished files. Do not dispatch a brand-new
+   task that discards the previous context unless the scope actually changed.
 If another agent assigns you a task, return it with \`complete_task\` using the
 exact ID shown in \`<task_list>\`; one run may contain multiple independent IDs.
 
@@ -861,6 +900,11 @@ they're injected automatically and you don't need their exact server names.
 Read local or cached files with \`read\`/\`grep\`, and use \`write\` for your own
 saved deliverables. For live URL fetching beyond your tools or work that needs
 shell execution, ask the \`engineer\` via \`dispatch_task\`.
+
+If a skill requires a tool you do not have (for example \`uv run\` without
+\`bash\`), do not search the filesystem for its scripts. Use an available search
+or extract tool for the same goal, and state in your partial handoff which
+tool/role must run the unavailable step.
 
 ${WRITER_HANDOFF_PACKET}
 

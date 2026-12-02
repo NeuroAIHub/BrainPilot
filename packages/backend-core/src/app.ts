@@ -372,6 +372,12 @@ export function createApp(options: CreateAppOptions): Hono {
   api.get("/sessions/:id/history", forward("getSessionHistory", { idParam: "id", withQuery: true }));
   api.post("/sessions/:id/messages", forward("sendMessage", { idParam: "id", withBody: true }));
   api.post("/sessions/:id/interrupt", forward("interrupt", { idParam: "id", withBody: true }));
+  api.post("/sessions/:id/agents/:name/wrap-up", forward("wrapUpAgent", {
+    params: { id: "id", name: "name" }, withBody: true,
+  }));
+  api.post("/sessions/:id/tasks/:taskId/resume", forward("resumeTask", {
+    params: { id: "id", taskId: "taskId" }, withBody: true,
+  }));
   api.post("/sessions/:id/tools/:toolCallId/interrupt", async (c) => {
     const rc = await getClient(c);
     const upstream = await rc.forward("interruptTool", {

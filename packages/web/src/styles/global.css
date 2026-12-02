@@ -1097,6 +1097,12 @@ button {
   color: var(--color-accent);
 }
 
+.trace-detail__status--partial {
+  border-color: color-mix(in srgb, var(--color-warning) 40%, var(--color-border));
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
 .trace-detail__status--done,
 .trace-detail__status--completed {
   border-color: color-mix(in srgb, var(--color-success) 35%, var(--color-border));
@@ -2644,13 +2650,21 @@ button.onboarding-card__step:focus-visible {
   white-space: nowrap;
 }
 
-.agent-running-toast__stop {
+.agent-running-toast__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.agent-running-toast__stop,
+.agent-running-toast__wrap-up {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
   height: 22px;
-  margin-left: auto;
   padding: 0 9px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -2668,6 +2682,46 @@ button.onboarding-card__step:focus-visible {
   background: var(--color-danger-soft);
   border-color: color-mix(in srgb, var(--color-danger) 40%, var(--color-border));
   color: var(--color-danger);
+}
+
+.agent-running-toast__wrap-up:hover {
+  background: var(--color-surface-soft);
+  border-color: color-mix(in srgb, var(--color-info) 40%, var(--color-border));
+  color: var(--color-text);
+}
+
+/* Expert-authored progress check-in: one quiet line inside the activity group,
+ * never a second counting system next to the step budget. */
+.message-row.message-row--progress {
+  display: flex;
+  grid-template-columns: none;
+  width: 100%;
+  gap: 6px;
+  margin: 2px 0 2px 2px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-row--progress .message-row__progress-dot {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--color-info);
+}
+
+.message-row--progress .message-row__progress-step {
+  flex: 0 0 auto;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.message-row--progress .message-row__progress-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .agent-running-toast__dot {

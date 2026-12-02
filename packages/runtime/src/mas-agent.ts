@@ -171,6 +171,12 @@ export function addUsage(acc: TokenUsage, u: PiUsage | undefined): TokenUsage {
   return acc;
 }
 
+/** Applied after one model turn: restrict the next turn's tools / inject a note. */
+export interface TurnEndDirective {
+  allowedTools?: string[];
+  followUp?: string;
+}
+
 export interface MasAgentOpts {
   sessionId: string;
   name: string;
@@ -185,6 +191,12 @@ export interface MasAgentOpts {
    * per-session total, push a session_state frame, and persist usage.json.
    */
   onUsage?: (name: string, delta: TokenUsage, cumulative: TokenUsage) => void;
+  /**
+   * v0.3.0 task step budget. Called once per completed model turn; the host
+   * advances the task counter and may restrict the next turn to complete_task
+   * or inject a wrap-up follow-up. Must be synchronous.
+   */
+  onTurnEnd?: (name: string) => TurnEndDirective | undefined;
   /** Deterministic Process-view capture; host-owned and best-effort. */
   onTraceToolStart?: (info: TraceToolStartInfo) => void;
   onTraceToolEnd?: (info: TraceToolEndInfo) => void;
@@ -266,6 +278,8 @@ export class MasAgent {
   }>();
   private toolInterrupts = new Map<string, Promise<ToolInterruptResult>>();
   private lastError: AgentState["lastError"];
+  /** Text of the most recent assistant message (for forced partial handoff). */
+  private _lastAssistantText: string | undefined;
   /**
    * Cumulative real token usage for THIS agent across every assistant turn,
    * summed from provider-reported `usage` on `message_end`. Read by `usage()`;
@@ -324,6 +338,30 @@ export class MasAgent {
 
   get lastRunOutcome(): RunStatsStatus | undefined {
     return this._lastRunOutcome;
+  }
+
+  /** Best current text from the model, used when the budget forces a partial. */
+  get lastAssistantText(): string | undefined {
+    return this._lastAssistantText;
+  }
+
+  /**
+   * Idle wrap-up path: keep only complete_task and immediately ask for the
+   * three-section handoff. The caller owns provider-slot accounting.
+   */
+  async promptWrapUp(text: string): Promise<void> {
+    this.session.setActiveToolsByName?.(["complete_task"]);
+    await this.prompt(text);
+  }
+
+  /** Restrict the next turn without starting one (running expert path). */
+  restrictToCompleteTask(): void {
+    this.session.setActiveToolsByName?.(["complete_task"]);
+  }
+
+  /** Restore the loadout after a forced final step (resume / new task). */
+  restoreActiveTools(): void {
+    this.session.restoreActiveTools?.();
   }
 
   /**
@@ -717,6 +755,7 @@ export class MasAgent {
     this.pendingProviderError = undefined;
     this.pendingCompactionError = undefined;
     this.outputLimitReached = false;
+    this._lastAssistantText = undefined;
     // Snapshot cumulative stats BEFORE any events flow so the eventual delta
     // (`cumulative_after - snapshot`) captures exactly this run's contribution.
     this.runStartSnapshot = runStartSnapshot;
@@ -1020,13 +1059,24 @@ export class MasAgent {
   private dispatchPiEvent(e: PiAgentEvent): void {
     const ctx = { sessionId: this.sessionId, agentName: this.name, runId: this.currentRunId };
     switch (e.type) {
+      case "turn_end": {
+        // v0.3.0: task-level step budget. The host advances the counter after
+        // the turn is persisted and may restrict the next turn to
+        // complete_task and/or inject the forced-handoff instruction.
+        const directive = this.opts.onTurnEnd?.(this.name);
+        if (directive?.allowedTools) this.session.setActiveToolsByName?.(directive.allowedTools);
+        if (directive?.followUp && this.session.isStreaming) {
+          void this.session.prompt(directive.followUp, { streamingBehavior: "followUp" }).catch(() => {});
+        }
+        return;
+      }
+
       case "agent_start":
       case "agent_end":
       case "turn_start":
-      case "turn_end":
       case "queue_update":
         // Internal / suppressed (§6 table: turn_*, queue_update not exposed).
-        // Behavioural reactions to turn_*/agent_end now live in the Pi-native
+        // Behavioural reactions to agent_start/agent_end live in the Pi-native
         // trace-reminder extension, not here.
         return;
 
@@ -1167,6 +1217,8 @@ export class MasAgent {
           // A successful retry supersedes every earlier failed attempt.
           this.pendingProviderError = undefined;
           this.outputLimitReached = false;
+          const text = assistantMessageText(end.message);
+          if (text.trim()) this._lastAssistantText = text;
         }
         // Accumulate real provider token usage for this assistant turn. Pi
         // attaches `usage` to the finalized assistant message; user/tool
@@ -1358,6 +1410,19 @@ export class MasAgent {
 
 type CompactionReason = "manual" | "threshold" | "overflow";
 /** Coerce Pi's `reason` field to the wire enum. Defaults to "manual" on unknown. */
+/** Concatenate the text blocks of a finalized Pi message. */
+function assistantMessageText(message: unknown): string {
+  if (!message || typeof message !== "object") return "";
+  const content = (message as { content?: unknown }).content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((block): block is { type?: string; text?: string } => !!block && typeof block === "object")
+    .filter((block) => block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text!)
+    .join("");
+}
+
 function normalizeCompactionReason(r: unknown): CompactionReason {
   return r === "threshold" || r === "overflow" ? r : "manual";
 }

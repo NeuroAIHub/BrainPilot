@@ -20,6 +20,8 @@ import {
   UpdateSessionRequestSchema,
   SendMessageRequestSchema,
   InterruptRequestSchema,
+  WrapUpAgentRequestSchema,
+  ResumeTaskRequestSchema,
   SetRuntimeCapabilitiesRequestSchema,
   TraceDependencyDecisionRequestSchema,
   TraceStateTokenRequestSchema,
@@ -295,6 +297,41 @@ export function createServer(opts: SessionManagerOptions & {
       scope: agent ? "agent" : "session",
       ...(!interrupted ? { reason: "already_idle" as const } : {}),
     });
+  });
+
+  // Soft early delivery: keep the expert's tool work, make the next step final.
+  app.post("/sessions/:id/agents/:name/wrap-up", async (c) => {
+    const id = c.req.param("id");
+    const name = c.req.param("name");
+    const body = await safeBody(c);
+    const parsed = WrapUpAgentRequestSchema.safeParse(body);
+    await manager.ensureLoaded(id);
+    const result = await manager.requestWrapUp(
+      id,
+      name,
+      parsed.success ? parsed.data.task_id : undefined,
+    );
+    return c.json(result, result.wrapped ? 200 : 409);
+  });
+
+  // Continue a partial/interrupted task with the same expert (same context).
+  app.post("/sessions/:id/tasks/:taskId/resume", async (c) => {
+    const id = c.req.param("id");
+    const taskId = c.req.param("taskId");
+    const body = await safeBody(c);
+    const parsed = ResumeTaskRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ resumed: false, reason: "not_found" as const }, 400);
+    }
+    await manager.ensureLoaded(id);
+    const result = await manager.resumeTask(
+      id,
+      "principal",
+      taskId,
+      parsed.data.additional_steps,
+      parsed.data.instruction,
+    );
+    return c.json(result, result.resumed ? 200 : result.reason === "still_pending" ? 409 : 404);
   });
 
   app.post("/sessions/:id/tools/:toolCallId/interrupt", async (c) => {

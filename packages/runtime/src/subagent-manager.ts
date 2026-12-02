@@ -8,6 +8,7 @@ import type { IAgentSession, PiAgentEvent, SystemTool } from "./types.js";
 import { ev } from "./events.js";
 import { addUsage, emptyTokenUsage } from "./mas-agent.js";
 import { loadSubagentProfile, type SubagentProfile } from "./subagent-profiles.js";
+import { defaultStepBudget } from "./step-budget.js";
 
 export interface SubagentInput {
   scope: "workspace" | "attachments" | "data" | "shared";
@@ -22,6 +23,8 @@ export interface SubagentTask {
   task: string;
   inputs?: SubagentInput[];
   workspaceMode?: "isolated" | "shared";
+  /** Soft model-turn budget; defaults to the profile/parent default. */
+  max_steps?: number;
 }
 
 export interface SubmittedSubagentResult {
@@ -383,9 +386,27 @@ export class SubagentManager {
       session = await this.opts.createChildSession({ childId, parentAgent: args.parentAgent, profile: args.profile, cwd, historyPath, submitTool });
       this.active.set(childId, { parentAgent: args.parentAgent, session });
       if (this.statuses.get(childId)?.status === "cancelled") throw new Error("subagent was cancelled before prompt");
+      // Soft step budget: one model turn = one step. On the final affordable
+      // turn only submit_result stays active, and the child is told to hand
+      // back its best current result instead of continuing to explore.
+      const maxSteps = args.task.max_steps ?? defaultStepBudget(args.profile.name);
+      let turns = 0;
+      let finalPrompted = false;
       unsubscribe = session.subscribe((event) => {
         const u = this.usageFromEvent(event);
         if (u) addUsage(usage, u);
+        if (event.type !== "turn_end") return;
+        turns += 1;
+        if (finalPrompted || turns < maxSteps - 1) return;
+        finalPrompted = true;
+        session!.setActiveToolsByName?.(["submit_result"]);
+        if (session!.isStreaming) {
+          void session!.prompt(
+            "This is your final step: submit_result with outcome=blocked (if incomplete) and the best current summary, findings, artifacts, and caveats. " +
+              "Do not continue exploring.",
+            { streamingBehavior: "followUp" },
+          ).catch(() => {});
+        }
       });
       const prompt = this.renderPrompt(
         args.task.task,

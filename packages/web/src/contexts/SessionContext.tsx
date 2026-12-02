@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 // TODO(dead-code): SessionEventEntry removed with pre-AG-UI polling protocol.
 import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionResources, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
+import type { TaskRecord } from "@brainpilot/protocol";
 import { ApiResponseError, api, type AgentDirErrorDetails } from "../utils/api";
 import { consumeHistoryPages, HistoryPaginationUnavailableError } from "../utils/historyPages";
 import { tg } from "../i18n/translate";
@@ -30,6 +31,56 @@ import {
 import { reduceAgentsForEvent } from "./agentsReducer";
 import { isNewTraceActivity, reduceTraceForEvent } from "./traceReducer";
 import { deriveSessionTitle } from "./sessionTitle";
+
+/**
+ * SSE envelopes are deep-camelized by `normalizeAgUiEvent`, while the protocol
+ * TaskRecord is snake_case. Normalize both spellings back to the protocol shape.
+ */
+export function normalizeTaskRecord(raw: unknown): TaskRecord | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const task = raw as Record<string, unknown>;
+  if (typeof task.id !== "string") return undefined;
+  const pick = <T,>(snake: string, camel: string): T | undefined =>
+    (task[snake] ?? task[camel]) as T | undefined;
+  return {
+    id: task.id,
+    seq: Number(task.seq ?? 0),
+    created_by: String(pick("created_by", "createdBy") ?? ""),
+    assigned_to: String(pick("assigned_to", "assignedTo") ?? ""),
+    content: String(task.content ?? ""),
+    status: (task.status ?? "pending") as TaskRecord["status"],
+    ...(typeof task.reply === "string" ? { reply: task.reply } : {}),
+    created_at: Number(pick("created_at", "createdAt") ?? 0),
+    ...(typeof pick("completed_at", "completedAt") === "number" ? { completed_at: pick<number>("completed_at", "completedAt") } : {}),
+    ...(typeof pick("max_steps", "maxSteps") === "number" ? { max_steps: pick<number>("max_steps", "maxSteps") } : {}),
+    ...(typeof pick("steps_used", "stepsUsed") === "number" ? { steps_used: pick<number>("steps_used", "stepsUsed") } : {}),
+    ...(pick("wrap_up_requested", "wrapUpRequested") === true ? { wrap_up_requested: true } : {}),
+    ...(task.partial === true ? { partial: true } : {}),
+    ...(typeof pick("partial_reply", "partialReply") === "string" ? { partial_reply: pick<string>("partial_reply", "partialReply") } : {}),
+    ...(pick("outcome", "outcome") ? { outcome: pick("outcome", "outcome") as TaskRecord["outcome"] } : {}),
+    ...(Array.isArray(pick("artifacts", "artifacts")) ? { artifacts: pick<string[]>("artifacts", "artifacts") } : {}),
+    ...(typeof pick("resume_count", "resumeCount") === "number" ? { resume_count: pick<number>("resume_count", "resumeCount") } : {}),
+    ...(typeof pick("interrupted_at", "interruptedAt") === "number" ? { interrupted_at: pick<number>("interrupted_at", "interruptedAt") } : {}),
+    ...(typeof pick("resumed_at", "resumedAt") === "number" ? { resumed_at: pick<number>("resumed_at", "resumedAt") } : {}),
+  };
+}
+
+/** Merge one task_state edge into the flat ledger list (newest by seq). */
+export function applyTaskStateEdge(list: readonly TaskRecord[], value: unknown): TaskRecord[] {
+  if (!value || typeof value !== "object") return [...list];
+  const payload = value as { op?: string; tasks?: unknown[]; task?: unknown };
+  if (payload.op === "snapshot") {
+    return (payload.tasks ?? [])
+      .map((task) => normalizeTaskRecord(task))
+      .filter((task): task is TaskRecord => !!task)
+      .sort((a, b) => a.seq - b.seq);
+  }
+  const task = normalizeTaskRecord(payload.task);
+  if (!task) return [...list];
+  const next = list.filter((item) => item.id !== task.id);
+  next.push(task);
+  return next.sort((a, b) => a.seq - b.seq);
+}
 
 export interface AgentMessageFilter {
   hideMessages: boolean;
@@ -136,6 +187,11 @@ interface SessionContextValue {
   interruptTool: (toolCallId: string) => Promise<void>;
   isInterrupting: boolean;
   interruptingToolIds: ReadonlySet<string>;
+  /** Flat task ledger for the current session (budgets, partial handoffs). */
+  tasks: TaskRecord[];
+  /** Ask the running expert(s) to hand back their best current result next step. */
+  wrapUpCurrent: (taskId?: string) => Promise<void>;
+  isWrappingUp: boolean;
   /**
    * 修正6 — answer an ask_user (user_input_request) card. Optimistically
    * resolves the card locally and posts a user_input_response to the runtime.
@@ -483,6 +539,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const interruptingRef = useRef(false);
   const interruptingToolsRef = useRef<Set<string>>(new Set());
   const [interruptingToolIds, setInterruptingToolIds] = useState<ReadonlySet<string>>(new Set());
+  const wrappingUpRef = useRef(false);
+  const [isWrappingUp, setIsWrappingUp] = useState(false);
+  const [tasksBySession, setTasksBySession] = useState<Record<string, TaskRecord[]>>({});
   // History loading is owned per session, not globally: the sequence number of
   // the newest in-flight history request for each session that has one (initial
   // hydration and manual refresh share the counter). The public
@@ -1082,6 +1141,50 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [currentSession],
   );
 
+  /**
+   * Soft "先交付": ask the running expert(s) to return their best current
+   * result on the next step. Unlike interruptCurrent this never aborts a turn;
+   * the runtime emits the partial handoff through the normal task channel.
+   */
+  const wrapUpCurrent = useCallback(
+    async (taskId?: string) => {
+      const sid = currentSession?.id;
+      if (!sid || wrappingUpRef.current) return;
+      const ledger = tasksBySession[sid] ?? [];
+      const targetTask = taskId
+        ? ledger.find((task) => task.id === taskId)
+        : [...ledger].reverse().find((task) => task.status === "pending");
+      const targetAssigned = typeof targetTask?.assigned_to === "string"
+        ? targetTask.assigned_to.trim()
+        : "";
+      const names = targetAssigned
+        ? [targetAssigned]
+        : agents
+          .filter((agent) => agent.status === "running" && agent.name !== "trace" && agent.name !== "principal")
+          .map((agent) => agent.name)
+          .filter((name): name is string => typeof name === "string" && name.length > 0);
+      // Never guess "principal" when a specialist task exists: the runtime only
+      // wraps an agent that actually has a pending assignment.
+      const targets = names.length > 0 ? names : ["principal"];
+      try {
+        wrappingUpRef.current = true;
+        setIsWrappingUp(true);
+        const results = await Promise.all(
+          targets.map((name) => api.sessions.wrapUp(sid, name, taskId)),
+        );
+        if (results.every((result) => !result.wrapped)) {
+          setError(tg("ctx.session.wrapUpUnavailable"));
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : tg("ctx.session.wrapUpFailed"));
+      } finally {
+        wrappingUpRef.current = false;
+        setIsWrappingUp(false);
+      }
+    },
+    [agents, currentSession, tasksBySession],
+  );
+
   const interruptSubagent = useCallback(async (childId: string): Promise<boolean> => {
     const sid = currentSession?.id;
     if (!sid || !childId) return false;
@@ -1375,6 +1478,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         continue;
       }
+    }
+
+    // Flat task ledger: budgets, partial flags, and resumed edges drive the
+    // expert-group summary and the "continue" affordance.
+    const taskEvents = queue.filter(
+      (event) => event.type === "CUSTOM" && event.name === "task_state",
+    );
+    if (taskEvents.length > 0) {
+      setTasksBySession((current) => {
+        let next = current[sid] ?? [];
+        for (const event of taskEvents) next = applyTaskStateEdge(next, event.value);
+        return { ...current, [sid]: next };
+      });
     }
 
     // Process session-state events first so agents state is up to date
@@ -1678,6 +1794,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ? pendingHistoryBySession[currentSessionId] !== undefined
     : false;
 
+  const tasks = currentSessionId ? (tasksBySession[currentSessionId] ?? []) : [];
+
   const value = useMemo(
     () => ({
       sessions,
@@ -1717,6 +1835,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       interruptTool,
       isInterrupting,
       interruptingToolIds,
+      tasks,
+      wrapUpCurrent,
+      isWrappingUp,
       respondToInput,
       refreshSessions,
       refreshMessages,
@@ -1765,6 +1886,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       interruptTool,
       isInterrupting,
       interruptingToolIds,
+      tasks,
+      wrapUpCurrent,
+      isWrappingUp,
       respondToInput,
       refreshSessions,
       refreshMessages,

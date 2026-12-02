@@ -40,12 +40,27 @@ export interface MockSessionConfig {
   scriptText?: string;
 }
 
-const TOOL_RE = /\[\[tool:([a-zA-Z_]+)\s*(\{.*?\})?\]\]/;
+const TOOL_RE = /\[\[tool:([a-zA-Z_0-9]+)\s*(\{.*?\})?\]\]/;
+/**
+ * Mock-only multi-turn loop fixture:
+ *   [[loop:N tool:NAME {json} progress:已找到 {step} 篇候选]]
+ * Repeats one model turn N times inside one prompt so tests can prove the host
+ * stops a tool-calling loop at the task step budget. `progress`, when present,
+ * calls report_progress every fifth turn (verification fixture only).
+ */
+const LOOP_RE = /\[\[loop:(\d+)\s+tool:([a-zA-Z_0-9]+)\s*(\{.*?\})?(?:\s+progress:(.+?))?(?:\s+delay:(\d+))?\]\]/;
+const MOCK_PARTIAL_TEXT =
+  "已完成：已拿到当前候选与元数据。\n\n还差什么：预算用尽，尚未完成最终核验与文件保存。\n\n建议下一步：确认后在同一专家上续做。";
 
 export class MockAgentSession implements IAgentSession {
   readonly sessionId: string;
   private readonly listeners = new Set<(e: PiAgentEvent) => void>();
   private readonly toolMap: Map<string, SystemTool>;
+  /** Tools declared to the model; host budget can shrink this between turns. */
+  private activeToolNames: Set<string>;
+  private readonly initialToolNames: Set<string>;
+  /** Follow-ups injected while a loop is running (Pi-compatible queue). */
+  private pendingFollowUps: string[] = [];
   private aborted = false;
   private disposed = false;
   private processing = false;
@@ -55,6 +70,20 @@ export class MockAgentSession implements IAgentSession {
   constructor(private readonly cfg: MockSessionConfig) {
     this.sessionId = cfg.sessionId;
     this.toolMap = new Map(cfg.systemTools.map((t) => [t.name, t]));
+    this.activeToolNames = new Set(this.toolMap.keys());
+    this.initialToolNames = new Set(this.activeToolNames);
+  }
+
+  setActiveToolsByName(toolNames: string[]): void {
+    this.activeToolNames = new Set(toolNames.filter((name) => this.toolMap.has(name)));
+  }
+
+  restoreActiveTools(): void {
+    this.activeToolNames = new Set(this.initialToolNames);
+  }
+
+  private isToolActive(name: string): boolean {
+    return this.activeToolNames.has(name);
   }
 
   get isStreaming(): boolean {
@@ -83,8 +112,14 @@ export class MockAgentSession implements IAgentSession {
   // The mock ignores streamingBehavior — it processes each prompt to completion
   // synchronously within the await, so there is no real streaming window to
   // queue against. The opts param keeps the IAgentSession contract.
-  async prompt(text: string, _opts?: PromptOptions): Promise<void> {
+  async prompt(text: string, opts?: PromptOptions): Promise<void> {
     if (this.disposed) return;
+    // Pi queues a follow-up into the in-flight run. Mirror that so the host's
+    // turn_end injection does not recursively start a second run.
+    if (this.processing && opts?.streamingBehavior === "followUp") {
+      this.pendingFollowUps.push(text);
+      return;
+    }
     this.aborted = false;
     this.processing = true;
     try {
@@ -128,7 +163,10 @@ export class MockAgentSession implements IAgentSession {
         ? "明白，我把这段结论写进报告里。"
         : text.includes(MOCK_FAIL_NO_REASON_CONTROL)
           ? "我继续跑下一步。"
-          : `mock reply from ${this.cfg.agentName}`
+          : text.includes('outcome="partial"') && this.cfg.agentName === "principal"
+            // Verification fixture: show the required partial-first delivery.
+            ? "先交付当前结果：librarian 已找到候选并核验了一部分，任务尚未完成。还差的核验和写作已列在它的交回里；可以让我在同一专家上继续。"
+            : `mock reply from ${this.cfg.agentName}`
     );
     for (const chunk of script.match(/.{1,8}/g) ?? [script]) {
       if (this.aborted) break;
@@ -222,9 +260,63 @@ export class MockAgentSession implements IAgentSession {
       }
     }
 
+    // Multi-turn loop fixture: continue calling a tool until the host restricts
+    // it. Once the requested tool leaves the active set, the loop stops and the
+    // final text is the forced three-section handoff.
+    const loop = this.cfg.agentName === "principal" ? null : LOOP_RE.exec(text);
+    if (loop && !this.aborted) {
+      const total = Math.max(1, Math.min(200, Number(loop[1]) || 1));
+      const loopTool = loop[2]!;
+      const loopArgs = loop[3] ? safeJson(loop[3]) : {};
+      const progressTemplate = loop[4]?.trim();
+      const delayMs = Math.max(0, Math.min(5_000, Number(loop[5]) || 0));
+      for (let turn = 2; turn <= total && !this.aborted; turn += 1) {
+        if (this.pendingFollowUps.length > 0) this.pendingFollowUps.shift();
+        this.emit({ type: "turn_start" });
+        const toolActive = this.isToolActive(loopTool);
+        const toolCallId = `tc_${loopTool}_loop_${turn}_${Date.now()}`;
+        this.emit({ type: "tool_execution_start", toolCallId, toolName: loopTool, args: loopArgs });
+        if (toolActive) {
+          const tool = this.toolMap.get(loopTool);
+          try {
+            const res = await tool!.execute(loopArgs);
+            this.emit({ type: "tool_execution_end", toolCallId, toolName: loopTool, result: res.content.map((c) => c.text).join(""), isError: res.isError ?? false });
+          } catch (err) {
+            this.emit({ type: "tool_execution_end", toolCallId, toolName: loopTool, result: String((err as Error).message), isError: true });
+          }
+        } else {
+          this.emit({ type: "tool_execution_end", toolCallId, toolName: loopTool, result: `tool ${loopTool} is not active on this final step`, isError: true });
+        }
+        const progressTool = this.toolMap.get("report_progress");
+        if (progressTemplate && progressTool && this.isToolActive("report_progress") && turn % 5 === 0) {
+          const progressId = `tc_progress_${turn}_${Date.now()}`;
+          this.emit({ type: "tool_execution_start", toolCallId: progressId, toolName: "report_progress", args: { summary: progressTemplate.replaceAll("{step}", String(turn)) } });
+          const res = await progressTool.execute({ summary: progressTemplate.replaceAll("{step}", String(turn)) });
+          this.emit({ type: "tool_execution_end", toolCallId: progressId, toolName: "report_progress", result: res.content.map((c) => c.text).join(""), isError: res.isError ?? false });
+        }
+        const script = toolActive ? `mock loop turn ${turn}: still calling ${loopTool}` : MOCK_PARTIAL_TEXT;
+        const msg = { role: "assistant", content: [] as Array<{ type: string; text?: string }> };
+        this.emit({ type: "message_start", message: { ...msg } });
+        if (!this.aborted) {
+          this.emit({
+            type: "message_update",
+            message: { ...msg },
+            assistantMessageEvent: { type: "text_delta", delta: script },
+          });
+        }
+        this.emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: script }], usage: { input: 10, output: Math.max(1, Math.ceil(script.length / 4)), totalTokens: 10 + Math.max(1, Math.ceil(script.length / 4)) } } });
+        this.emit({ type: "turn_end" });
+        if (!toolActive) break;
+        if (delayMs > 0) {
+          await this.sleep(delayMs);
+          if (this.aborted) break;
+        }
+      }
+    }
+
     // Leaf sessions have one mandatory delivery channel. Auto-submit in mock
     // mode so lifecycle tests do not depend on model tool-selection behavior.
-    if (!m && !this.aborted) {
+    if (!m && !loop && !this.aborted) {
       const submit = this.toolMap.get("submit_result");
       if (submit) {
         await submit.execute({
