@@ -11,11 +11,15 @@ import { displayAgentName } from "./agentName";
 export { splitResultSections, type ResultSections } from "@brainpilot/protocol";
 
 export type ResultCardState = "hidden" | "partial" | "blocked" | "resumed";
+/** What the chat actually renders. `final` is opt-in via `showFinal`. */
+export type TaskCardKind = ResultCardState | "final";
 
 /**
- * Decide whether an expert group shows a result card. `final` never does; a
- * partial/blocked handoff shows until the task is resumed; a resumed task keeps
- * a one-line, expandable record of the previous handoff.
+ * Decide whether an expert group shows a partial/blocked result card. `final`
+ * never does here — the live chat opts into the read-only final card with
+ * `showFinal`, so this helper keeps its historical partial-only meaning.
+ * A partial/blocked handoff shows until the task is resumed; a resumed task
+ * keeps a one-line, expandable record of the previous handoff.
  */
 export function resultCardState(task: TaskRecord | undefined): ResultCardState {
   if (!task) return "hidden";
@@ -30,6 +34,13 @@ export function resultCardState(task: TaskRecord | undefined): ResultCardState {
   ) return "resumed";
   if (task.partial === true) return "partial";
   return "hidden";
+}
+
+/** The card kind to render, including the read-only final handoff. */
+export function taskCardKind(task: TaskRecord | undefined): TaskCardKind {
+  if (!task) return "hidden";
+  if (task.outcome === "final" && Boolean(task.reply ?? task.partial_reply)) return "final";
+  return resultCardState(task);
 }
 
 /**
@@ -74,24 +85,35 @@ export async function resumeTaskOnce(
 interface TaskResultCardProps {
   task?: TaskRecord;
   sessionId?: string;
+  /**
+   * Also render a final handoff as a default-collapsed, read-only card. The
+   * live chat sets this; legacy/demo callers and the historical partial-only
+   * helper keep their previous behavior.
+   */
+  showFinal?: boolean;
 }
 
-/** Three-section result card rendered beneath the owning expert group. */
-export function TaskResultCard({ task, sessionId }: TaskResultCardProps) {
+/** Result card rendered beneath the owning expert group. */
+export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResultCardProps) {
   const t = useT();
-  const state = resultCardState(task);
+  const kind: TaskCardKind = showFinal ? taskCardKind(task) : resultCardState(task);
   const [resuming, setResuming] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const guard = useRef<ResumeOnce | undefined>(undefined);
   if (!guard.current) guard.current = new ResumeOnce();
 
-  if (!task || state === "hidden") return null;
+  if (!task || kind === "hidden") return null;
 
-  const sections = splitResultSections(task.partial_reply ?? task.reply ?? "");
+  // A final result after a resume must show its own reply, not the old partial
+  // text retained in partial_reply for the collapsed "已继续" card.
+  const source = kind === "final"
+    ? task.reply ?? task.partial_reply ?? ""
+    : task.partial_reply ?? task.reply ?? "";
+  const sections = splitResultSections(source);
   const agentName = displayAgentName(task.assigned_to, t);
-  const isBlocked = state === "blocked";
-  const isResumed = state === "resumed" || collapsed;
+  const isBlocked = kind === "blocked";
+  const isResumed = kind === "resumed" || collapsed;
   const resumeCount = task.resume_count ?? 1;
 
   const body = (
@@ -116,6 +138,25 @@ export function TaskResultCard({ task, sessionId }: TaskResultCardProps) {
       )}
     </div>
   );
+
+  if (kind === "final") {
+    return (
+      <section
+        className="task-result task-result--final"
+        aria-label={t("chat.taskResult.finalLabel")}
+      >
+        <details>
+          <summary>
+            <ChevronDown size={14} className="task-result__chevron" aria-hidden="true" />
+            <span className="task-result__collapsed-text">
+              {t("chat.taskResult.finalSummary")}
+            </span>
+          </summary>
+          {body}
+        </details>
+      </section>
+    );
+  }
 
   if (isResumed) {
     return (

@@ -268,8 +268,10 @@ describe("real Pi turn loop hard stop", () => {
       // The final instruction was injected exactly once.
       expect(FINAL_PROMPTS).toHaveLength(1);
       expect(FINAL_PROMPTS[0]).toContain("step-budget-final");
-      // The host withdrew search; the loop kept turning anyway.
-      expect(ACTIVE_TOOL_SNAPSHOTS.some((names) => names.length === 1 && names[0] === "complete_task")).toBe(true);
+      // The host withdrew search but kept the final file-writing tools. This is
+      // the exact active set Pi received on the last turn.
+      expect(ACTIVE_TOOL_SNAPSHOTS).toContainEqual(["complete_task", "write", "edit"]);
+      expect(ACTIVE_TOOL_SNAPSHOTS.at(-1)).not.toContain("search");
       // One abort, after the third overrun turn.
       expect(ABORT_AT).toHaveLength(1);
       expect(ABORT_AT[0]! - TURN_END[3]!).toBeGreaterThanOrEqual(0);

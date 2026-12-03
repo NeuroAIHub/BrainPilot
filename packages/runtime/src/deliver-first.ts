@@ -4,9 +4,10 @@
  * rc.3 accepted a delegated result by asking the user how to proceed (or by
  * dispatching an auditor) before showing the expert's result. Persona prose is
  * not enough: the runtime arms this guard for the principal turn triggered by
- * an expert handoff and rejects `dispatch_task` / `ask_user` until the model
- * has produced a real delivery in that run. The guard is disarmed by a new
- * explicit user message, so a user-initiated turn is never blocked.
+ * an expert handoff and rejects `dispatch_task` / `ask_user` / `resume_task`
+ * until the model has produced a real delivery in that run. The guard is
+ * disarmed by a new explicit user message, so a user-initiated turn (including
+ * one that says "继续" and resumes a task) is never blocked.
  *
  * rc.4 treated ANY non-empty text as a delivery. A one-line process note
  * ("文件已核验存在且结构完整。现在读取…") cleared the guard before the expert's
@@ -32,7 +33,17 @@ export const DELIVER_FIRST_BLOCK_MESSAGE =
  */
 export const DELIVER_MIN_NON_WHITESPACE_CHARS = 80;
 
-const GUARDED_TOOLS: ReadonlySet<string> = new Set(["dispatch_task", "ask_user"]);
+/**
+ * Coordination tools that move an expert's result forward before the user has
+ * seen it. `resume_task` is included because rc.4 showed the principal could
+ * resume a partial task by itself, collapsing the result card before the user
+ * had a chance to read it or press "继续".
+ */
+export const DELIVER_FIRST_GUARDED_TOOLS: ReadonlySet<string> = new Set([
+  "dispatch_task",
+  "ask_user",
+  "resume_task",
+]);
 
 /** The expert result this guard run is teaching the principal to deliver. */
 export interface ExpertHandoff {
@@ -122,6 +133,6 @@ export class DeliverFirstGuard {
   /** Reason to reject a coordination tool call, or undefined when allowed. */
   blockReason(toolName: string): string | undefined {
     if (!this.armed || this.delivered) return undefined;
-    return GUARDED_TOOLS.has(toolName) ? DELIVER_FIRST_BLOCK_MESSAGE : undefined;
+    return DELIVER_FIRST_GUARDED_TOOLS.has(toolName) ? DELIVER_FIRST_BLOCK_MESSAGE : undefined;
   }
 }

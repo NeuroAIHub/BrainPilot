@@ -44,8 +44,8 @@ export function isMockMode(env: Record<string, string | undefined> = process.env
   return env.BP_MOCK === "1" || env.BP_MOCK === "true";
 }
 
-export const mockAgentFactory: AgentSessionFactory = async ({ sessionId, agentName, systemTools }) => {
-  return new MockAgentSession({ sessionId, agentName, systemTools });
+export const mockAgentFactory: AgentSessionFactory = async ({ sessionId, agentName, cwd, systemTools }) => {
+  return new MockAgentSession({ sessionId, agentName, cwd, systemTools });
 };
 
 /**

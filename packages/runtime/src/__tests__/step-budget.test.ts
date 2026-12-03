@@ -67,12 +67,19 @@ describe("StepBudgetTracker", () => {
     expect(notice?.followUp).toContain("2 model turns left");
   });
 
-  it("restricts the final step to complete_task and never injects a sixth turn", () => {
+  it("restricts the final step to complete_task plus file writes and never injects a sixth turn", () => {
     const tracker = new StepBudgetTracker(ledgerWith([task({ max_steps: 3, steps_used: 0 })]));
     expect(tracker.noteTurnEnd("librarian")?.kind).toBe("wrap-up");
     const final = tracker.noteTurnEnd("librarian");
-    expect(final).toMatchObject({ kind: "final", allowedTools: ["complete_task"], final: true });
+    expect(final).toMatchObject({
+      kind: "final",
+      allowedTools: ["complete_task", "write", "edit"],
+      final: true,
+    });
     expect(final?.followUp).toBe(FINAL_STEP_INSTRUCTION("task_000001"));
+    // File saving is allowed on the last turn; retrieval/MCP are not.
+    expect(final?.followUp).toContain("write/edit");
+    expect(final?.followUp).toContain("save your already-produced result");
     const last = tracker.noteTurnEnd("librarian");
     expect(last).toMatchObject({ kind: "final", used: 3, remaining: 0 });
     expect(last?.followUp).toBeUndefined();
@@ -116,6 +123,15 @@ describe("StepBudgetTracker", () => {
     const final = tracker.noteTurnEnd("librarian");
     expect(final).toMatchObject({ kind: "final", used: 4, remaining: 0 });
     expect(final?.followUp).toBeUndefined();
+  });
+
+  it("hard-stops a model that keeps writing files instead of handing back", () => {
+    const tracker = new StepBudgetTracker(ledgerWith([task({ max_steps: 1, steps_used: 0 })]));
+    const final = tracker.noteTurnEnd("librarian");
+    expect(final?.allowedTools).toEqual(["complete_task", "write", "edit"]);
+    expect(tracker.noteTurnEnd("librarian")?.hardStop).toBeUndefined(); // +1 write turn
+    expect(tracker.noteTurnEnd("librarian")?.hardStop).toBeUndefined(); // +2 write turn
+    expect(tracker.noteTurnEnd("librarian")).toMatchObject({ hardStop: true }); // +3
   });
 
   it("hard-stops only after more than two turns past the final instruction", () => {

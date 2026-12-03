@@ -63,7 +63,7 @@ import {
   FINAL_STEP_INSTRUCTION,
   normalizeStepBudget,
 } from "./step-budget.js";
-import { DeliverFirstGuard } from "./deliver-first.js";
+import { DELIVER_FIRST_GUARDED_TOOLS, DeliverFirstGuard } from "./deliver-first.js";
 import { ToolCallGuard } from "./tool-call-guard.js";
 import { GraphOfTrace } from "./trace.js";
 import { AutoTraceRecorder } from "./auto-trace.js";
@@ -2799,12 +2799,13 @@ export class SessionManager {
     const skillSearchEnabled = isToolEnabled(toolToggles, "skill_search");
     const systemTools = systemToolsForRole(role, name, deps, toolToggles);
     // rc.4: the principal must deliver an expert handoff to the user before it
-    // may dispatch new work or ask a question. Enforced in the runtime (not
-    // only the persona) so a model cannot skip the delivery. The guard is a
-    // no-op for every other role and for ordinary user-triggered turns.
+    // may dispatch new work, ask a question, or resume the expert itself.
+    // Enforced in the runtime (not only the persona) so a model cannot skip
+    // the delivery. The guard is a no-op for every other role and for ordinary
+    // user-triggered turns.
     const governedSystemTools = name === "principal"
       ? systemTools.map((tool) => {
-          if (tool.name !== "dispatch_task" && tool.name !== "ask_user") return tool;
+          if (!DELIVER_FIRST_GUARDED_TOOLS.has(tool.name)) return tool;
           return {
             ...tool,
             execute: async (params: Record<string, unknown>) => {

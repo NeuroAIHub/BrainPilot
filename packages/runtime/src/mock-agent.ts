@@ -29,6 +29,8 @@
  *     `complete:partial|blocked`, when present, calls complete_task once the
  *     tool is withdrawn (the normal, compliant path) and then stops.
  */
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
 import type { ThinkingLevel } from "@brainpilot/protocol";
 import { PROVIDER_MAX_RETRIES } from "./pi-retry.js";
@@ -45,6 +47,25 @@ export const MOCK_FAIL_NO_REASON_CONTROL = "[[fail-no-reason]]";
  * arm → block → deliver → allow sequence.
  */
 export const MOCK_DELIVER_FIRST_PROBE = "[[deliver-first-probe]]";
+/**
+ * `[[deliver-first-resume-probe]]` — principal-only rc.5b fixture: try
+ * `resume_task` before delivering (must be blocked by the host guard), deliver
+ * the expert result, then resume the same task with the default budget.
+ */
+export const MOCK_DELIVER_FIRST_RESUME_PROBE = "[[deliver-first-resume-probe]]";
+/**
+ * `[[final-write-probe]]` — expert-only rc.5b fixture: on the final step, save
+ * the result to the workspace and then call complete_task(final). Used for the
+ * browser evidence that the final turn can keep its file.
+ */
+export const MOCK_FINAL_WRITE_PROBE = "[[final-write-probe]]";
+/**
+ * `[[partial-with-resume-probe]]` — expert-only rc.5b fixture: hand back a
+ * partial result whose text carries the principal resume probe. The marker is
+ * not a nested tool directive, so a later resume notification cannot re-run
+ * the completion.
+ */
+export const MOCK_PARTIAL_RESUME_PROBE = "[[partial-with-resume-probe]]";
 /** `[[slow:N]]` — N seconds of complete event silence before the reply. */
 export const MOCK_SLOW_CONTROL_RE = /\[\[slow:(\d+(?:\.\d+)?)\]\]/;
 /** `[[slow-expert:N]]` — silence that only the non-principal expert honours. */
@@ -54,6 +75,8 @@ const MOCK_DENIED_WRITE_PATH = "/root/.bp-root/workspaces/mock-session/report.md
 export interface MockSessionConfig {
   sessionId: string;
   agentName: string;
+  /** Session workspace; used by the browser final-write fixture. */
+  cwd?: string;
   systemTools: SystemTool[];
   /** Scripted assistant text (default: deterministic per agent). */
   scriptText?: string;
@@ -192,6 +215,110 @@ export class MockAgentSession implements IAgentSession {
   }
 
   /**
+   * rc.5b: the principal tries to resume the partial task before delivering.
+   * The host guard must reject it; after the delivery the same resume succeeds
+   * with the shared default budget.
+   */
+  private async runDeliverFirstResumeProbe(): Promise<void> {
+    this.emitText("收到专家的部分结果，先尝试直接续做。");
+    const blocked = await this.callMockTool("resume_task", { task_id: "task_000001" });
+    void blocked;
+    this.emitText(
+      "先把结果交付给用户：\n\n已完成：专家已找到 3 篇候选并写入 docs/reports/theta_working_memory_refs.md。\n\n" +
+      "还差什么：第 2、3 篇的 DOI 仍待核验。\n\n建议下一步：在同一专家上续做，把剩余预算用于核验。",
+    );
+    await this.callMockTool("resume_task", { task_id: "task_000001" });
+  }
+
+  /**
+   * rc.5b final-step write fixture. The mock has no Pi builtin `write`, so it
+   * writes the same workspace file directly and emits the matching tool event
+   * before complete_task. Runtime availability of write/edit is covered by the
+   * unit/integration tests; this fixture drives the browser evidence.
+   */
+  /**
+   * rc.5b partial handoff used by the browser resume-guard scenario. No nested
+   * tool directive is stored in the task contract, so resuming it does not
+   * auto-complete again.
+   */
+  private async runPartialResumeProbe(text: string): Promise<void> {
+    const taskId = TASK_ID_RE.exec(text)?.[1];
+    this.emitText("先交回目前的部分结果。");
+    this.emit({ type: "turn_end" });
+    while (this.pendingFollowUps.length > 0) {
+      const followUp = this.pendingFollowUps.shift()!;
+      if (!followUp.includes("step-budget-final")) continue;
+      this.emit({ type: "turn_start" });
+      const complete = this.toolMap.get("complete_task");
+      if (complete && taskId) {
+        const reply = `${MOCK_PARTIAL_TEXT}\n\n[[deliver-first-resume-probe]]`;
+        const id = `tc_partial_probe_${Date.now()}`;
+        const args = { task_id: taskId, outcome: "partial", reply };
+        this.emit({ type: "tool_execution_start", toolCallId: id, toolName: "complete_task", args });
+        const result = await complete.execute(args);
+        this.emit({
+          type: "tool_execution_end",
+          toolCallId: id,
+          toolName: "complete_task",
+          result: result.content.map((part) => part.text).join(""),
+          isError: result.isError ?? false,
+        });
+      }
+      this.emit({ type: "turn_end" });
+    }
+    this.emit({ type: "agent_end", messages: [], willRetry: false });
+  }
+
+  private async runFinalWriteProbe(text: string): Promise<void> {
+    const taskId = TASK_ID_RE.exec(text)?.[1];
+    this.emitText("先把已产出的成果写入文件，再交回。");
+    this.emit({ type: "turn_end" });
+    while (this.pendingFollowUps.length > 0) {
+      const followUp = this.pendingFollowUps.shift()!;
+      if (!followUp.includes("step-budget-final")) continue;
+      this.emit({ type: "turn_start" });
+      const relative = "docs/reports/rc5b-final-write.md";
+      const absolute = join(this.cfg.cwd ?? process.cwd(), relative);
+      const content = "# rc5b 最终成果\n\n最终步写入文件后再交回。\n";
+      await mkdir(dirname(absolute), { recursive: true });
+      await writeFile(absolute, content, "utf8");
+      const writeId = `tc_final_write_${Date.now()}`;
+      this.emit({
+        type: "tool_execution_start",
+        toolCallId: writeId,
+        toolName: "write",
+        args: { path: relative, content },
+      });
+      this.emit({
+        type: "tool_execution_end",
+        toolCallId: writeId,
+        toolName: "write",
+        result: `wrote ${relative}`,
+        isError: false,
+      });
+      const complete = this.toolMap.get("complete_task");
+      if (complete && taskId) {
+        const reply =
+          "已完成：最终成果已写入 docs/reports/rc5b-final-write.md。\n" +
+          "还差什么：无。\n建议下一步：可由 auditor 复核。";
+        const completeId = `tc_final_complete_${Date.now()}`;
+        const args = { task_id: taskId, outcome: "final", reply };
+        this.emit({ type: "tool_execution_start", toolCallId: completeId, toolName: "complete_task", args });
+        const result = await complete.execute(args);
+        this.emit({
+          type: "tool_execution_end",
+          toolCallId: completeId,
+          toolName: "complete_task",
+          result: result.content.map((part) => part.text).join(""),
+          isError: result.isError ?? false,
+        });
+      }
+      this.emit({ type: "turn_end" });
+    }
+    this.emit({ type: "agent_end", messages: [], willRetry: false });
+  }
+
+  /**
    * Host deliver-first fixture: short narration must not clear the guard, the
    * first dispatch is rejected, then a real delivery allows the retry.
    */
@@ -262,10 +389,31 @@ export class MockAgentSession implements IAgentSession {
       return;
     }
 
+    if (this.cfg.agentName === "principal" && text.includes(MOCK_DELIVER_FIRST_RESUME_PROBE)) {
+      await this.runDeliverFirstResumeProbe();
+      this.emit({ type: "turn_end" });
+      this.emit({ type: "agent_end", messages: [], willRetry: false });
+      return;
+    }
+
     if (this.cfg.agentName === "principal" && text.includes(MOCK_DELIVER_FIRST_PROBE)) {
       await this.runDeliverFirstProbe();
       this.emit({ type: "turn_end" });
       this.emit({ type: "agent_end", messages: [], willRetry: false });
+      return;
+    }
+
+    if (
+      this.cfg.agentName !== "principal"
+      && !text.includes('kind="resumed"')
+      && text.includes(MOCK_PARTIAL_RESUME_PROBE)
+    ) {
+      await this.runPartialResumeProbe(text);
+      return;
+    }
+
+    if (this.cfg.agentName !== "principal" && text.includes(MOCK_FINAL_WRITE_PROBE)) {
+      await this.runFinalWriteProbe(text);
       return;
     }
 

@@ -24,6 +24,7 @@ import {
   createSearchPapersLocalTool,
 } from "./kb/tools.js";
 import { isToolEnabled, type ToolToggles } from "../tool-toggles.js";
+import { DEFAULT_RESUME_STEPS } from "../step-budget.js";
 
 export interface ToolDeps {
   sessionId: string;
@@ -312,7 +313,8 @@ export function createResumeTaskTool(deps: ToolDeps): SystemTool {
     description:
       "Resume one of your returned partial tasks with the SAME expert and its existing context, appending budget instead of creating a new task. " +
       "Use this when the user asks for a small addition to work that already came back (for example \"find two more papers\"). " +
-      "The expert keeps its conversation history and already-written files; completed searches must not be repeated.",
+      `The expert keeps its conversation history and already-written files; completed searches must not be repeated. ` +
+      `When additional_steps is omitted, ${DEFAULT_RESUME_STEPS} model turns are appended by default.`,
     parameters: {
       type: "object",
       properties: {
@@ -321,7 +323,7 @@ export function createResumeTaskTool(deps: ToolDeps): SystemTool {
           type: "integer",
           minimum: 1,
           maximum: 200,
-          description: "Extra model-turn budget to append. Defaults to the expert's normal budget increment.",
+          description: `Extra model-turn budget to append. Defaults to ${DEFAULT_RESUME_STEPS} model turns when omitted.`,
         },
         instruction: {
           type: "string",
@@ -336,7 +338,9 @@ export function createResumeTaskTool(deps: ToolDeps): SystemTool {
       const taskId = String(params.task_id ?? "").trim();
       if (!taskId) return { ...ok("task_id is required"), isError: true };
       const rawSteps = Number(params.additional_steps);
-      const additionalSteps = Number.isFinite(rawSteps) && rawSteps >= 1 ? Math.min(200, Math.trunc(rawSteps)) : 12;
+      const additionalSteps = Number.isFinite(rawSteps) && rawSteps >= 1
+        ? Math.min(200, Math.trunc(rawSteps))
+        : DEFAULT_RESUME_STEPS;
       const instruction = typeof params.instruction === "string" ? params.instruction.trim() : undefined;
       try {
         const result = await deps.resumeTask(taskId, additionalSteps, instruction);

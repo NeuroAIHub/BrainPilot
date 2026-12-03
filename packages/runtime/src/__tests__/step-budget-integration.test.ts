@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SessionManager } from "../session-manager.js";
+import { DEFAULT_RESUME_STEPS } from "../step-budget.js";
 import type { AgentSessionFactory, IAgentSession, PiAgentEvent, SystemTool } from "../types.js";
 
 interface FakeState {
@@ -232,6 +233,24 @@ describe("step budget integration", () => {
       expect(state.sessions.librarian).toHaveLength(1);
       expect(state.sessions.librarian![0]!.history.length).toBeGreaterThan(1);
       expect(state.sessions.librarian![0]!.history.join("\n")).toContain("find 3 papers");
+    } finally {
+      manager.shutdown();
+    }
+  });
+
+  it("appends the shared default budget when resume has no explicit override", async () => {
+    const state = newState();
+    const { manager, session } = await startDelegatedTask(state, { maxSteps: 2, turns: 2 });
+    try {
+      await waitFor(() => manager.listTasks(session.id)[0]?.status === "replied");
+      const first = manager.listTasks(session.id)[0]!;
+      expect(first.max_steps).toBe(2);
+      // The HTTP/button path omits additional_steps; it must match the tool's
+      // default and append exactly DEFAULT_RESUME_STEPS.
+      const resumed = await manager.resumeTask(session.id, "principal", first.id);
+      expect(resumed.resumed).toBe(true);
+      expect(resumed.task?.max_steps).toBe(2 + DEFAULT_RESUME_STEPS);
+      expect(resumed.task?.resume_count).toBe(1);
     } finally {
       manager.shutdown();
     }

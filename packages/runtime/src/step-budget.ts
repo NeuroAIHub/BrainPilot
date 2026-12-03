@@ -41,6 +41,13 @@ export const WRAP_UP_REMAINING_STEPS = 2;
  * the host stops it. The abort path then writes one fallback partial.
  */
 export const MAX_FINAL_OVERRUN_TURNS = 2;
+/**
+ * Tools the expert may still call on the final handoff turn. Writers need to
+ * save already-produced work before handing back, so the two Pi file-write
+ * tools stay available. Retrieval, MCP, delegation, and trace tools do not:
+ * the final turn must consolidate, not open new work.
+ */
+export const FINAL_STEP_ALLOWED_TOOLS: readonly string[] = ["complete_task", "write", "edit"];
 
 /**
  * Default per-expert soft budgets, in model turns.
@@ -88,8 +95,9 @@ export const WRAP_UP_NOTICE = (remaining: number): string =>
   `and move toward the deliverable. The next turn is your final handoff. [/SYSTEM-MESSAGE]`;
 
 export const FINAL_STEP_INSTRUCTION = (taskId: string): string =>
-  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. All tools except complete_task have been withdrawn, ` +
+  `[SYSTEM-MESSAGE:step-budget-final] This is the final step. All tools except complete_task and the file-writing tools write/edit have been withdrawn, ` +
   `including any mcp__* external tools. ` +
+  `You may save your already-produced result to the workspace with write/edit first, then call complete_task. ` +
   `A "Tool ... not found" / "not available" result means the tool is unavailable by budget design — this is NOT an ` +
   `environment failure. Do not retry it, do not investigate the toolset, and do not open another turn: hand back directly. ` +
   `Before the three sections, write exactly one progress line of your own: "进展：<one sentence with a concrete number>" ` +
@@ -269,7 +277,7 @@ export class StepBudgetTracker {
         remaining,
         kind: "final",
         final: true,
-        allowedTools: ["complete_task"],
+        allowedTools: [...FINAL_STEP_ALLOWED_TOOLS],
         ...(hardStop ? { hardStop: true } : {}),
         ...(shouldInject ? { followUp: FINAL_STEP_INSTRUCTION(task.id) } : {}),
       };

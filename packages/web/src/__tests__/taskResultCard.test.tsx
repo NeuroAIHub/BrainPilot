@@ -20,6 +20,7 @@ import {
   resultCardState,
   resumeTaskOnce,
   splitResultSections,
+  taskCardKind,
 } from "../components/chat/TaskResultCard";
 
 const base: TaskRecord = {
@@ -44,6 +45,10 @@ const threeSections = [
 
 function html(task: TaskRecord): string {
   return renderToStaticMarkup(<TaskResultCard task={task} sessionId="session-1" />);
+}
+
+function finalHtml(task: TaskRecord): string {
+  return renderToStaticMarkup(<TaskResultCard task={task} sessionId="session-1" showFinal />);
 }
 
 describe("task result card state", () => {
@@ -140,5 +145,59 @@ describe("resume action", () => {
       "session-1",
       async () => ({ resumed: false, reason: "not_partial" }),
     )).rejects.toThrow("not_partial");
+  });
+});
+
+describe("final handoff card", () => {
+  const finalTask: TaskRecord = {
+    ...base,
+    status: "replied",
+    outcome: "final",
+    reply: threeSections,
+  };
+
+  it("shows a default-collapsed final card with no continue button", () => {
+    expect(taskCardKind(finalTask)).toBe("final");
+    const markup = finalHtml(finalTask);
+    expect(markup).toContain("task-result--final");
+    expect(markup).toContain("<details>");
+    expect(markup).not.toContain("<details open");
+    expect(markup).toContain("已交回 · 查看结果");
+    expect(markup).not.toContain("task-result__continue");
+    // Expanding reveals the structured three sections.
+    expect(markup).toContain("已完成：");
+    expect(markup).toContain("docs/reports/x.md");
+    expect(markup).toContain("还差什么：");
+    expect(markup).toContain("建议下一步：");
+  });
+
+  it("falls back to the whole reply when the three labels are absent", () => {
+    const markup = finalHtml({
+      ...finalTask,
+      reply: "整段最终结果，没有三段标签。",
+    });
+    expect(markup).toContain("task-result__raw");
+    expect(markup).toContain("整段最终结果，没有三段标签。");
+    expect(markup).not.toContain("task-result__continue");
+  });
+
+  it("prefers the final reply over an older partial retained after resume", () => {
+    const markup = finalHtml({
+      ...finalTask,
+      resume_count: 1,
+      partial_reply: "旧的部分交接内容",
+    });
+    expect(markup).toContain("docs/reports/x.md");
+    expect(markup).not.toContain("旧的部分交接内容");
+    expect(markup).not.toContain("task-result__continue");
+  });
+
+  it("leaves partial and blocked cards unchanged when showFinal is on", () => {
+    const partial = finalHtml({ ...base, outcome: "partial", partial: true, partial_reply: threeSections });
+    expect(partial).toContain("未完成 · 已交回");
+    expect(partial).toContain("task-result__continue");
+    const blocked = finalHtml({ ...base, outcome: "blocked", reply: threeSections });
+    expect(blocked).toContain("已阻断");
+    expect(blocked).toContain("task-result__continue");
   });
 });

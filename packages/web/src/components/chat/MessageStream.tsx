@@ -7,6 +7,7 @@ import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
 import { displayAgentName } from "./agentName";
 import { expertGroupStepSummary } from "./expertGroupSummary";
+import { placeTaskResultCards } from "./taskResultPlacement";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
@@ -151,6 +152,14 @@ function MessageStreamImpl({
   const hasExpertGroup = useMemo(
     () => renderItems.some((item) => item.type === "expertGroup"),
     [renderItems],
+  );
+
+  // One result card per task for the whole conversation. A single expert run
+  // can be split into several groups by intervening principal messages; without
+  // this map every segment re-rendered the same task's card.
+  const resultTasksByGroup = useMemo(
+    () => placeTaskResultCards(renderItems, tasks ?? []),
+    [renderItems, tasks],
   );
 
   // Avatar merging: a mergeable assistant/system row whose immediately
@@ -621,9 +630,7 @@ function MessageStreamImpl({
     const singleTask = item.agents.length === 1 ? taskForAgent(item.agents[0]) : undefined;
     const singleName = item.agents.length === 1 ? displayAgentName(item.agents[0], t) : "";
     const partial = singleTask?.partial === true || singleTask?.outcome === "partial";
-    const groupResultTasks = item.agents
-      .map((agent) => taskForAgent(agent))
-      .filter((task): task is TaskRecord => !!task);
+    const groupResultTasks = resultTasksByGroup.get(item.id) ?? [];
     const summary =
       item.agents.length === 1
         ? expertGroupStepSummary(singleTask, singleName, t)
@@ -645,7 +652,12 @@ function MessageStreamImpl({
           <div className="expert-group__body">{item.items.map(renderItem)}</div>
         </details>
         {groupResultTasks.map((task) => (
-          <TaskResultCard key={`result-${task.id}`} task={task} sessionId={sessionId} />
+          <TaskResultCard
+            key={`result-${task.id}`}
+            task={task}
+            sessionId={sessionId}
+            showFinal
+          />
         ))}
       </div>
     );

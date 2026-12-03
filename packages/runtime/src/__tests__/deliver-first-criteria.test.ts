@@ -88,7 +88,14 @@ describe("deliver-first delivery criteria — individual signals", () => {
 });
 
 describe("deliver-first guard scope", () => {
-  it("only blocks dispatch_task and ask_user; read-only tools stay allowed", () => {
+  it("also blocks resume_task before delivery", () => {
+    const guard = armedGuard();
+    expect(guard.blockReason("resume_task")).toBe(DELIVER_FIRST_BLOCK_MESSAGE);
+    guard.noteUserFacingText(DELIVERY_0523);
+    expect(guard.blockReason("resume_task")).toBeUndefined();
+  });
+
+  it("only blocks coordination tools; read-only tools stay allowed", () => {
     const guard = armedGuard();
     expect(guard.blockReason("read")).toBeUndefined();
     expect(guard.blockReason("bash")).toBeUndefined();
@@ -100,6 +107,8 @@ describe("deliver-first guard scope", () => {
     guard.disarm();
     expect(guard.isArmed()).toBe(false);
     expect(guard.blockReason("dispatch_task")).toBeUndefined();
+    // A user saying "继续" starts a fresh turn; its resume_task is never blocked.
+    expect(guard.blockReason("resume_task")).toBeUndefined();
     // Re-arming without handoff data does not inherit the old paths.
     guard.arm();
     guard.noteUserFacingText("结果已写入 docs/reports/theta_working_memory_refs.md。");

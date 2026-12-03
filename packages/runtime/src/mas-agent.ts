@@ -51,6 +51,7 @@ import {
   domainResourceUsageOnSuccess,
 } from "./domain-resources.js";
 import { isDurableWriteDenial } from "./managed-path-rewrite.js";
+import { FINAL_STEP_ALLOWED_TOOLS } from "./step-budget.js";
 
 export type AgentStatus = "idle" | "running" | "error" | "stopped";
 export type ToolInterruptResult = {
@@ -366,17 +367,18 @@ export class MasAgent {
   }
 
   /**
-   * Idle wrap-up path: keep only complete_task and immediately ask for the
-   * three-section handoff. The caller owns provider-slot accounting.
+   * Idle wrap-up path: keep complete_task plus the file-writing tools and
+   * immediately ask for the three-section handoff. The caller owns
+   * provider-slot accounting.
    */
   async promptWrapUp(text: string): Promise<void> {
-    this.session.setActiveToolsByName?.(["complete_task"]);
+    this.session.setActiveToolsByName?.([...FINAL_STEP_ALLOWED_TOOLS]);
     await this.prompt(text);
   }
 
-  /** Restrict the next turn without starting one (running expert path). */
+  /** Restrict the next turn to the final handoff tools (running expert path). */
   restrictToCompleteTask(): void {
-    this.session.setActiveToolsByName?.(["complete_task"]);
+    this.session.setActiveToolsByName?.([...FINAL_STEP_ALLOWED_TOOLS]);
   }
 
   /** Restore the loadout after a forced final step (resume / new task). */
