@@ -131,6 +131,12 @@ export function buildRenderItems(
       flush();
       items.push({ type: "single", message: m });
     } else {
+      // An activity block belongs to exactly one agent. Without this boundary
+      // a principal tool call immediately followed by an expert tool call
+      // (e.g. dispatch_task → complete_task) merged into one block owned by the
+      // first agent, so the expert's action was rendered under BrainPilot.
+      const previous = buffer[0];
+      if (previous && (previous.agent ?? "principal") !== (m.agent ?? "principal")) flush();
       buffer.push(m);
     }
   }

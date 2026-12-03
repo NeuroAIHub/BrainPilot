@@ -1,48 +1,14 @@
 import { ChevronDown, LoaderCircle, Play } from "lucide-react";
 import { useRef, useState } from "react";
-import type { TaskRecord } from "@brainpilot/protocol";
+import { splitResultSections, type TaskRecord } from "@brainpilot/protocol";
 import { useT } from "../../i18n/useT";
 import { api } from "../../utils/api";
 import { displayAgentName } from "./agentName";
 
-/** The three handoff sections plus the raw fallback. */
-export interface ResultSections {
-  done?: string;
-  remaining?: string;
-  next?: string;
-  raw?: string;
-}
-
-const DONE_LABEL = /已完成[:：]/;
-const MISSING_LABEL = /还差什么[:：]/;
-const NEXT_LABEL = /建议下一步[:：]/;
-
-function sectionBetween(text: string, start: RegExp, end?: RegExp): string | undefined {
-  const match = start.exec(text);
-  if (!match || match.index === undefined) return undefined;
-  const from = match.index + match[0].length;
-  const rest = text.slice(from);
-  const endMatch = end ? end.exec(rest) : undefined;
-  const value = (endMatch ? rest.slice(0, endMatch.index) : rest).trim();
-  return value || undefined;
-}
-
-/**
- * Split a three-section handoff into labelled parts. A reply that does not
- * contain all three labels is returned whole as `raw` so nothing is lost.
- */
-export function splitResultSections(text: string): ResultSections {
-  const normalized = text.trim();
-  if (!normalized) return { raw: "" };
-  if (!DONE_LABEL.test(normalized) || !MISSING_LABEL.test(normalized) || !NEXT_LABEL.test(normalized)) {
-    return { raw: normalized };
-  }
-  return {
-    done: sectionBetween(normalized, DONE_LABEL, MISSING_LABEL),
-    remaining: sectionBetween(normalized, MISSING_LABEL, NEXT_LABEL),
-    next: sectionBetween(normalized, NEXT_LABEL),
-  };
-}
+// The parser lives in @brainpilot/protocol so the runtime's partial-handoff
+// check and this card cannot drift. Re-exported for callers/tests that import
+// the helper from this module.
+export { splitResultSections, type ResultSections } from "@brainpilot/protocol";
 
 export type ResultCardState = "hidden" | "partial" | "blocked" | "resumed";
 

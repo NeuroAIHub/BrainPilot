@@ -37,6 +37,14 @@ import { denyEphemeralWriteReason } from "./managed-path-rewrite.js";
 /** Mock-only prompt controls. Recognized by MockAgentSession (BP_MOCK=1) only. */
 export const MOCK_WRITE_DENIED_CONTROL = "[[write-denied]]";
 export const MOCK_FAIL_NO_REASON_CONTROL = "[[fail-no-reason]]";
+/**
+ * `[[deliver-first-probe]]` — principal-only verification fixture for the
+ * host-owned deliver-first guard: say one short process note (which must NOT
+ * clear the guard), try `dispatch_task`, then deliver the result and retry.
+ * The expert handoff carries the marker, so the browser run exercises the real
+ * arm → block → deliver → allow sequence.
+ */
+export const MOCK_DELIVER_FIRST_PROBE = "[[deliver-first-probe]]";
 /** `[[slow:N]]` — N seconds of complete event silence before the reply. */
 export const MOCK_SLOW_CONTROL_RE = /\[\[slow:(\d+(?:\.\d+)?)\]\]/;
 /** `[[slow-expert:N]]` — silence that only the non-principal expert honours. */
@@ -141,6 +149,70 @@ export class MockAgentSession implements IAgentSession {
     }
   }
 
+  private emitText(text: string): void {
+    const msg = { role: "assistant", content: [] as Array<{ type: string; text?: string }> };
+    this.emit({ type: "message_start", message: { ...msg } });
+    this.emit({
+      type: "message_update",
+      message: { ...msg },
+      assistantMessageEvent: { type: "text_delta", delta: text },
+    });
+    this.emit({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        usage: { input: 10, output: Math.max(1, Math.ceil(text.length / 4)), totalTokens: 10 },
+      },
+    });
+  }
+
+  private async callMockTool(
+    toolName: string,
+    args: Record<string, unknown>,
+  ): Promise<{ isError: boolean; text: string }> {
+    const tool = this.toolMap.get(toolName);
+    const toolCallId = `tc_${toolName}_${Date.now()}`;
+    this.emit({ type: "tool_execution_start", toolCallId, toolName, args });
+    if (!tool || !this.isToolActive(toolName)) {
+      const text = `tool ${toolName} not available`;
+      this.emit({ type: "tool_execution_end", toolCallId, toolName, result: text, isError: true });
+      return { isError: true, text };
+    }
+    try {
+      const res = await tool.execute(args);
+      const text = res.content.map((item) => item.text).join("");
+      this.emit({ type: "tool_execution_end", toolCallId, toolName, result: text, isError: res.isError ?? false });
+      return { isError: res.isError ?? false, text };
+    } catch (err) {
+      const text = String((err as Error).message);
+      this.emit({ type: "tool_execution_end", toolCallId, toolName, result: text, isError: true });
+      return { isError: true, text };
+    }
+  }
+
+  /**
+   * Host deliver-first fixture: short narration must not clear the guard, the
+   * first dispatch is rejected, then a real delivery allows the retry.
+   */
+  private async runDeliverFirstProbe(): Promise<void> {
+    this.emitText("文件已核验存在且结构完整。现在读取审计流程的 PI 参考与请求模板。");
+    await this.callMockTool("dispatch_task", {
+      to: "auditor",
+      content: "先审计 librarian 的文献结果",
+    });
+    this.emitText(
+      "librarian 已完成文献检索与综述写作。现在先把结果交付给您，随后派 auditor 独立核验引用。\n\n" +
+      "已完成：找到 3 篇互补论文，并保存参考文献文件 docs/reports/theta_working_memory_refs.md。\n\n" +
+      "还差什么：引用真实性与元数据准确性尚需独立核验。\n\n" +
+      "建议下一步：交给 auditor 核验 DOI、作者与期刊元数据。",
+    );
+    await this.callMockTool("dispatch_task", {
+      to: "auditor",
+      content: "请核对引用与元数据",
+    });
+  }
+
   // The mock ignores streamingBehavior — it processes each prompt to completion
   // synchronously within the await, so there is no real streaming window to
   // queue against. The opts param keeps the IAgentSession contract.
@@ -186,6 +258,13 @@ export class MockAgentSession implements IAgentSession {
         errorMessage: "mock API error",
       });
       this.emit({ type: "auto_retry_end", success: false, attempt: 1, finalError: "mock API error" });
+      this.emit({ type: "agent_end", messages: [], willRetry: false });
+      return;
+    }
+
+    if (this.cfg.agentName === "principal" && text.includes(MOCK_DELIVER_FIRST_PROBE)) {
+      await this.runDeliverFirstProbe();
+      this.emit({ type: "turn_end" });
       this.emit({ type: "agent_end", messages: [], willRetry: false });
       return;
     }

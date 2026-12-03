@@ -3570,7 +3570,22 @@ export class SessionManager {
       const deliverFirstRun = name === "principal"
         && !agent.isStreaming
         && notifications.some((notification) => this.isExpertHandoff(entry, notification));
-      if (deliverFirstRun) entry.deliverFirst.arm();
+      if (deliverFirstRun) {
+        // Give the guard the expert's own reply/artifacts so a delivery that
+        // names a real output path clears it, while a process note does not.
+        const handoffs = notifications
+          .filter((notification) => this.isExpertHandoff(entry, notification))
+          .map((notification) =>
+            notification.task_id ? entry.taskLedger.get(notification.task_id) : undefined)
+          .filter((task) => task !== undefined);
+        entry.deliverFirst.arm({
+          reply: handoffs
+            .flatMap((task) => [task.reply, task.partial_reply])
+            .filter((text): text is string => Boolean(text))
+            .join("\n"),
+          artifacts: handoffs.flatMap((task) => task.artifacts ?? []),
+        });
+      }
       const deliveryInput = monitorBatch
         ? this.renderMonitorEvents([monitorBatch])
         : taskEvents;

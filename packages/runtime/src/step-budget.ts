@@ -10,6 +10,7 @@
  * disk write, so decisions come from memory and the ledger is updated
  * best-effort. On restart the tracker rehydrates from the durable task record.
  */
+import { hasResultSections } from "@brainpilot/protocol";
 import type { TaskRecord } from "./task-ledger.js";
 
 /** Progress check-in interval (model turns) for a normal budget. */
@@ -414,7 +415,10 @@ export function extractHandoffProgress(reply: string): string | undefined {
 /** Extract workspace-looking paths from a free-text reply (best effort). */
 export function extractReplyArtifacts(reply: string, limit = 20): string[] {
   const paths = new Set<string>();
-  const re = /(?:^|[\s("'`])((?:docs|scripts|results|assets|data|artifacts)\/[A-Za-z0-9._\-/]+)/g;
+  // Any non-path character may precede the path, so CJK punctuation such as
+  // “报告：docs/reports/x.md” is a valid boundary. Excluding path characters
+  // keeps the match from starting inside a URL or another path.
+  const re = /(?:^|[^A-Za-z0-9._\-/])((?:docs|scripts|results|assets|data|artifacts)\/[A-Za-z0-9._\-/]+)/g;
   for (const match of reply.matchAll(re)) {
     const path = match[1]?.trim();
     if (path && !path.endsWith("/") && paths.size < limit) paths.add(path);
@@ -436,7 +440,7 @@ export function buildPartialReply(
   const used = budget?.used ?? task.steps_used ?? 0;
   const max = budget?.max ?? task.max_steps;
   const overrun = max !== undefined && used > max ? used - max : 0;
-  const hasSections = /已完成[:：]/.test(text) && /还差什么[:：]/.test(text) && /建议下一步[:：]/.test(text);
+  const hasSections = hasResultSections(text);
   if (hasSections) {
     // Keep the model's own handoff, but never hide a budget overrun from the
     // reader. The suffix is host metadata, not invented content.
