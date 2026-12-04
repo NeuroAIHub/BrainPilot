@@ -43,7 +43,7 @@ BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它
 
 ## 📰 最新动态
 
-- **2026-12-01** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) 将智能体运行时升级到 Pi SDK 1.7.0，新增对话内资源选择与更清晰的错误提示，重做插件页、资源页和文档站，过程会自动记下智能体做过的步骤，专家任务有步数预算，可以先交付、再接着做。详见[更新日志](CHANGELOG.md#030---2026-12-01)。
+- **2026-12-04** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) 将智能体运行时升级到 Pi SDK 1.7.0，新增对话内资源选择与更清晰的错误提示，重做插件页、资源页和文档站，过程会自动记下智能体做过的步骤，专家任务有步数预算，可以先交付、再接着做。详见[更新日志](CHANGELOG.md#030---2026-12-04)。
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) 扩展研究数据集，打通桌面端数据与证据工作流，并更新中英文指南。详见[更新日志](CHANGELOG.md#023---2026-09-08)。
 

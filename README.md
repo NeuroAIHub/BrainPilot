@@ -43,7 +43,7 @@ BrainPilot is an open-source, human-in-the-loop agentic system for brain science
 
 ## 📰 News
 
-- **2026-12-01** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) upgrades the agent runtime to Pi SDK 1.7.0, adds in-conversation resource selection and clearer errors, rebuilds the plugin, resource and documentation pages, records agent work in Process automatically, and gives expert tasks a step budget with early delivery and resume. See the [changelog](CHANGELOG.md#030---2026-12-01).
+- **2026-12-04** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) upgrades the agent runtime to Pi SDK 1.7.0, adds in-conversation resource selection and clearer errors, rebuilds the plugin, resource and documentation pages, records agent work in Process automatically, and gives expert tasks a step budget with early delivery and resume. See the [changelog](CHANGELOG.md#030---2026-12-04).
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 

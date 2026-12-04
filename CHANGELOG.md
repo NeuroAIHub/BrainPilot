@@ -3,7 +3,7 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
-## [0.3.0] - 2026-12-01
+## [0.3.0] - 2026-12-04
 
 - Upgrade the agent runtime to Pi SDK 1.7.0, with compaction fixes for small context windows (32K), a data-directory-based Pi config location, and clearer errors when that directory is not writable.
 - Add an in-conversation resource picker: choose skills, knowledge bases and external tools per conversation from the composer. Nothing selected means everything stays available; datasets are not yet selectable per conversation.
@@ -21,11 +21,11 @@ history, follow the comparison links for each version.
 - Give expert tasks a step budget. An expert writes a short progress note every few steps and wraps up before the budget runs out, then hands back what is done, what is still missing, and a suggested next step. Choose **Deliver now** while a task runs, then ask the same expert to continue later without starting over.
 - Choose **Deliver now** or run out of budget and the expert wraps up within a turn or two, even if it keeps calling tools. Steps over budget stay visible. When a result is partial or blocked, BrainPilot gives you that handoff first, then decides whether to continue.
 - When an expert hands back a partial or blocked result, the chat shows a result card with **Done / Still missing / Suggested next step**, and **Continue** lets the same expert keep going. A budget-driven block says it is not a real blocker. BrainPilot gives you the result before deciding whether to ask an auditor to check it, instead of asking you first. A very small budget also gets one progress note before the wrap-up.
-- An expert task now shows one result card in the conversation, not a new card each time.
-- A normally finished task also shows a result card, collapsed until you open it, so you no longer rely on BrainPilot to retell it.
-- BrainPilot must hand the result to you before it can ask the expert to continue or send an auditor.
-- An expert can still write its result to a file on the last step, then hand back.
-- The card's three sections recognise common formats, including 【已完成】【还差什么】【建议下一步】 and Markdown headings.
+- Each expert task shows one result card in the conversation. A task that finishes normally also shows a collapsed card, so you no longer rely on BrainPilot to retell the result.
+- When an expert hands back a partial or blocked result, the card has **Done / Still missing / Suggested next step** sections, and **Continue** lets the same expert keep going. A budget-driven block states it is not a real blocker.
+- BrainPilot gives you the result before it decides whether to ask the expert to continue or send an auditor.
+- An expert can write its result to a file on the last step, then hand back.
+- The card's three sections recognise common label formats, including 【已完成】【还差什么】【建议下一步】 and Markdown headings.
 - Stop repeated work: the same query is not run twice, an external tool is skipped after two failures in a row, and an expert that receives a skill it cannot run is told to switch methods.
 
 ### Packaging and upgrade
