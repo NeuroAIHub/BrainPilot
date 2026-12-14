@@ -48,7 +48,6 @@ Version 0.3.0 was published to npm on 2026-12-04 and had no GitHub release. It i
 - Give each expert task a step budget. The expert writes a short progress note every few steps and wraps up when you choose **Deliver now** or when the budget runs out, even if it keeps calling tools. Steps over budget stay visible. Even a very small budget gets one progress note before wrap-up. **Continue** lets the same expert keep going later without starting over.
 - Each expert task shows one result card. A task that finishes normally shows a collapsed card by default. The card has **Done / Still missing / Suggested next step** sections and recognises common label formats such as 【已完成】【还差什么】【建议下一步】 and Markdown headings. A budget-driven block says it is not a real blocker.
 - An expert can write its result to a file on the last step, then hand back. When BrainPilot is idle at handoff, it delivers the result before deciding whether to ask the same expert to continue or an auditor to check it. A handoff during an active turn is not gated. BrainPilot also stops repeated work and tells an expert to switch methods when it receives a skill it cannot run.
-- Version 0.3.0 was published with `@brainpilot/app@0.3.0` and matching 0.3.0 CPU and GPU sandbox images. The GPU image reused the existing compatible GPU base, and its thin layer installed `python` and `xxd`. Cloud was released separately.
 
 </details>
 
