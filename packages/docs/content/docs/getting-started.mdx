@@ -3,11 +3,11 @@ title: Getting Started
 description: Install BrainPilot, connect a model service, run a first task, and verify the result.
 ---
 
-BrainPilot is an open-source, human-in-the-loop research workspace for brain science. It runs on your computer or server, opens in a browser, and coordinates specialist agents, domain skills, model services, files, and external tools.
+BrainPilot is an open-source research workspace for brain science. It runs on your own computer or server and opens in a browser. You bring the research question, local data, papers, and methods. BrainPilot coordinates specialist agents that inspect files, write code, and make figures, and it keeps the conversation, process record, code, and output files visible so you can check each step yourself.
 
 This guide takes you from a new installation to one small, reviewable task. Allow about five minutes if Node.js and a model service key are ready.
 
-> **Before you begin:** do not upload identifiable participant data, raw clinical records, passwords, API keys, or other confidential material. De-identify research data and follow your institution's ethics, consent, and data-management requirements.
+> **Before you begin** — do not upload identifiable participant data, raw clinical records, passwords, API keys, or other confidential material. De-identify research data and follow your institution's ethics, consent, and data-management requirements.
 
 ## 1. Check the requirements
 
@@ -34,7 +34,7 @@ npm install -g @brainpilot/app@0.3.1
 brainpilot up
 ```
 
-Open the local URL printed in the terminal. The process runs in the foreground; press `Ctrl-C` to stop it. `bnpt` is a short alias for the same command.
+Open the local URL printed in the terminal. The process runs in the foreground and `Ctrl-C` stops it. `bnpt` is a short alias for the same command.
 
 To verify the installation before adding a real key, use mock mode:
 
@@ -56,7 +56,7 @@ Open **Settings → Model services → Add model service**, then enter values fr
 | API key | Your secret model service credential |
 | Models | The exact model or deployment IDs the model service accepts |
 
-Select the protocol by endpoint behavior, not by the model name:
+Select the protocol by endpoint behavior, not by the model name.
 
 | Endpoint behavior | BrainPilot protocol |
 | --- | --- |
@@ -65,7 +65,7 @@ Select the protocol by endpoint behavior, not by the model name:
 | OpenAI Responses API | `OpenAI Responses` |
 | Azure-hosted Responses API | `Azure OpenAI Responses` |
 
-After saving:
+After saving, do three things.
 
 1. Select **Set default** to make the model service the default for new sessions.
 2. Select **Test** to send one minimal real request through the selected protocol and first configured model.
@@ -77,20 +77,21 @@ The animation uses an intentionally fake URL and key. Never copy secrets into pr
 
 ## 4. Run a small first task
 
-Start with a low-cost request whose output is easy to review:
+Start with a small question whose output is easy to review. Select **New chat**, check the model shown beside the message box, then state the goal, expected output, and any step that requires your approval. Send the request and keep the page open while the session starts.
 
-1. Select **New chat**.
-2. Confirm the model shown beside the message box.
-3. State the goal, expected output, and any step that requires human approval.
-4. Send the request and keep the page open while the session starts.
+You can ask about the analysis approach before you have real data. Paste this prompt into the message box.
 
-Try this example:
+```text
+I want to compare whether CA1 place fields are stable across recording days in two groups of mice. If the two groups explored different areas, can I compare them directly? First list the data I need to check and why each item matters. Wait for my confirmation before running statistics.
+```
 
-> Create a short checklist for reviewing an fMRI analysis plan. State every assumption that requires human verification. Do not run an analysis or invent missing study details.
+This prompt needs no real data. The agent should first list what to check and why, then wait for your confirmation before running statistics.
 
 ![Create the first BrainPilot task](/images/guide/first-task.gif)
 
-For real work, a useful task normally contains five parts:
+When you have a small table ready, follow the ERP example in [Your first analysis](./first-analysis). It uses `example-erp.csv`, a 24-row synthetic ERP table, to draw a by-condition mean bar chart and check the numbers in about five minutes. Confirm the input, read the process, then match the figure and summary against the data.
+
+For real work, a useful task normally contains five parts.
 
 1. **Goal** — the decision, analysis, or artifact you need.
 2. **Data and context** — format, scale, study background, and known limitations.
@@ -98,22 +99,26 @@ For real work, a useful task normally contains five parts:
 4. **Deliverables** — code, figures, tables, reports, logs, or machine-readable results.
 5. **Review gates** — choices the agent must explain or pause before executing.
 
+Before sending, look at the **Resources** and **Tools** menus next to the message box. **Resources** controls which skills, knowledge bases, datasets, and external tools a conversation can use. **Tools** controls its built-in tools. The section below explains the scope.
+
 ## 5. Review the work, not only the final answer
 
-BrainPilot makes the work inspectable, but it does not guarantee scientific correctness. Review these surfaces before relying on a result:
+BrainPilot makes the work inspectable. It does not guarantee that a scientific conclusion is correct. A clean figure or a fluent answer is not evidence on its own. Before you rely on a result, look at four places.
 
 - **Chat** — requests, clarifications, intermediate decisions, and the final response.
 - **Files** — uploaded inputs, generated code, figures, tables, reports, and logs.
 - **Agents** — which specialist roles participated and how their responsibilities differed.
 - **Process** — important steps, tool calls, outputs, and artifacts.
 
-For a research task, verify at least:
+For a research task, verify at least the following.
 
-- the actual input files, shapes, units, exclusions, and missing values;
-- the code and saved artifact behind each important number;
-- the statistical assumptions and train/test separation;
-- citations against their original sources;
+- the actual input files, shapes, units, exclusions, and missing values.
+- the code and saved artifact behind each important number.
+- the statistical assumptions and train/test separation.
+- citations against their original sources.
 - claims that still require human judgment or independent reproduction.
+
+When a number or figure looks off, open **Process**, select the step that produced it, and open the linked file from that step. Check that the command, input, and saved output agree.
 
 The public [Demos](https://brainpilot.chat/demos) page contains completed runs you can inspect without uploading your own data.
 
@@ -121,15 +126,15 @@ The public [Demos](https://brainpilot.chat/demos) page contains completed runs y
 
 ## 6. Confirm the first run is healthy
 
-Your setup is ready for larger work when all of the following are true:
+Your setup is ready for larger work when all of the following are true.
 
-- a model service is saved, set as default, and passes **Test**;
-- a new session shows the intended model service and model;
-- the task completes without a model service, authentication, or runtime error;
-- the session can be reopened from the conversation list;
+- a model service is saved, set as default, and passes **Test**.
+- a new session shows the intended model service and model.
+- the task completes without a model service, authentication, or runtime error.
+- the session can be reopened from the conversation list.
 - its process and generated files are available for inspection.
 
-Only then move to larger files, longer tasks, or expensive models.
+Only then move to larger files or longer tasks.
 
 ## Common first-run problems
 
@@ -141,14 +146,31 @@ Only then move to larger files, longer tasks, or expensive models.
 | Model service returns 401/403 | Recheck the key and account/model permissions |
 | Model service returns 404 | Compare the Base URL, protocol, and Model ID with its docs |
 | Model service returns 429/quota error | Wait, reduce usage, or add quota |
-| A changed model service does not affect the session | Create a new session after selecting **Set default** |
+| A changed model service does not affect the session | Select **Set default**, then create a new session |
 | MCP tools do not appear | Verify transport/auth, then create a new session |
 
-Read [Troubleshooting](https://brainpilot.chat/docs/troubleshooting) for commands and detailed diagnosis. When mock mode works but a real request fails, focus on the model service or external-tool configuration rather than reinstalling BrainPilot.
+Read [Troubleshooting](./troubleshooting) for commands and detailed diagnosis. When mock mode works but a real request fails, focus on the model service or external-tool configuration rather than reinstalling BrainPilot.
+
+If a conversation reports **Authentication failed**, **Model unavailable**, **Insufficient balance**, or **Request timed out**, check the corresponding model service, quota, or network before retrying.
+
+## Choose what a conversation can use
+
+The **Resources** menu next to the message box affects only the current conversation. When nothing is selected, the panel says **All are used when none are selected** and the full catalog stays available. Selecting a subset narrows the scope for this conversation. The panel supports search, its footer shows how many items are selected, and **Clear** removes those resource selections. Selected resources appear as chips above the input box and can be removed one by one.
+
+The four kinds of resources serve different purposes.
+
+- **Skills** are built-in or installed methodological documents that an agent reads when relevant. They describe how to do something and do not supply data.
+- **Knowledge** is your searchable library of uploaded and indexed papers. Uploading, preparing the local environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source.
+- **External tools** are command-line tools or services connected through MCP. The menu shows connection status. A tool that failed to connect cannot be selected. The row gives a short reason, and **Settings** opens **Settings → Tools**. After fixing the configuration, start a new conversation and try again.
+- **Datasets** shows catalog entries for reference, but **Datasets cannot be selected per conversation yet** and the rows are disabled. To use data in an analysis, put the files in the long-term library or the conversation files and reference them with `@`. For a downloaded dataset, you can also use **Use in new research** to bring its path into a draft.
+
+A separate **Tools** menu next to the message box controls built-in tools for this conversation, such as **Skill library search**, **Local knowledge search**, and **Local paper search**. It affects only the current conversation and can only narrow the tools enabled in Settings. If a tool is off there, the menu says **Off in Settings** and you need to enable it in **Settings → Tools** first.
 
 ## Bring your own research inputs
 
-For a local dataset, open [Research datasets](./datasets), download a small selection, and use **Use in new research** to prepare a draft. For papers, follow [Skills and Knowledge Base](./skills-knowledge-base) to upload PDFs and build a searchable index. [Research workspace](./research-workspace) explains persistent files and opening outputs from the process view.
+For local data, open [Research datasets](./datasets), download a small selection, and use **Use in new research** to prepare a draft. For papers, follow [Skills and Knowledge Base](./skills-knowledge-base) to upload PDFs and build a searchable index. [Research workspace](./research-workspace) explains how files are split between the current conversation and the long-term library, how to match them with process events, and how to deliver partial long-running work and continue it later.
+
+The local dataset downloader and knowledge-base setup need filesystem and tool access on the machine running BrainPilot. Hosted Cloud hides these local management controls. Cloud account, sandbox, and BrainPilotBench contribution features are provided by the hosted service under separate access controls.
 
 ## Next steps
 
