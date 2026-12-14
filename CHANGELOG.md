@@ -18,20 +18,14 @@ history, follow the comparison links for each version.
 - Rebuild the documentation site (start, guides, concepts, reference, tutorials, troubleshooting, contributing) in English and Chinese.
 - Add regression suites for 12 production error classes and 9 user-reported problems.
 - Record agent steps in the Process view automatically: which expert was delegated to, which kind of tools ran, and which files were written. Process rows, tool rows and expert messages in a conversation show icons.
-- Give expert tasks a step budget. An expert writes a short progress note every few steps and wraps up before the budget runs out, then hands back what is done, what is still missing, and a suggested next step. Choose **Deliver now** while a task runs, then ask the same expert to continue later without starting over.
-- Choose **Deliver now** or run out of budget and the expert wraps up within a turn or two, even if it keeps calling tools. Steps over budget stay visible. When a result is partial or blocked, BrainPilot gives you that handoff first, then decides whether to continue.
-- When an expert hands back a partial or blocked result, the chat shows a result card with **Done / Still missing / Suggested next step**, and **Continue** lets the same expert keep going. A budget-driven block says it is not a real blocker. BrainPilot gives you the result before deciding whether to ask an auditor to check it, instead of asking you first. A very small budget also gets one progress note before the wrap-up.
-- Each expert task shows one result card in the conversation. A task that finishes normally also shows a collapsed card, so you no longer rely on BrainPilot to retell the result.
-- When an expert hands back a partial or blocked result, the card has **Done / Still missing / Suggested next step** sections, and **Continue** lets the same expert keep going. A budget-driven block states it is not a real blocker.
-- BrainPilot gives you the result before it decides whether to ask the expert to continue or send an auditor.
-- An expert can write its result to a file on the last step, then hand back.
-- The card's three sections recognise common label formats, including 【已完成】【还差什么】【建议下一步】 and Markdown headings.
-- Stop repeated work: the same query is not run twice, an external tool is skipped after two failures in a row, and an expert that receives a skill it cannot run is told to switch methods.
+- Give each expert task a step budget. The expert writes a short progress note every few steps and wraps up when you choose **Deliver now** or when the budget runs out, even if it keeps calling tools. Steps over budget stay visible. Even a very small budget gets one progress note before wrap-up. **Continue** lets the same expert keep going later without starting over.
+- Each expert task shows one result card. A task that finishes normally shows a collapsed card by default. The card has **Done / Still missing / Suggested next step** sections and recognises common label formats such as 【已完成】【还差什么】【建议下一步】 and Markdown headings. A budget-driven block says it is not a real blocker.
+- An expert can write its result to a file on the last step, then hand back. When BrainPilot is idle at handoff, it delivers the result before deciding whether to ask the same expert to continue or an auditor to check it. A handoff during an active turn is not gated. BrainPilot also stops repeated work: the same query is not run twice, an external tool is skipped after two failures in a row, and an expert that receives a skill it cannot run is told to switch methods.
 
 ### Packaging and upgrade
 
 - Upgrade with `npm install -g @brainpilot/app@0.3.0`, then restart with the same data and knowledge-base roots. Use matching 0.3.0 sandbox images.
-- The sandbox `python` and `xxd` commands require rebuilt CPU and GPU images; the GPU base image must be rebuilt first.
+- Both CPU and GPU sandbox images need updating. The GPU image reuses the existing compatible GPU base, and its thin layer installs `python` and `xxd`.
 - Plugin manifests now declare compatibility with BrainPilot `>=0.3.0 <0.4.0`.
 - Cloud is released separately.
 
