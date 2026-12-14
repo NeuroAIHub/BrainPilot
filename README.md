@@ -43,7 +43,9 @@ BrainPilot is an open-source, human-in-the-loop agentic system for brain science
 
 ## 📰 News
 
-- **2026-12-04** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) upgrades the agent runtime to Pi SDK 1.7.0, adds in-conversation resource selection and clearer errors, rebuilds the plugin, resource and documentation pages, records agent work in Process automatically, and gives expert tasks a step budget with early delivery and resume. See the [changelog](CHANGELOG.md#030---2026-12-04).
+- **Unreleased** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) fixes expert step budgets when one expert handles several tasks, so handing back one task no longer uses up the step budget of the next task. The runtime started by the local CLI listens only on the local loopback address. See the [changelog](CHANGELOG.md#031---unreleased).
+
+- **2026-12-04** — [BrainPilot v0.3.0](release-notes/v0.3.0.md) upgrades the agent runtime to Pi SDK 1.7.0, adds in-conversation resource selection and clearer errors, rebuilds the plugin, resource and documentation pages, records agent work in Process automatically, and gives expert tasks a step budget with early delivery and resume. See the [changelog](CHANGELOG.md#030---2026-12-04).
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 
@@ -127,7 +129,7 @@ This is the recommended way to get started.
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.3.0
+npm install -g @brainpilot/app@0.3.1
 brainpilot up
 ```
 
@@ -490,8 +492,8 @@ production; `latest` follows the newest release.
 
 | Variant | Global | Mainland China |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.0` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.0` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

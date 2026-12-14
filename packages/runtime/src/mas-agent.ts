@@ -200,6 +200,8 @@ export interface MasAgentOpts {
    * or inject a wrap-up follow-up. Must be synchronous.
    */
   onTurnEnd?: (name: string) => TurnEndDirective | undefined;
+  /** Called when a model turn starts so per-turn host flags can be reset. */
+  onTurnStart?: (name: string) => void;
   /**
    * Called with every non-empty assistant text block at `message_end`, before
    * any tool calls from that turn execute. The SessionManager uses it to clear
@@ -1106,9 +1108,12 @@ export class MasAgent {
         return;
       }
 
+      case "turn_start":
+        this.opts.onTurnStart?.(this.name);
+        return;
+
       case "agent_start":
       case "agent_end":
-      case "turn_start":
       case "queue_update":
         // Internal / suppressed (§6 table: turn_*, queue_update not exposed).
         // Behavioural reactions to agent_start/agent_end live in the Pi-native

@@ -366,6 +366,8 @@ interface SessionEntry {
   taskLedger: TaskLedger;
   /** Task-level soft step budgets / forced partial handoff. */
   stepBudget: StepBudgetTracker;
+  /** Experts whose current turn successfully handed back a pending task. */
+  completedTurnAgents: Set<string>;
   /** Duplicate-call cache + external-tool circuit breaker. */
   toolGuard: ToolCallGuard;
   /** Host-owned deliver-first guard for a principal expert-handoff turn. */
@@ -1698,6 +1700,7 @@ export class SessionManager {
       bus,
       taskLedger,
       stepBudget,
+      completedTurnAgents: new Set(),
       toolGuard,
       deliverFirst: new DeliverFirstGuard(),
       trace,
@@ -2704,6 +2707,9 @@ export class SessionManager {
           ...options,
           ...(pseudoBlocked ? { pseudoBlocked: true } : {}),
         });
+        // A successful handback owns this model turn: its turn_end must not
+        // charge or constrain the next pending task before that task starts.
+        if (before?.status === "pending") entry.completedTurnAgents.add(name);
         if (before?.status !== "replied") {
           entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "replied", task }));
           this.touch(entry);
@@ -2921,7 +2927,10 @@ export class SessionManager {
       // #70: keep the touch (idle-reclaim) AND push an authoritative live
       // snapshot so the web Agents panel updates without a reload/reselect.
       // setStatus early-returns on no-op transitions, so this never storms.
-      onStatusChange: (_agentName, status) => {
+      onStatusChange: (agentName, status) => {
+        // Clear on run end/abort/stop/error so a missing turn_end cannot leak
+        // the completed-turn skip into a later lifecycle.
+        if (status !== "running") entry.completedTurnAgents.delete(agentName);
         this.touch(entry);
         this.emitSessionState(entry);
         if (status === "idle" && (entry.taskLedger.count(name) > 0 || this.hasMonitorEvents(entry, name))) {
@@ -2943,7 +2952,18 @@ export class SessionManager {
       onAssistantText: (agentName, text) => {
         if (agentName === "principal") entry.deliverFirst.noteUserFacingText(text);
       },
+      onTurnStart: (agentName) => {
+        entry.completedTurnAgents.delete(agentName);
+      },
       onTurnEnd: (agentName) => {
+        if (entry.completedTurnAgents.delete(agentName)) {
+          // The completed task's turn is not charged again; if another task is
+          // already pending on this expert, restore its full toolset for work.
+          if (entry.taskLedger.pendingAssignedTo(agentName).length > 0) {
+            entry.agents.get(agentName)?.restoreActiveTools();
+          }
+          return undefined;
+        }
         const decision = entry.stepBudget.noteTurnEnd(agentName);
         if (!decision) return undefined;
         if (decision.kind === "progress" || decision.kind === "wrap-up" || decision.kind === "final") {

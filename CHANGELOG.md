@@ -3,6 +3,11 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+## [0.3.1] - Unreleased
+
+- When one expert handles several tasks, handing back one task no longer uses up the step budget of the next task.
+- The runtime started by the local CLI listens only on the local loopback address.
+
 ## [0.3.0] - 2026-12-04
 
 - Upgrade the agent runtime to Pi SDK 1.7.0, with compaction fixes for small context windows (32K), a data-directory-based Pi config location, and clearer errors when that directory is not writable.

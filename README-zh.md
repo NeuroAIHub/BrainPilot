@@ -43,7 +43,9 @@ BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它
 
 ## 📰 最新动态
 
-- **2026-12-04** — [BrainPilot v0.3.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.0) 将智能体运行时升级到 Pi SDK 1.7.0，新增对话内资源选择与更清晰的错误提示，重做插件页、资源页和文档站，过程会自动记下智能体做过的步骤，专家任务有步数预算，可以先交付、再接着做。详见[更新日志](CHANGELOG.md#030---2026-12-04)。
+- **Unreleased** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) 同一个专家处理多个任务时，交回一个任务不再消耗下一个任务的步数。本地 CLI 启动的 runtime 只在本机回环地址监听。详见[更新日志](CHANGELOG.md#031---unreleased)。
+
+- **2026-12-04** — [BrainPilot v0.3.0](release-notes/v0.3.0.md) 将智能体运行时升级到 Pi SDK 1.7.0，新增对话内资源选择与更清晰的错误提示，重做插件页、资源页和文档站，过程会自动记下智能体做过的步骤，专家任务有步数预算，可以先交付、再接着做。详见[更新日志](CHANGELOG.md#030---2026-12-04)。
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) 扩展研究数据集，打通桌面端数据与证据工作流，并更新中英文指南。详见[更新日志](CHANGELOG.md#023---2026-09-08)。
 
@@ -127,7 +129,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.3.0
+npm install -g @brainpilot/app@0.3.1
 brainpilot up
 ```
 
@@ -454,8 +456,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | 全球 | 中国大陆 |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.0` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.0` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.0` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语
