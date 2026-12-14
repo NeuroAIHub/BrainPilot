@@ -187,6 +187,7 @@ brainpilot plugin import <directory> [--format auto|codex|claude-code|pi-package
 | `ANTHROPIC_MAX_TOKENS` | Output limit |
 | `BP_MODELS_JSON` | Path to a multi-service model configuration |
 | `BP_MODEL_PROVIDER` | Provider name inside `BP_MODELS_JSON` |
+| `BP_PROMPT_IDLE_TIMEOUT_MS` | Provider idle timeout per model turn in milliseconds; default `180000`, `0` disables it |
 
 Precedence for model service settings is generally: user-configured `bp_template` settings, `brainpilot.config.json`, real environment variables, then `.env`. The selected model service profile is resolved first for a session; the legacy order is a fallback.
 

@@ -6,6 +6,8 @@
 #   bash scripts/release-push.sh --image sandbox-gpu             # 只推名字含该子串的镜像
 #   bash scripts/release-push.sh --image sandbox-gpu --registry acr,intranet
 #   bash scripts/release-push.sh --dry-run                       # 只打印 tag/push 计划，不真推
+#   bash scripts/release-push.sh --no-latest                     # 只推版本号 tag，不动 latest
+# 环境变量 RELEASE_TAG_LATEST=0 与 --no-latest 等价；默认仍推版本号 + latest。
 set -uo pipefail   # 注意：不用 -e，单个 registry 失败要继续推其他并汇总
 cd "$(dirname "$0")/.."
 
@@ -13,11 +15,19 @@ source scripts/release-images.sh
 VERSION="$(node -p "require('./package.json').version")"
 
 IMAGE_FILTER=""; REGISTRY_FILTER=""; DRY_RUN=""
+# latest tag 开关（与 release-build.sh 同一语义/环境变量，避免 rc 推送误动 latest）。
+TAG_LATEST=1
+case "${RELEASE_TAG_LATEST:-1}" in
+  0|false|no) TAG_LATEST=0 ;;
+  1|true|yes|"") TAG_LATEST=1 ;;
+  *) echo "RELEASE_TAG_LATEST 只接受 0/1（当前: $RELEASE_TAG_LATEST）" >&2; exit 2 ;;
+esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --image)    IMAGE_FILTER="$2"; shift 2 ;;
     --registry) REGISTRY_FILTER="$2"; shift 2 ;;
     --dry-run)  DRY_RUN=1; shift ;;
+    --no-latest) TAG_LATEST=0; shift ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
@@ -44,7 +54,9 @@ for img_entry in "${RELEASE_IMAGES[@]}"; do
     # registry 子集：--registry 是精确键匹配（逗号分隔）
     if [ -n "$REGISTRY_FILTER" ] && ! _in_csv "$key" "$REGISTRY_FILTER"; then continue; fi
     repo="$(remote_repo "$img" "$prefix" "$style")"
-    for tag in "$VERSION" latest; do
+    tags=( "$VERSION" )
+    [ "$TAG_LATEST" -eq 1 ] && tags+=( latest )
+    for tag in "${tags[@]}"; do
       echo "==> $img:$tag → $repo:$tag"
       [ -n "$DRY_RUN" ] && { OK_LIST+=("(dry) $repo:$tag"); continue; }
       if sudo docker tag "$img:$tag" "$repo:$tag" && sudo docker push "$repo:$tag"; then

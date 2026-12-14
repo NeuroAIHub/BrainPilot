@@ -257,6 +257,53 @@ export const InterruptToolResponseSchema = z.object({
 export type InterruptToolResponse = z.infer<typeof InterruptToolResponseSchema>;
 
 /* ------------------------------------------------------------------ *
+ * POST /sessions/:id/agents/:name/wrap-up  (soft early delivery)
+ * ------------------------------------------------------------------ */
+
+/**
+ * Ask a running expert to stop expanding and hand back its best current
+ * result on the next step. This is not an abort: the task stays pending until
+ * the expert calls `complete_task(partial)` or the runtime's final-step
+ * fallback does so with the last assistant text.
+ */
+export const WrapUpAgentRequestSchema = z.object({
+  /** Optional task to wrap up; defaults to the agent's oldest pending task. */
+  task_id: z.string().optional(),
+});
+export type WrapUpAgentRequest = z.infer<typeof WrapUpAgentRequestSchema>;
+
+export const WrapUpAgentResponseSchema = z.object({
+  wrapped: z.boolean(),
+  task_id: z.string().optional(),
+  steps_used: z.number().int().nonnegative().optional(),
+  max_steps: z.number().int().positive().optional(),
+  reason: z.enum(["no_pending_task", "already_completed", "not_running"]).optional(),
+});
+export type WrapUpAgentResponse = z.infer<typeof WrapUpAgentResponseSchema>;
+
+/**
+ * POST /sessions/:id/tasks/:taskId/resume — continue a partial/replied or
+ * interrupted task with the same expert (same context, appended budget).
+ */
+export const ResumeTaskRequestSchema = z.object({
+  /** Extra model-turn budget to append. Defaults to the task's default budget. */
+  additional_steps: z.number().int().positive().max(200).optional(),
+  /** Optional user/principal instruction to inject with the resume event. */
+  instruction: z.string().trim().max(4000).optional(),
+});
+export type ResumeTaskRequest = z.infer<typeof ResumeTaskRequestSchema>;
+
+export const ResumeTaskResponseSchema = z.object({
+  resumed: z.boolean(),
+  task: z.string().optional(),
+  status: z.enum(["pending", "replied", "cancelled"]).optional(),
+  steps_used: z.number().int().nonnegative().optional(),
+  max_steps: z.number().int().positive().optional(),
+  reason: z.enum(["not_found", "not_partial", "still_pending", "not_creator"]).optional(),
+});
+export type ResumeTaskResponse = z.infer<typeof ResumeTaskResponseSchema>;
+
+/* ------------------------------------------------------------------ *
  * POST /sessions/:id/files  (#47 — upload a file into the workspace)
  * ------------------------------------------------------------------ *
  * Two accepted request shapes, negotiated by `Content-Type` (#256):
@@ -355,6 +402,10 @@ export const RUNTIME_ROUTES = {
   getSessionHistory: { method: "GET", path: "/sessions/:id/history" },
   interrupt: { method: "POST", path: "/sessions/:id/interrupt" },
   interruptTool: { method: "POST", path: "/sessions/:id/tools/:toolCallId/interrupt" },
+  /** Soft "deliver what you have now" request for one expert (next step wraps up). */
+  wrapUpAgent: { method: "POST", path: "/sessions/:id/agents/:name/wrap-up" },
+  /** Continue a partial/interrupted task with the same expert and appended budget. */
+  resumeTask: { method: "POST", path: "/sessions/:id/tasks/:taskId/resume" },
   listAgents: { method: "GET", path: "/sessions/:id/agents" },
   evictSession: { method: "POST", path: "/sessions/:id/evict" },
   /**

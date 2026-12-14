@@ -20,8 +20,8 @@ export interface TaskContextDeps {
 }
 
 export function renderTaskListBlock(
-  assigned: readonly { id: string; created_by: string; content: string }[],
-  delegated: readonly { id: string; assigned_to: string; content: string }[],
+  assigned: readonly { id: string; created_by: string; content: string; steps_used?: number; max_steps?: number }[],
+  delegated: readonly { id: string; assigned_to: string; content: string; steps_used?: number; max_steps?: number }[],
   maxChars = 24_000,
 ): string {
   if (assigned.length === 0 && delegated.length === 0) return "";
@@ -39,13 +39,19 @@ export function renderTaskListBlock(
     return true;
   };
   for (const task of assigned) {
-    if (!append(`- ${task.id} from=${task.created_by}: ${task.content}`)) break;
+    const budget = task.max_steps !== undefined
+      ? ` steps=${task.steps_used ?? 0}/${task.max_steps}`
+      : "";
+    if (!append(`- ${task.id} from=${task.created_by}${budget}: ${task.content}`)) break;
     includedAssigned++;
   }
   if (includedAssigned < assigned.length) lines.push(`- ... ${assigned.length - includedAssigned} more assigned task(s) omitted by context budget`);
   lines.push("</assigned_to_me>", "<delegated_by_me>");
   for (const task of delegated) {
-    if (!append(`- ${task.id} to=${task.assigned_to} reply_received=false: ${task.content}`)) break;
+    const budget = task.max_steps !== undefined
+      ? ` steps=${task.steps_used ?? 0}/${task.max_steps}`
+      : "";
+    if (!append(`- ${task.id} to=${task.assigned_to} reply_received=false${budget}: ${task.content}`)) break;
     includedDelegated++;
   }
   if (includedDelegated < delegated.length) lines.push(`- ... ${delegated.length - includedDelegated} more delegated task(s) omitted by context budget`);

@@ -40,9 +40,15 @@ export function resolveMcpToolCallTimeoutMs(
   return Number.isFinite(raw) && raw > 0 ? raw : MCP_TOOL_CALL_TIMEOUT_MS;
 }
 
-/** User/model-facing result when an external MCP tool hangs. */
+/**
+ * User/model-facing result when an external MCP tool hangs.
+ *
+ * The production incident followed a previous "稍后再试" wording seven times.
+ * This copy explicitly discourages an identical retry and points at a bounded
+ * alternative; the runtime also short-circuits the tool after two failures.
+ */
 export const MCP_TOOL_TIMEOUT_MESSAGE =
-  "这个外部工具暂时不可用（响应超时）。先继续其余步骤，稍后再试。";
+  "这个外部工具暂时不可用（响应超时）。不要原样重试；换别的来源/参数，或先用已有结果继续，必要时交回 partial。";
 
 /** Recognize SDK timeout errors across MCP versions (message or JSON-RPC code). */
 export function isMcpTimeoutError(err: unknown): boolean {

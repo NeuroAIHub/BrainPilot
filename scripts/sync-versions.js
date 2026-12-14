@@ -18,7 +18,7 @@
  * Release flow: bump the root package.json `version` (the only manual edit),
  * then `npm run release` runs this script first so nothing can drift.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,26 +89,29 @@ for (const pkgPath of pkgPaths) {
     writeFileSync(pkgPath, JSON.stringify(json, null, json.name === "@brainpilot/pi-sdk" ? "\t" : 2) + "\n", "utf8");
   }
 
-  // The generated Pi SDK keeps its own published shrinkwrap. Its root identity
-  // must follow the workspace version before the next npm ci or package check.
+  // Older Pi SDK releases published their own shrinkwrap, whose root identity
+  // had to follow the workspace version. Pi 1.7.0 ships no shrinkwrap (npm 12
+  // does not read or write them), so the generated workspace has none.
   if (json.name === "@brainpilot/pi-sdk") {
     const shrinkwrapPath = join(dirname(pkgPath), "npm-shrinkwrap.json");
-    const shrinkwrap = readPkg(shrinkwrapPath);
-    const identities = [shrinkwrap.json, shrinkwrap.json.packages?.[""]];
-    if (!identities[1]) {
-      throw new Error("[sync-versions] Pi SDK shrinkwrap has no root package entry");
-    }
-    let shrinkwrapChanged = false;
-    for (const identity of identities) {
-      if (identity.name !== json.name || identity.version !== version) {
-        drift.push(`${json.name}: shrinkwrap ${identity.name}@${identity.version} -> ${json.name}@${version}`);
-        identity.name = json.name;
-        identity.version = version;
-        shrinkwrapChanged = true;
+    if (existsSync(shrinkwrapPath)) {
+      const shrinkwrap = readPkg(shrinkwrapPath);
+      const identities = [shrinkwrap.json, shrinkwrap.json.packages?.[""]];
+      if (!identities[1]) {
+        throw new Error("[sync-versions] Pi SDK shrinkwrap has no root package entry");
       }
-    }
-    if (shrinkwrapChanged && !check) {
-      writeFileSync(shrinkwrapPath, JSON.stringify(shrinkwrap.json, null, "\t") + "\n", "utf8");
+      let shrinkwrapChanged = false;
+      for (const identity of identities) {
+        if (identity.name !== json.name || identity.version !== version) {
+          drift.push(`${json.name}: shrinkwrap ${identity.name}@${identity.version} -> ${json.name}@${version}`);
+          identity.name = json.name;
+          identity.version = version;
+          shrinkwrapChanged = true;
+        }
+      }
+      if (shrinkwrapChanged && !check) {
+        writeFileSync(shrinkwrapPath, JSON.stringify(shrinkwrap.json, null, "\t") + "\n", "utf8");
+      }
     }
   }
 

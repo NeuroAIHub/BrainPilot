@@ -1,16 +1,22 @@
 import { AlertCircle, Check, ChevronDown, Copy, Users } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../contracts/backend";
+import type { TaskRecord } from "@brainpilot/protocol";
 import { buildRenderItems } from "../../contexts/messageGroups";
 import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
 import { displayAgentName } from "./agentName";
+import { expertGroupStepSummary } from "./expertGroupSummary";
+import { placeTaskResultCards } from "./taskResultPlacement";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
+import { TaskResultCard } from "./TaskResultCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
 import { formatToolName, formatPayload } from "../../utils/toolDisplay";
+import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
+import { getAgentIcon } from "../session/agentNetworkShared";
 import { formatElapsed } from "../../utils/format";
 import { getChatScroll, setChatScroll, resolveScrollTop } from "./chatScrollMemory";
 import { findFailedPrompt } from "../../contexts/errorRecovery";
@@ -70,6 +76,10 @@ interface MessageStreamProps {
    * (demo replay), where messages are already terminal.
    */
   runningAgents?: ReadonlySet<string>;
+  /** Flat task ledger (budgets / partial flags) for the expert-group summary. */
+  tasks?: TaskRecord[];
+  /** Live session id, used by the result card's continue action. */
+  sessionId?: string;
   /**
    * #219 — fold non-PI (specialist) agent activity into collapsible per-run
    * groups so the Principal narrative reads cleanly by default. Off by default
@@ -118,7 +128,9 @@ function MessageStreamImpl({
   onNewChat,
   recoveryBusy = false,
   runningAgents,
+  tasks,
   groupExpertActivity = false,
+  sessionId,
   workspaceFileSessionId,
   onOpenWorkspaceFile,
 }: MessageStreamProps) {
@@ -140,6 +152,14 @@ function MessageStreamImpl({
   const hasExpertGroup = useMemo(
     () => renderItems.some((item) => item.type === "expertGroup"),
     [renderItems],
+  );
+
+  // One result card per task for the whole conversation. A single expert run
+  // can be split into several groups by intervening principal messages; without
+  // this map every segment re-rendered the same task's card.
+  const resultTasksByGroup = useMemo(
+    () => placeTaskResultCards(renderItems, tasks ?? []),
+    [renderItems, tasks],
   );
 
   // Avatar merging: a mergeable assistant/system row whose immediately
@@ -327,13 +347,13 @@ function MessageStreamImpl({
     );
   };
 
-  // Circular monogram avatar for an agent. Scales to any agent name; principal
-  // uses the info accent, expert agents the success/green accent. When
+  // Circular agent icon. Uses getAgentIcon so chat and the Agents view agree on
+  // each identity; principal uses the info accent, experts the success accent. When
   // `ghost` is set (a continuation row) the avatar is rendered as an invisible
   // placeholder so the body stays aligned but the monogram isn't repeated.
   const renderAvatar = (agent: string | undefined, isExpert: boolean, ghost = false) => {
     const name = agent || "principal";
-    const initial = name.charAt(0).toUpperCase() || "·";
+    const Icon = getAgentIcon(name);
     if (ghost) {
       return <div className="message-avatar message-avatar--ghost" aria-hidden="true" />;
     }
@@ -343,7 +363,7 @@ function MessageStreamImpl({
         aria-hidden="true"
         title={name}
       >
-        {initial}
+        <Icon size={14} aria-hidden="true" />
       </div>
     );
   };
@@ -410,6 +430,22 @@ function MessageStreamImpl({
               <pre>{JSON.stringify(message.hookData, null, 2)}</pre>
             ) : null}
           </details>
+        </div>
+      );
+    }
+
+    if (message.kind === "progress") {
+      const stepLabel = message.progressStep !== undefined
+        ? message.progressMax !== undefined
+          ? t("chat.expertGroup.progressStep", { step: message.progressStep, max: message.progressMax })
+          : t("chat.expertGroup.progressStepNoMax", { step: message.progressStep })
+        : "";
+      return (
+        <div className="message-row message-row--progress" key={message.id} role="note">
+          <span className="message-row__progress-dot" aria-hidden="true" />
+          {message.agent ? <span className="message-row__progress-agent">{displayAgentName(message.agent, t)}</span> : null}
+          {stepLabel ? <span className="message-row__progress-step">{stepLabel}</span> : null}
+          <span className="message-row__progress-text">{message.content}</span>
         </div>
       );
     }
@@ -483,6 +519,7 @@ function MessageStreamImpl({
       // #84: render a friendly tool name (mcp__server__tool → server · tool) and
       // un-escaped payloads. The raw name stays in `title` for debugging/copy.
       const friendly = t("chat.toolPrefix", { name: formatToolName(step.toolName) });
+      const ToolIcon = getToolIcon(step.toolName);
       const lifecycle = step.streaming
         ? ""
         : step.toolStatus && step.durationMs !== undefined
@@ -496,6 +533,7 @@ function MessageStreamImpl({
         <div className="activity-step" key={step.id}>
           <details>
             <summary title={step.toolName || undefined}>
+              <ToolIcon size={14} className="activity-step__icon" aria-hidden="true" />
               {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
               {friendly}{lifecycle}
             </summary>
@@ -549,18 +587,22 @@ function MessageStreamImpl({
 
   // A folded reasoning/tool activity block. Extracted so it renders identically
   // at the top level and nested inside an expert group (#219).
-  const renderActivityBlock = (id: string, steps: ChatMessage[], streaming: boolean) => (
+  const renderActivityBlock = (id: string, steps: ChatMessage[], streaming: boolean) => {
+    const ActivityIcon = getActivityIcon(steps);
+    return (
     <div className="activity-block" key={id}>
       <details>
         <summary className="activity-summary" aria-label={t("chat.aria.expandThinking")}>
           {streaming ? <span className="activity-summary__dot" /> : null}
           <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
+          <ActivityIcon size={14} className="activity-summary__icon" aria-hidden="true" />
           <span className="activity-summary__subtitle">{activitySubtitle(steps, streaming)}</span>
         </summary>
         <div className="activity-steps">{steps.map(renderActivityStep)}</div>
       </details>
     </div>
-  );
+    );
+  };
 
   // Render one top-level or nested render item (single row or activity block).
   // expertGroup is handled by renderExpertGroup, not here.
@@ -578,26 +620,45 @@ function MessageStreamImpl({
   // agent(s) and item count; the body reuses the normal single/activity
   // renderers so reasoning/tool folds inside are preserved. `expandAll` (audit
   // mode) forces every group open.
+  const taskForAgent = (agent: string | undefined): TaskRecord | undefined => {
+    if (!agent) return undefined;
+    const own = (tasks ?? []).filter((task) => task.assigned_to === agent);
+    return own.find((task) => task.status === "pending") ?? own.sort((a, b) => b.seq - a.seq)[0];
+  };
   const renderExpertGroup = (item: Extract<(typeof renderItems)[number], { type: "expertGroup" }>) => {
-    const count = item.items.length;
+    const GroupIcon = item.agents.length === 1 ? getAgentIcon(item.agents[0]!) : Users;
+    const singleTask = item.agents.length === 1 ? taskForAgent(item.agents[0]) : undefined;
+    const singleName = item.agents.length === 1 ? displayAgentName(item.agents[0], t) : "";
+    const partial = singleTask?.partial === true || singleTask?.outcome === "partial";
+    const groupResultTasks = resultTasksByGroup.get(item.id) ?? [];
     const summary =
       item.agents.length === 1
-        ? t("chat.expertGroup.summary", {
-            agent: displayAgentName(item.agents[0], t),
-            count,
-          })
-        : t("chat.expertGroup.summaryMulti", { n: item.agents.length, count });
+        ? expertGroupStepSummary(singleTask, singleName, t)
+        : t("chat.expertGroup.summaryMulti", { n: item.agents.length });
+    const summaryWithState = partial
+      ? `${summary} · ${t("chat.expertGroup.partial")}`
+      : singleTask?.wrap_up_requested
+        ? `${summary} · ${t("chat.expertGroup.wrappingUp")}`
+        : summary;
     return (
       <div className="expert-group" key={item.id}>
         <details open={expandAll || undefined}>
           <summary className="expert-group__summary" aria-label={t("chat.aria.expandExpert")}>
             {item.streaming ? <span className="activity-summary__dot" /> : null}
             <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
-            <Users size={13} className="expert-group__icon" aria-hidden="true" />
-            <span className="activity-summary__subtitle">{summary}</span>
+            <GroupIcon size={13} className="expert-group__icon" aria-hidden="true" />
+            <span className="activity-summary__subtitle">{summaryWithState}</span>
           </summary>
           <div className="expert-group__body">{item.items.map(renderItem)}</div>
         </details>
+        {groupResultTasks.map((task) => (
+          <TaskResultCard
+            key={`result-${task.id}`}
+            task={task}
+            sessionId={sessionId}
+            showFinal
+          />
+        ))}
       </div>
     );
   };

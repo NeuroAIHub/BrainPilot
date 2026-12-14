@@ -5,7 +5,7 @@
 <h1 align="center"><img src="assets/brand/icon_light.png" alt="BrainPilot 图标" height="46" align="absmiddle"/> BrainPilot：加速自动脑科学发现的智能体系统</h1>
 
 <p align="center">
-BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它整合专业智能体、领域知识、科研技能和工具接口，帮助研究者覆盖完整科研流程：文献综述、假设细化、实验设计、数据分析、报告撰写和科学结论审查。
+BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一个问题、一篇论文或一份数据开始，和它一起查文献、设计实验、写代码、画图。拿到结果后，你可以回到原始数据和分析过程，核对图里的每个数字。
 </p>
 
 <p align="center">
@@ -43,6 +43,8 @@ BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它
 
 ## 📰 最新动态
 
+- **待发布** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) 组会快到了，分析还没跑完？点「先交付」，看看已经做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选好要用的知识库、技能和外部工具。[查看全部更新](CHANGELOG.md#031---unreleased)
+
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) 扩展研究数据集，打通桌面端数据与证据工作流，并更新中英文指南。详见[更新日志](CHANGELOG.md#023---2026-09-08)。
 
 - **2026-08-22** — [BrainPilot v0.2.2](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.2) 让托管界面与当前已开放的 Cloud 能力保持一致，并移除不受支持的控制面请求。详见[更新日志](CHANGELOG.md#022---2026-08-22)。
@@ -58,17 +60,19 @@ BrainPilot 是一个开源、人在回路的脑科学智能体研究系统。它
 
 ## 📖 概览
 
-BrainPilot 是一个面向脑科学的开源人工智能研究工作台，帮助研究者将宽泛的科学问题转化为结构化、可执行、可检查的研究流程。系统以主研究员（PI）智能体为核心，由它与研究者对话、理解研究目标、规划任务，并协调文献、实验、工程、写作和审查智能体协同工作。BrainPilot 强调人在回路的科研协作范式：研究者始终保留判断权和控制权，而智能体负责处理证据密集、跨领域和重复性的研究任务。系统集成了脑科学领域知识、方法技能、分析流程和科研工具，并通过 [Graph of Trace（GoT）](https://aclanthology.org/2026.acl-demo.29/)记录研究过程，使中间操作、证据来源、生成结论和潜在风险都可以被检查和回溯。
+假设你想比较两组小鼠海马 CA1 位置场的稳定性。组会上有人问：“两组小鼠跑过的地方都不一样，这样能直接比吗？”
+
+你可以把位置记录交给 BrainPilot，先问一个更具体的问题。
+
+> 先别比较两组的稳定性。帮我画出每只小鼠的活动轨迹，列出记录时长，标出哪些区域只有一组小鼠去过。要是缺了必要的数据，先告诉我缺什么。
+
+看过这些图和表，你再决定哪些区域适合放在一起比较。打开「过程」可以查看分析步骤，点「打开文件」可以检查生成的脚本、图和表。决定是否采用这个分析方法、证据能支持什么结论，仍然需要你的判断。
 
 ## ✨ 亮点
 
-- **🧠 面向脑科学研究** — 支持从文献综述、假设细化、实验设计到数据分析、论文写作和科学审查的完整科研流程。
-- **🤝 PI 智能体协调专业智能体团队** — PI 智能体统一理解用户需求、规划任务，并协调文献、实验、工程、写作和审查智能体协同工作。
-- **📚 整合领域知识与科研技能** — 集成脑科学相关知识、研究方法、分析流程、写作规范和工具接口，使智能体能够调用专业知识完成具体科研任务。
-- **🛡️ 审查智能体提升科研可靠性** — 审查科学结论、证据链、引用来源、幻觉风险、遗漏信息和缺乏支撑的推理，帮助研究者发现潜在问题。
-- **🔭 [Graph of Trace](https://aclanthology.org/2026.acl-demo.29/) 展示研究过程** — 将任务结构、智能体行为、工具调用、证据流向和关键决策点可视化，方便研究者检查、回溯和干预。
-- **🔌 可扩展的科研工具生态** — 支持连接模型、MCP 工具、文献数据库、代码执行环境和自定义科研工具，适配不同研究场景。
-- **🚀 快速本地启动** — 简单安装后即可在浏览器中开始使用，降低脑科学智能体系统的部署和使用门槛。
+- **查文献时，限定这次要用的资料。** 例如，把实验室的论文库选进当前对话，要求 BrainPilot 列出各篇论文怎样定义位置场稳定性，并标明出处，方便你回到原文核对。
+- **让不同专长的助手分工。** 你和主研究员（PI）智能体讨论问题。它可以安排不同的助手查文献、设计实验、写分析代码、起草报告，也可以请审查助手找出证据不足的地方。
+- **回看一张图是怎么做出来的。** [Graph of Trace（GoT）](https://aclanthology.org/2026.acl-demo.29/) 把分析步骤和相关证据联系起来。复核时，可以对照代码、输入文件和图表检查参数与结果。
 
 <p align="center">
   <img src="assets/readme/brainpilot-overview.png" alt="BrainPilot 多智能体科研系统与 Graph of Trace" width="100%"/>
@@ -117,6 +121,12 @@ BrainPilot 是一个面向脑科学的开源人工智能研究工作台，帮助
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
+<p align="center">
+  <img src="assets/readme/workspace-0.3.1-zh.png" alt="BrainPilot 0.3.1 本地工作台首屏，包含科研问题输入框、示例研究问题和添加模型入口" width="100%"/>
+</p>
+
+首次使用时，点击**添加模型**，连接模型服务商后即可提问。
+
 ### 环境要求
 
 - **[Node.js](https://nodejs.org/en/download/)** ≥ 22
@@ -125,7 +135,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.1
 brainpilot up
 ```
 
@@ -139,7 +149,7 @@ BP_MOCK=1 brainpilot up
 
 ### 2. 配置模型服务商
 
-打开 Web UI 里的 **Settings → Providers（服务商）**，添加一个服务商，保存后点击 **Use（使用）**。
+打开 Web UI 里的**设置 → 模型服务**，添加一个服务商，保存后点击**设为默认**。
 BrainPilot 支持 **Anthropic Messages**、**OpenAI Completions**、**OpenAI Responses** 和
 **Azure OpenAI Responses**，可以接入 Anthropic、OpenAI 兼容端点、Azure 或第三方网关。
 
@@ -223,6 +233,11 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 <p align="center">
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot 技能库与知识库统计" width="100%"/>
 </p>
+
+**按对话选择资源。** 输入框旁的「资源」菜单有「技能」「知识库」「数据集」和「外部工具」几栏，
+用来指定这次对话可用的技能、知识库和外部工具。「工具」菜单控制这次对话的内置工具。不勾选时
+保持全部可用，勾选后只影响当前对话。外部工具会显示连接状态和失败原因，并提供「设置」入口。
+数据集暂不支持按对话选择。
 
 ### 内置技能库
 
@@ -448,8 +463,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | 全球 | 中国大陆 |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.2.3` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.2.3` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语

@@ -4,7 +4,9 @@
  *
  * This is a static assertion over the image definition; no Docker is run.
  * `python3`, `python3-pip`, `ripgrep` (rg) and now `python-is-python3` (python
- * alias) + `xxd` are installed in the cpu/gpu shared python baseline.
+ * alias) + `xxd` are installed in the cpu/gpu shared python baseline. The gpu
+ * stage starts from an older published base, so it must also install the two
+ * new commands in its own business layer.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -37,5 +39,22 @@ describe("feedback-case-09 sandbox base commands", () => {
 
   it("provides the `xxd` command", () => {
     expect(imageDefinition).toMatch(/\bxxd\b/);
+  });
+
+  it("installs python-is-python3 and xxd in the thin gpu business layer", () => {
+    // Isolate the gpu stage: it FROM the already-published GPU base, which does
+    // not contain the two commands; the shared python baseline is not its parent.
+    const gpuStart = dockerfile.indexOf(" AS gpu");
+    expect(gpuStart).toBeGreaterThanOrEqual(0);
+    const gpuStage = dockerfile
+      .slice(gpuStart)
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .join("\n");
+    const aptInstall = gpuStage.match(/apt-get install[^\n]*/)?.[0] ?? "";
+    expect(aptInstall).toMatch(/\bpython-is-python3\b/);
+    expect(aptInstall).toMatch(/\bxxd\b/);
+    expect(gpuStage).toMatch(/python --version/);
+    expect(gpuStage).toMatch(/xxd -v/);
   });
 });

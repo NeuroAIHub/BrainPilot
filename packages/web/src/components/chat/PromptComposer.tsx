@@ -1,6 +1,6 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
-import { Bot, CircleAlert, Paperclip, Square, X } from "lucide-react";
+import { Bot, CircleAlert, Hand, Paperclip, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AskUserView, ChatMessage, ThinkingLevel } from "../../contracts/backend";
 import { useSandbox } from "../../contexts/SandboxContext";
@@ -315,7 +315,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   // The runtime MCP probe runs only while the resource popover is open.
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -1432,6 +1432,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             showTiming
             turnTiming={turnTiming}
             runningAgents={runningAgents}
+            tasks={tasks}
+            sessionId={currentSession?.id}
             groupExpertActivity
             onRetryCancel={stopCurrentRun}
             onRetryMessage={(prompt) => void retryFailedPrompt(prompt)}
@@ -1459,18 +1461,31 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                 return t(label.key, label.vars);
               })()}
             </span>
-            {hasActiveScripts || runActive?.active !== true ? null : (
-              <button
-                className="agent-running-toast__stop"
-                type="button"
-                onClick={stopCurrentRun}
-                disabled={isInterrupting}
-                aria-label={t("chat.aria.stop")}
-                title={t("chat.aria.stop")}
-              >
-                <Square size={10} fill="currentColor" />
-                <span>{isInterrupting ? t("chat.stoppingTask") : t("chat.stopTask")}</span>
-              </button>
+            {hasActiveScripts ? null : (
+              <div className="agent-running-toast__actions">
+                <button
+                  className="agent-running-toast__wrap-up"
+                  type="button"
+                  onClick={() => void wrapUpCurrent()}
+                  disabled={isWrappingUp || isInterrupting}
+                  aria-label={t("chat.aria.wrapUp")}
+                  title={t("chat.aria.wrapUp")}
+                >
+                  <Hand size={10} aria-hidden="true" />
+                  <span>{isWrappingUp ? t("chat.wrappingUp") : t("chat.wrapUp")}</span>
+                </button>
+                <button
+                  className="agent-running-toast__stop"
+                  type="button"
+                  onClick={stopCurrentRun}
+                  disabled={isInterrupting}
+                  aria-label={t("chat.aria.stop")}
+                  title={t("chat.aria.stop")}
+                >
+                  <Square size={10} fill="currentColor" />
+                  <span>{isInterrupting ? t("chat.stoppingTask") : t("chat.stopTask")}</span>
+                </button>
+              </div>
             )}
           </div>
         ) : null}

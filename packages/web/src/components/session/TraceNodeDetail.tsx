@@ -16,6 +16,8 @@ import {
   formatTraceToolName,
 } from "./traceLayout";
 import { displayAgentName } from "../chat/agentName";
+import { getTraceNodeIcon } from "../../utils/traceIcons";
+import { formatPayload } from "../../utils/toolDisplay";
 import { TraceCheckpointDetail } from "./TraceCheckpointDetail";
 import { TraceChangeHistory } from "./TraceChangeHistory";
 
@@ -59,6 +61,22 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     : node.summary || node.description || node.content || t("trace.node.summaryFallback");
   const confidenceReason = isSessionStart ? t("trace.sessionStart.confidenceReason") : node.confidenceReason;
   const reviewReason = isSessionStart ? t("trace.sessionStart.reviewReason") : node.reviewReason;
+  const NodeIcon = getTraceNodeIcon(node);
+  const rawToolCalls = node.metadata?.toolCalls;
+  const toolCallDetails = Array.isArray(rawToolCalls)
+    ? rawToolCalls.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const call = item as Record<string, unknown>;
+        return [{
+          id: typeof call.id === "string" ? call.id : undefined,
+          name: typeof call.name === "string" ? call.name : undefined,
+          args: call.args,
+          result: call.result,
+          isError: call.isError === true,
+          durationMs: typeof call.durationMs === "number" ? call.durationMs : undefined,
+        }];
+      })
+    : [];
   const confidenceLabel = (value?: string) => {
     if (value === "high" || value === "medium" || value === "low") return t(`trace.confidence.${value}`);
     return value || t("trace.node.unassessed");
@@ -124,7 +142,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   return (
     <>
       <div className="trace-detail__title">
-        <GitBranch size={17} />
+        <NodeIcon size={17} aria-hidden="true" />
         <h3 title={isSessionStart ? undefined : node.title}>{nodeTitle}</h3>
         <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
           <StatusIcon status={normalizeStatus(node.status) as StatusIconKind} />
@@ -323,6 +341,36 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
             <div>
               <dt>{t("trace.technical.artifacts")}</dt>
               <dd><code>{artifacts.map((artifact) => artifact.path).join(", ")}</code></dd>
+            </div>
+          ) : null}
+          {toolCallDetails.length > 0 ? (
+            <div>
+              <dt>{t("trace.technical.calls")}</dt>
+              <dd>
+                <div className="trace-technical-calls">
+                  {toolCallDetails.map((call, index) => (
+                    <details key={call.id ?? `${call.name ?? "call"}-${index}`}>
+                      <summary>
+                        <code>{call.name ?? "tool"}</code>
+                        {call.durationMs !== undefined ? <small>{formatDuration(call.durationMs)}</small> : null}
+                        {call.isError ? <span>{t("trace.status.failed")}</span> : null}
+                      </summary>
+                      {call.args !== undefined ? (
+                        <div>
+                          <small>{t("trace.technical.args")}</small>
+                          <pre>{formatPayload(call.args)}</pre>
+                        </div>
+                      ) : null}
+                      {call.result !== undefined ? (
+                        <div>
+                          <small>{t("trace.technical.result")}</small>
+                          <pre>{formatPayload(call.result)}</pre>
+                        </div>
+                      ) : null}
+                    </details>
+                  ))}
+                </div>
+              </dd>
             </div>
           ) : null}
         </dl>

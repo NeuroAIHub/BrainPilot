@@ -230,6 +230,8 @@ export class GraphOfTrace {
     artifactInputs?: TraceArtifactInput[];
     artifactOutputs?: TraceArtifactInput[];
     metadata?: Record<string, unknown>;
+    /** Initial tool names for host-captured operational nodes. */
+    toolCalls?: string[];
     checkpoints?: TraceCheckpointRef[];
     id?: string;
     primaryEpisodeId?: string;
@@ -274,7 +276,7 @@ export class GraphOfTrace {
       ...(report ? { report } : {}),
       createdAt,
       updatedAt: createdAt,
-      toolCalls: [],
+      toolCalls: clone(input.toolCalls ?? []),
       artifactIds: [],
       ...(episode
         ? { primaryEpisodeId: episode.id }
@@ -603,6 +605,9 @@ export class GraphOfTrace {
     const targets: TraceAuditTarget[] = [];
     for (const node of this.nodes.values()) {
       if (node.revoked || this.isSessionRoot(node.id) || (selected && !selected.has(node.id))) continue;
+      // Host-captured operational steps (tools, delegations, child runs) are
+      // not scientific claims, so they never enter the Auditor queue.
+      if (node.metadata?.auto === true) continue;
       if (node.reviewConclusion === "unreviewed") {
         targets.push({ nodeId: node.id, fingerprint: this.auditFingerprint(node.id)! });
       }
@@ -1411,6 +1416,16 @@ export class GraphOfTrace {
           origin: "trace",
           reason,
           evidence: [{ source: "trace", kind: relation, ...(reason ? { detail: reason } : {}) }],
+        });
+      } else if (relation === "follows") {
+        // Host-captured chronological order (tool/delegation process steps).
+        // It is deterministic provenance, so it is active/high immediately.
+        this.proposeDependencyInternal({
+          prerequisiteId,
+          dependentId,
+          origin: "host",
+          reason,
+          evidence: [{ source: "host", kind: "follows", ...(reason ? { detail: reason } : {}), deterministic: true }],
         });
       }
       return;

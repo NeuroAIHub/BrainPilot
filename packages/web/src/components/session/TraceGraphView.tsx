@@ -1,6 +1,7 @@
 import { Minus, Plus, RotateCcw, Route } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TraceNode } from "../../contracts/backend";
+import { getTraceNodeIcon } from "../../utils/traceIcons";
 import {
   TraceLayoutDirection,
   buildTraceLayout,
@@ -333,6 +334,7 @@ export function TraceGraphView({
           )}
           {adjustedLayout.positioned.map(({ node, x, y }) => {
             const kind = getNodeKind(node);
+            const NodeIcon = getTraceNodeIcon(node);
             const kindLabel = formatKind?.(kind) ?? kind;
             const nodeTitle = formatNodeTitle?.(node) ?? node.title;
             const rawNodeTitleText = rawNodeTitle?.(node) ?? nodeTitle;
@@ -377,7 +379,8 @@ export function TraceGraphView({
                 <title>{episodeTitle ? `${rawNodeTitleText} — ${episodeTitle}` : rawNodeTitleText}</title>
                 <rect height={adjustedLayout.nodeHeight} rx="8" width={adjustedLayout.nodeWidth} />
                 <circle className={`trace-node__dot--${normalizeStatus(node.status)}`} cx="16" cy="24" r="4" />
-                <text className="trace-map-node__title" x="28" y="26">{truncateNodeTitle(nodeTitle)}</text>
+                <NodeIcon className="trace-map-node__icon" x={adjustedLayout.nodeWidth - 24} y={12} size={14} aria-hidden="true" />
+                <text className="trace-map-node__title" x="28" y="26">{truncateNodeTitle(nodeTitle, 22)}</text>
                 <text className="trace-map-node__meta" x="28" y="44">{node.revoked ? (revokedLabel ?? kindLabel) : agentLabel}</text>
                 <text className="trace-map-node__kind" x="28" y="58">{truncateNodeTitle(kindAndEpisode)}</text>
               </g>

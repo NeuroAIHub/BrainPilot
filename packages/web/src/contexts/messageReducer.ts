@@ -792,6 +792,40 @@ export function reduceMessagesForEvent(existing: ChatMessage[], event: WebSocket
       // Hook diagnostic — surface as a small system entry in the message
       // stream so users can see tracker resets, flag flips, reminders, and
       // fallback fires alongside conversation events.
+      if (name === "task_progress") {
+        const value = ((event as any).value ?? {}) as {
+          task_id?: string;
+          taskId?: string;
+          agent?: string;
+          step?: number;
+          max_steps?: number;
+          maxSteps?: number;
+          summary?: string;
+          created_at?: number;
+          createdAt?: number;
+        };
+        if (!value.summary) return existing;
+        const id = `task-progress:${value.task_id ?? value.taskId ?? "task"}:${value.step ?? 0}`;
+        const rawCreatedAt = value.created_at ?? value.createdAt;
+        const createdAt = typeof rawCreatedAt === "number"
+          ? new Date(rawCreatedAt).toISOString()
+          : new Date().toISOString();
+        const maxSteps = value.max_steps ?? value.maxSteps;
+        return [
+          ...existing.filter((message) => message.id !== id),
+          {
+            id,
+            role: "assistant",
+            content: value.summary,
+            createdAt,
+            agent: value.agent,
+            kind: "progress",
+            streaming: false,
+            ...(typeof value.step === "number" ? { progressStep: value.step } : {}),
+            ...(typeof maxSteps === "number" ? { progressMax: maxSteps } : {}),
+          } as ChatMessage,
+        ];
+      }
       if (name === "hook_event") {
         const value = ((event as any).value ?? {}) as {
           hook?: string;

@@ -3,32 +3,73 @@ title: Research workspace
 description: Move from data and papers to a research draft, then inspect files and process evidence.
 ---
 
+A study often starts with a specific question, such as which group of mice has more stable CA1 place fields or whether groups that explored different locations can still be compared directly. The research workspace keeps inputs, conversation files, the process record, and handed-back results together so you can check the work step by step.
+
 > Format-by-format support and the persistent-library paths are documented in [Bring your own data](./data-inputs).
 
 ## Start from an input
 
-In a local installation, **Plugins → Datasets** provides research data, while **Plugins → Knowledge Base → My knowledge base / Add papers** opens your local paper workflow. These entries serve different purposes: datasets become analysis inputs; indexed papers become retrieval sources.
+In a local installation, **Resources → Datasets** in the sidebar provides research data, while **Resources → Knowledge Base → My knowledge base / Add papers** opens the local paper workflow. Datasets become analysis inputs. Indexed papers become retrieval sources. The two stay separate.
 
-After a dataset download completes, **Use in new research** adds the selected data path to a draft. Review the path, choose a provider and model, describe the expected output, then send. Starting a draft does not run the model or the analysis. Read [Research datasets](./datasets) for access and download requirements.
+After a dataset download completes, **Use in new research** adds the selected data path to a draft. Review the path, choose a model service and model, describe the expected output, then send. Starting a draft does not run the model or the analysis. Read [Research datasets](./datasets) for access and download requirements.
+
+## Choose what a conversation can use
+
+The **Resources** menu next to the input box affects only the current conversation. When nothing is selected, the panel says **All are used when none are selected** and the full catalog remains available. Selecting a subset narrows the scope for this conversation. The panel supports search, the footer shows how many items are selected, and **Clear** removes those resource selections. Selected resources appear as chips above the input box and can be removed one by one.
+
+The four kinds of resources serve different purposes.
+
+- **Skills** are structured methodological documents, either built in or installed. They describe methods, steps, and checks. They leave data and tool connections to other resources. An agent reads a relevant skill when the task calls for it.
+- **Knowledge** is your local searchable library of uploaded and indexed papers, used for literature and methods. Uploading, preparing the environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source.
+- **External tools** are command-line tools or services connected through MCP. The menu shows connection status. A tool that failed to connect cannot be selected. The row gives a short reason such as connection refused, connection timed out, command not found, or authentication failed, and **Settings** opens **Settings → Tools**. After fixing the configuration, start a new conversation and try again.
+- **Datasets** shows catalog entries for reference, but the rows are disabled and labeled **Datasets cannot be selected per conversation yet**. To use data in an analysis, put the files in the long-term library or the conversation files and reference them with `@`. For a downloaded dataset, you can also use **Use in new research** to bring its path into a draft.
+
+A separate **Tools** menu next to the input box controls built-in tools for this conversation, such as **Skill library search**, **Local knowledge search**, and **Local paper search**. It affects only the current conversation and can only narrow the tools enabled in Settings. If a tool is off there, the menu says **Off in Settings** and you need to enable it in **Settings → Tools** first.
 
 ## Session files and persistent files
 
-Session files live under `<BP_DATA_DIR>/workspaces/<session-id>/`. Reusable inputs live under `<BP_DATA_DIR>/data/` and are presented to the runtime through `/data/…`. In a local draft, the Files panel can show this persistent library before a session has been created. Use `@` to select a file instead of guessing its path.
+Session files live under `<BP_DATA_DIR>/workspaces/<session-id>/`. The Files panel shows them under **Current session**, and they are kept after the conversation ends. Reusable inputs live under `<BP_DATA_DIR>/data/`, shown as **Long-term library**, kept across conversations, and presented to the runtime through `/data/…`. In a local draft, the Files panel can show the long-term library before a session exists, and its files can be used for the first question.
 
-Opening a downloaded dataset selects its folder in Files. It does not copy the full dataset into every conversation. For remote installations, the files belong to the server's data directory.
+Use the paperclip (**Add file**) or type `@` to reference a file instead of guessing its path. The `@` list marks whether a file belongs to the **Current session** or the **Long-term library**. Opening a downloaded dataset selects its folder in Files. It does not copy the full dataset into every conversation. In a remote installation, these files belong to the server's data directory rather than the Downloads folder on your computer. **Copy directory** also copies a path on the backend machine, which may differ from the machine in front of you.
 
 ## Inspect the result
 
-Open **Process**, select a step, and use a file action to open the associated output in Files. This connects the recorded action to its saved artifact. Internal recovery checkpoints are kept separate from the user artifact count.
+Open **Process**, select the step that produced the number or figure, and use a file action to open the associated output in Files. That connects the recorded action to its saved artifact. Internal recovery checkpoints are kept separate from the user artifact count.
 
-Check that the file contains the expected output and that reported numbers match it. A recorded action, a completed task, or a downloadable result is not scientific approval. If a file has been moved or removed since the process event, recover it from your retained files or rerun the necessary step; the event itself is not a replacement for the artifact.
+Check that the file contains the expected result and that the reported numbers match it. In the ERP example, the condition means and error bars in the figure should agree with n, the condition means, the paired difference, and a recomputation from the input CSV. A recorded action, a completed task, a downloadable result, or an artifact that passed its verification status is not scientific approval.
+
+If a file has been moved or removed since the process event, recover it from your retained files or rerun the necessary step. The event record itself is not a replacement for the artifact.
+
+## Timeouts
+
+Model provider turns are bounded by idle time, not total wall-clock time. By default, a turn is interrupted only after the provider reports no activity for 180 seconds. Set `BP_PROMPT_IDLE_TIMEOUT_MS` to change the window in milliseconds. A value of `0` disables the idle timeout. A long-running analysis therefore continues while the provider is still responding.
+
+The `bash` tool's `timeout` argument is optional. It defaults to 120 seconds and accepts at most 300. Set a shorter value for quick checks, or a longer value up to the cap for one bounded command.
 
 ## Stop and return later
 
-Use **Stop** to interrupt the current model/tool work. Wait for cancellation to settle before sending a revised request. Reopen the conversation to inspect its saved history and files; retain the same BrainPilot data directory across restarts and upgrades.
+Two controls in the running bar do different things. **Deliver now** asks the expert to wrap up early, keep the files it has already written, and hand back the finished part. The current turn finishes normally. **Stop task** requests cancellation without waiting for the expert to organize a handoff. Cancellation can take a moment, so wait for it to settle before sending a revised request. If scripts are running, the script panel lists them above the input box and offers **Stop script** for a script that can be cancelled and **Stop task** for the whole task. If a script cannot stop alone or does not stop within 10 seconds, the page asks you to stop the task.
+
+Reopen the conversation to inspect its saved history and files. Retain the same BrainPilot data directory across restarts and upgrades.
 
 Dataset category, search, filters, detail selection, and scope are stored in the page URL so refresh and browser Back/Forward can return to the same view. Compare selections and temporary credentials are not a saved analysis configuration.
 
+## Hand off early and resume
+
+Expert tasks have a step budget. Before the budget runs out, the expert writes a short progress note. When the budget runs out, or when you choose **Deliver now** while the task runs, the expert hands back its current result. The handoff usually lists **Done**, **Still missing**, and **Suggested next step**. Steps over the budget are shown as they are, and the expert progress line marks **over budget** when the used steps pass the limit. If choosing **Deliver now** reports **No running task to deliver** or **Could not request early delivery**, confirm the task is still running and try again.
+
+Every expert handoff shows a result card, and one task shows only one card. The card state tells you what can happen next.
+
+- **Incomplete · handed back** is a partial result. Choose **Continue** to resume the same expert. When a budget wrap-up is marked **Blocked**, the card also notes **Budget wrap-up, not a real block**.
+- **Blocked** means the expert stopped because an input, permission, or external condition was missing. The card uses the same layout and also offers **Continue**. Supply the missing piece first, or the expert will likely stop in the same place again.
+- **Handed back · View result** is the collapsed result after a task finishes normally. Expanding it shows the card body, and the card itself is read-only with no **Continue** button. Finished tasks start collapsed. After you choose **Continue**, the old card collapses to a one-line **Continued task** record showing which attempt it was.
+
+If the handoff text cannot be split into the three non-empty sections in order, the card shows the original text as written. An empty handoff shows **No result text**. Only **Incomplete · handed back** and **Blocked** cards offer **Continue**.
+
+**Continue** keeps the original request, the conversation history, and the files, and adds more steps for the same expert. If resuming fails, the card shows **Could not continue: …** and keeps the existing result so you can retry after fixing the cause.
+
+To check what the expert actually did, open **Process**. Delegations, tool kinds, and written files are recorded automatically, and each has an icon. Then open the linked files and check that the numbers in the answer match them.
+
 ## Local and Cloud availability
 
-The local dataset downloader and local knowledge-base setup require backend filesystem and tool access. Hosted Cloud hides these management controls. Cloud account, sandbox, and BrainPilotBench contribution features are provided by the hosted service and have their own access controls.
+The local dataset downloader and local knowledge-base setup require filesystem and tool access on the machine running the backend. Hosted Cloud hides these local management controls. Cloud account, sandbox, and BrainPilotBench contribution features are provided by the hosted service and have their own access controls.

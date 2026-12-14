@@ -1,6 +1,7 @@
 /** Durable flat task ledger and per-agent notification queue. */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { TaskOutcome } from "@brainpilot/protocol";
 
 export type TaskStatus = "pending" | "replied" | "cancelled";
 
@@ -14,20 +15,65 @@ export interface TaskRecord {
   reply?: string;
   created_at: number;
   completed_at?: number;
+  max_steps?: number;
+  steps_used?: number;
+  wrap_up_requested?: boolean;
+  partial?: boolean;
+  /** Last partial handoff text, retained after a resume clears `reply`. */
+  partial_reply?: string;
+  outcome?: TaskOutcome;
+  /**
+   * A `blocked` reply produced while the step-budget wrap-up had withdrawn the
+   * expert's tools. The block is a budget artifact, not an environment failure;
+   * the task event tells the principal to present it as such.
+   */
+  pseudo_blocked?: boolean;
+  artifacts?: string[];
+  resume_count?: number;
+  interrupted_at?: number;
+  resumed_at?: number;
 }
 
 interface StoredTask extends TaskRecord {
   reminded_at?: number;
   unhandled_notified_at?: number;
+  /** Last step at which the 2-steps-left notice was injected. */
+  wrap_up_notice_step?: number;
+  /** Last step at which the final (complete_task-only) instruction was injected. */
+  final_step_notice_step?: number;
+  /** High-water mark for progress check-ins already requested. */
+  progress_requested_step?: number;
 }
 
 export type TaskNotificationKind =
   | "assigned"
   | "replied"
   | "cancelled"
+  | "resumed"
   | "unhandled"
   | "system"
   | "trace";
+
+export interface DispatchTaskOptions {
+  maxSteps?: number;
+}
+
+export interface CompleteTaskOptions {
+  outcome?: TaskOutcome;
+  artifacts?: string[];
+  /** Mark a blocked reply as caused by the budget wrap-up (set by the host). */
+  pseudoBlocked?: boolean;
+}
+
+export interface ResumeTaskOptions {
+  additionalSteps: number;
+  instruction?: string;
+}
+
+export type ResumeTaskResult =
+  | { resumed: true; task: TaskRecord }
+  | { resumed: false; reason: "not_found" | "not_partial" | "still_pending" | "not_creator"; task?: TaskRecord };
+
 
 export interface TaskNotification {
   id: string;
@@ -100,7 +146,7 @@ function validateStoredLedger(value: unknown): StoredLedger {
   const notificationIds = new Set<string>();
   const normalizedNotifications: TaskNotification[] = [];
   let maxNotificationSeq = 0;
-  const kinds = new Set<TaskNotificationKind>(["assigned", "replied", "cancelled", "unhandled", "system", "trace"]);
+  const kinds = new Set<TaskNotificationKind>(["assigned", "replied", "cancelled", "resumed", "unhandled", "system", "trace"]);
   for (const notification of notifications) {
     if (!isRecord(notification) || typeof notification.id !== "string" || !Number.isInteger(notification.seq) || Number(notification.seq) < 1) throw new Error("invalid notification record");
     if (notificationIds.has(notification.id)) throw new Error(`duplicate notification id: ${notification.id}`);
@@ -139,7 +185,14 @@ export class TaskLedger {
   constructor(readonly sessionId: string, private readonly persistPath?: string) {}
 
   private publicTask(task: StoredTask): TaskRecord {
-    const { reminded_at: _r, unhandled_notified_at: _u, ...record } = task;
+    const {
+      reminded_at: _r,
+      unhandled_notified_at: _u,
+      wrap_up_notice_step: _w,
+      final_step_notice_step: _f,
+      progress_requested_step: _p,
+      ...record
+    } = task;
     return { ...record };
   }
 
@@ -208,7 +261,12 @@ export class TaskLedger {
     return result;
   }
 
-  async dispatch(createdBy: string, assignedTo: string, content: string): Promise<TaskRecord> {
+  async dispatch(
+    createdBy: string,
+    assignedTo: string,
+    content: string,
+    options: DispatchTaskOptions = {},
+  ): Promise<TaskRecord> {
     return this.mutate(() => {
       const seq = this.nextTaskSeq++;
       const task: StoredTask = {
@@ -219,6 +277,7 @@ export class TaskLedger {
         content,
         status: "pending",
         created_at: Date.now(),
+        ...(options.maxSteps !== undefined ? { max_steps: options.maxSteps, steps_used: 0 } : {}),
       };
       // Queue capacity is checked before the task becomes visible.
       this.enqueue("assigned", assignedTo, createdBy, content, task.id);
@@ -227,13 +286,19 @@ export class TaskLedger {
     });
   }
 
-  async complete(taskId: string, assignee: string, reply: string): Promise<TaskRecord> {
+  async complete(
+    taskId: string,
+    assignee: string,
+    reply: string,
+    options: CompleteTaskOptions = {},
+  ): Promise<TaskRecord> {
     return this.mutate(() => {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
       if (!task) throw new Error(`task not found: ${taskId}`);
       if (task.assigned_to !== assignee) throw new Error(`task ${taskId} is assigned to ${task.assigned_to}`);
+      const outcome = options.outcome ?? "final";
       if (task.status === "replied") {
-        if (task.reply === reply) return this.publicTask(task);
+        if (task.reply === reply && (task.outcome ?? "final") === outcome) return this.publicTask(task);
         throw new Error(`task ${taskId} already has a different reply`);
       }
       if (task.status !== "pending") throw new Error(`task ${taskId} is ${task.status}`);
@@ -241,10 +306,161 @@ export class TaskLedger {
       task.status = "replied";
       task.reply = reply;
       task.completed_at = Date.now();
+      task.outcome = outcome;
+      task.partial = outcome === "partial";
+      // Keep the handoff text for both partial and blocked replies: a resume
+      // clears `reply`, and the UI still needs the original card collapsed to
+      // one expandable line.
+      if (outcome === "partial" || outcome === "blocked") task.partial_reply = reply;
+      if (outcome === "blocked" && options.pseudoBlocked === true) task.pseudo_blocked = true;
+      else delete task.pseudo_blocked;
+      if (options.artifacts && options.artifacts.length > 0) task.artifacts = [...options.artifacts];
+      task.wrap_up_requested = false;
+      // A completed task must never look interrupted or half-notified.
+      delete task.interrupted_at;
+      delete task.reminded_at;
+      delete task.unhandled_notified_at;
       this.notifications = this.notifications.filter(
         (notification) => !(notification.kind === "assigned" && notification.task_id === task.id),
       );
       return this.publicTask(task);
+    });
+  }
+
+  /** Persist the task-level model-turn counter (best effort; UI/history only). */
+  async recordSteps(taskId: string, stepsUsed: number): Promise<TaskRecord | undefined> {
+    let result: TaskRecord | undefined;
+    await this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task) return;
+      const observed = Math.max(0, Math.trunc(stepsUsed));
+      // Never clamp to `max_steps`: a wrap-up can narrow the budget mid-run and
+      // the model may still produce over-budget turns. Hiding that as "1 / 1"
+      // was exactly what made the incident look like a normal wrap-up.
+      task.steps_used = Math.max(task.steps_used ?? 0, observed);
+      result = this.publicTask(task);
+    });
+    return result;
+  }
+
+  /** Record which progress check-in step was requested for a task. */
+  async markProgressRequested(taskId: string, step: number): Promise<void> {
+    await this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task || task.status !== "pending") return;
+      task.progress_requested_step = Math.max(task.progress_requested_step ?? 0, step);
+    });
+  }
+
+  /** Mark that the 2-steps-left notice was injected at `step`. */
+  async markWrapUpNotice(taskId: string, step: number): Promise<void> {
+    await this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task || task.status !== "pending") return;
+      task.wrap_up_notice_step = Math.max(task.wrap_up_notice_step ?? 0, step);
+    });
+  }
+
+  /** Mark that the final complete_task-only instruction was injected at `step`. */
+  async markFinalNotice(taskId: string, step: number): Promise<void> {
+    await this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task || task.status !== "pending") return;
+      task.final_step_notice_step = Math.max(task.final_step_notice_step ?? 0, step);
+    });
+  }
+
+  /**
+   * Ask for early delivery. The next model turn becomes the final step: the
+   * host restricts tools to `complete_task` and injects the three-section
+   * handoff instruction. It does not abort the current turn.
+   */
+  async requestWrapUp(taskId: string): Promise<TaskRecord> {
+    return this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task) throw new Error(`task not found: ${taskId}`);
+      if (task.status !== "pending") throw new Error(`task ${taskId} is ${task.status}`);
+      task.wrap_up_requested = true;
+      // Effectively "one step left": the budget bar must agree with what the
+      // expert is about to do, and a later resume appends from this point.
+      if (task.max_steps !== undefined) {
+        task.max_steps = Math.max(1, (task.steps_used ?? 0) + 1);
+      }
+      // Keep the final-turn injection unclaimed so the next turn is the wrap-up
+      // step even if this request landed mid-run.
+      delete task.final_step_notice_step;
+      return this.publicTask(task);
+    });
+  }
+
+  /**
+   * Continue a partial (or interrupted) task in place with the SAME expert and
+   * an appended budget. The original content/history stay intact; only the
+   * terminal reply fields are cleared so a new handoff can land.
+   */
+  async resume(taskId: string, requester: string, options: ResumeTaskOptions): Promise<ResumeTaskResult> {
+    let outcome: ResumeTaskResult = { resumed: false, reason: "not_found" };
+    await this.mutate(() => {
+      const task = this.tasks.find((candidate) => candidate.id === taskId);
+      if (!task) {
+        outcome = { resumed: false, reason: "not_found" };
+        return;
+      }
+      if (task.created_by !== requester) {
+        outcome = { resumed: false, reason: "not_creator", task: this.publicTask(task) };
+        return;
+      }
+      if (task.status === "cancelled") {
+        outcome = { resumed: false, reason: "not_partial", task: this.publicTask(task) };
+        return;
+      }
+      if (task.status === "pending" && !task.interrupted_at) {
+        outcome = { resumed: false, reason: "still_pending", task: this.publicTask(task) };
+        return;
+      }
+      const previousBudget = task.max_steps ?? task.steps_used ?? 0;
+      const base = Math.max(task.steps_used ?? 0, previousBudget);
+      task.max_steps = base + Math.max(1, Math.trunc(options.additionalSteps));
+      task.status = "pending";
+      delete task.reply;
+      delete task.completed_at;
+      delete task.partial;
+      delete task.outcome;
+      delete task.pseudo_blocked;
+      delete task.wrap_up_requested;
+      delete task.interrupted_at;
+      delete task.reminded_at;
+      delete task.unhandled_notified_at;
+      delete task.wrap_up_notice_step;
+      delete task.final_step_notice_step;
+      delete task.progress_requested_step;
+      task.resume_count = (task.resume_count ?? 0) + 1;
+      task.resumed_at = Date.now();
+      const instruction = options.instruction
+        ? `\nInstruction from ${requester}: ${options.instruction}`
+        : "";
+      this.enqueue(
+        "resumed",
+        task.assigned_to,
+        requester,
+        `Task ${task.id} resumed in place. Continue from your existing context and already-produced results; do not repeat completed searches or rewrite finished artifacts. ` +
+          `Additional budget: ${Math.trunc(options.additionalSteps)} steps (total ${task.max_steps}).${instruction}\n` +
+          `Original task contract:\n${task.content}`,
+        task.id,
+      );
+      outcome = { resumed: true, task: this.publicTask(task) };
+    });
+    return outcome;
+  }
+
+  /** Mark pending tasks assigned to these agents as interrupted by the user. */
+  async markInterrupted(agents: readonly string[]): Promise<void> {
+    const set = new Set(agents);
+    await this.mutate(() => {
+      const now = Date.now();
+      for (const task of this.tasks) {
+        if (task.status === "pending" && set.has(task.assigned_to)) task.interrupted_at = now;
+      }
     });
   }
 

@@ -212,7 +212,7 @@ export interface ChatMessage {
   createdAt: string;
   agent?: string;
   streaming?: boolean;
-  kind?: "text" | "thinking" | "tool" | "error" | "status" | "hook" | "system_message" | "ask_user" | "auto_retry";
+  kind?: "text" | "thinking" | "tool" | "error" | "status" | "hook" | "system_message" | "ask_user" | "auto_retry" | "progress";
   toolName?: string;
   toolInput?: unknown;
   toolResult?: unknown;
@@ -238,6 +238,9 @@ export interface ChatMessage {
   autoRetry?: AutoRetryView;
   /** Principal output produced after a delegated agent failure. */
   partial?: boolean;
+  /** Expert-authored progress check-in (kind === "progress"). */
+  progressStep?: number;
+  progressMax?: number;
   /**
    * Reducer-internal: stable keys of stream-append events already applied to
    * this message (`TEXT_MESSAGE_CONTENT` / `REASONING_MESSAGE_CONTENT` /

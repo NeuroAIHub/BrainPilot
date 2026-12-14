@@ -76,6 +76,14 @@ export interface LocalOrchestratorOptions {
   stdioInherit?: boolean;
 }
 
+/**
+ * Env marker injected only into the runtime child spawned by this local
+ * orchestrator. `@brainpilot/runtime/server` sees it and explicitly binds
+ * 127.0.0.1; standalone/container runtime launches never receive it and keep
+ * their default bind behavior. This is intentionally separate from BP_MODE.
+ */
+export const LOCAL_RUNTIME_LOOPBACK_ENV = "BP_LOCAL_RUNTIME_LOOPBACK";
+
 /** Resolve `@brainpilot/runtime/server` to an absolute path WITHOUT importing it. */
 export function resolveRuntimeServerPath(): string {
   const require = createRequire(import.meta.url);
@@ -195,6 +203,12 @@ export class LocalProcessOrchestrator implements Orchestrator {
       AGENT_RUNTIME_PORT: String(this.opts.port),
       BP_MODE: process.env.BP_MODE ?? "single",
       ...(extra ?? {}),
+      // A single-machine local runtime must never inherit a wildcard BP_HOST
+      // (e.g. 0.0.0.0 exported by a container shell). Pin the child to loopback
+      // and mark it so runtime/server.ts binds 127.0.0.1 explicitly. These two
+      // fields come after `extra` so the local-only loopback guarantee wins.
+      BP_HOST: "127.0.0.1",
+      [LOCAL_RUNTIME_LOOPBACK_ENV]: "1",
     };
   }
 

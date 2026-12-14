@@ -3,6 +3,54 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+## [0.3.1] - Unreleased
+
+- Choose knowledge bases, analysis skills, and external tools for each conversation in **Resources**. External tools show their connection state and failure reason.
+- While an expert is working, use **Deliver now** to see what is done, what is still missing, and a suggested next step. Select **Continue** to resume with the same expert, and completed results stay in a collapsed card.
+- Open **Process** to see the steps taken and **Open files** to inspect saved scripts and outputs. Graph of Trace connects steps with evidence and decisions.
+- Long analyses are bounded by idle time rather than total elapsed time, and a 32K context preset is available. Failed steps and provider rejections show a reason, and repeated work is skipped.
+- The local CLI service accepts connections only from this machine. This restricts the local listener and does not keep model or external tool requests on the local machine.
+
+### Packaging and upgrade
+
+- After publication, install or upgrade directly with `npm install -g @brainpilot/app@0.3.1`, then restart with the same data and knowledge-base roots. You do not need to install 0.3.0 first. Ordinary users install only `@brainpilot/app`.
+- The release covers 13 public npm packages and matching CPU and GPU sandbox images. Docker sandbox images are runtime sandboxes for the BrainPilot main process or a hosted cloud layer, not standalone web applications. Use matching 0.3.1 images. Cloud is released separately.
+- Plugin manifests declare compatibility with BrainPilot `>=0.3.1 <0.4.0`.
+
+### Maintainer details
+
+- 0.3.1 fixes expert task budget isolation when one expert handles several tasks. Handing back one task no longer consumes the step budget of the next task in that expert's queue.
+- 0.3.1 binds the runtime started by the local CLI to the local loopback address. This is a listener restriction and does not keep outbound requests to configured model providers or external services on the local machine.
+- The combined release does not include per-conversation dataset selection, continue-or-terminate after a command timeout, or an automatic retry after tool argument errors. Handoff-first behavior applies when BrainPilot is idle at handoff. A handoff during an active turn is not gated.
+
+<a id="030---2026-12-04"></a>
+
+### Maintainer record for npm v0.3.0 (2026-12-04)
+
+Version 0.3.0 was published to npm on 2026-12-04 and had no GitHub release. It is kept as the [0.3.0] comparison. The commit `6e10ba3d8902356756792f437dc493f2c77ed2e5` is a source snapshot verified to match the published package contents. Its user-facing changes are included in the 0.3.1 entry above. The technical record and limits below are kept for traceability.
+
+<details>
+<summary>Technical details and limits from v0.3.0</summary>
+
+- Upgrade the agent runtime to Pi SDK 1.7.0, with compaction fixes for small context windows (32K), a data-directory-based Pi config location, and clearer errors when that directory is not writable.
+- Add an in-conversation resource picker in the composer for choosing skills, knowledge bases, and external tools per conversation. Nothing selected means everything stays available. Datasets are not yet selectable per conversation.
+- Show external tool connection state in the picker, with the failure reason and a shortcut to Settings.
+- Rebuild the plugin and resource pages around compact lists, one primary action per card, and trust confirmation. Unify the Settings, Agents, and Process pages.
+- Tighten interface copy to short status phrases and use one term for conversations across the UI.
+- Make errors actionable. Failed steps state a reason, denied writes name the writable locations without internal paths, provider rejections show the provider's reason, and waiting or reconnecting states are visible.
+- Bound provider turns by idle time instead of wall-clock time. The default is 180 seconds, `BP_PROMPT_IDLE_TIMEOUT_MS` adjusts it, and `0` disables it. Long analyses are no longer cut off by wall-clock time alone.
+- Reduce tool argument failures. Bash `timeout` is optional with a default of 120 seconds and a cap of 300, a shared `path` placed inside `edits[]` is lifted to the top level, and write accepts `file_path`.
+- Add `python` and `xxd` to the shared sandbox base layer.
+- Add a three-step onboarding card, a 32K context preset, and a flagged hint for sandbox-local addresses in hosted mode.
+- Rebuild the documentation site in English and Chinese, covering start, guides, concepts, reference, tutorials, troubleshooting, and contributing.
+- Add regression suites for 12 production error classes and 9 user-reported problems.
+- Record agent steps in the Process view automatically. The view shows which expert was delegated to, which kind of tools ran, and which files were written. Process rows, tool rows, and expert messages in a conversation show icons.
+- Give each expert task a step budget. The expert writes a short progress note every few steps and wraps up when you choose **Deliver now** or when the budget runs out, even if it keeps calling tools. Steps over budget stay visible. Even a very small budget gets one progress note before wrap-up. **Continue** lets the same expert keep going later without starting over.
+- Each expert task shows one result card. A task that finishes normally shows a collapsed card by default. The card has **Done / Still missing / Suggested next step** sections and recognises common label formats such as 【已完成】【还差什么】【建议下一步】 and Markdown headings. A budget-driven block says it is not a real blocker.
+- An expert can write its result to a file on the last step, then hand back. When BrainPilot is idle at handoff, it delivers the result before deciding whether to ask the same expert to continue or an auditor to check it. A handoff during an active turn is not gated. BrainPilot also stops repeated work and tells an expert to switch methods when it receives a skill it cannot run.
+
+</details>
+
 ## [0.2.3] - 2026-09-08
 
 - Expand dataset discovery to 48 entries across 15 overlapping research topics, including smaller selections where available and bilingual research questions/access metadata.
@@ -258,6 +306,8 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...codex/brainpilot-031
+[0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5
 [0.2.3]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.0...v0.2.1

@@ -57,6 +57,15 @@ describe("personas", () => {
     expect(p).not.toContain("## Communicating back to the Principal");
   });
 
+  it("principal delivers partial/blocked results before any re-dispatch and labels budget pseudo-blocks", () => {
+    const p = PERSONAS.principal!;
+    expect(p).toContain("Partial or blocked results");
+    expect(p).toContain("Deliver to the user first");
+    expect(p).toContain("Never silently re-dispatch");
+    expect(p).toContain('pseudo_blocked="true"');
+    expect(p).toContain("budget-induced pseudo-block");
+  });
+
   it("PI and methodology agents enforce skills-first preflight", () => {
     expect(PERSONAS.principal!).toContain("Skills-first preflight");
     expect(PERSONAS.principal!).toMatch(/Check\s+expert skill use/);

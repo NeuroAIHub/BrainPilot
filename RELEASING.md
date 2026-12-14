@@ -12,7 +12,7 @@ Historical checklists are not evidence for a new candidate.
 3. Exercise real critical desktop journeys, authentication boundaries, download cancellation
    and recovery, file/history persistence, and supported provider and CPU/GPU environments.
    A CI job that skips private testbed assets is not full black-box acceptance.
-4. Pack the 12 public workspaces and inspect contents. Test an isolated fresh installation
+4. Pack the 13 public workspaces and inspect contents. Test an isolated fresh installation
    and an upgrade from the prior release with retained configuration, history and data.
 5. Review version/dependency/lockfile changes, README in both languages, CHANGELOG, release
    notes and all current installation/image examples. Preserve historical version records.

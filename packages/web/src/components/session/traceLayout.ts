@@ -17,14 +17,20 @@ export function getStatusLabelKey(status: string): string | null {
   if (status === "done" || status === "completed") {
     return "trace.status.done";
   }
-  if (status === "in_progress") {
+  if (status === "running" || status === "in_progress") {
     return "trace.status.running";
   }
+  if (status === "partial") return "trace.status.partial";
+  if (status === "failed" || status === "error") return "trace.status.failed";
+  if (status === "cancelled" || status === "interrupted") return "trace.status.cancelled";
+  if (status === "pending" || status === "queued") return "trace.status.pending";
   return null;
 }
 
 export function normalizeStatus(status: string): string {
-  return status === "completed" ? "done" : status;
+  if (status === "completed") return "done";
+  if (status === "in_progress") return "running";
+  return status;
 }
 
 export function getNodeKind(node: TraceNode): string {
@@ -57,6 +63,12 @@ export function getNodeKindLabelKey(kind: string): string | null {
       return "trace.kind.step";
     case "session_start":
       return "trace.kind.sessionStart";
+    case "tool":
+      return "trace.kind.tool";
+    case "delegation":
+      return "trace.kind.delegation";
+    case "subagent":
+      return "trace.kind.subagent";
     default:
       return null;
   }

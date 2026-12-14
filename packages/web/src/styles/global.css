@@ -1097,6 +1097,12 @@ button {
   color: var(--color-accent);
 }
 
+.trace-detail__status--partial {
+  border-color: color-mix(in srgb, var(--color-warning) 40%, var(--color-border));
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
 .trace-detail__status--done,
 .trace-detail__status--completed {
   border-color: color-mix(in srgb, var(--color-success) 35%, var(--color-border));
@@ -1411,6 +1417,11 @@ button {
 .trace-map-node__kind {
   fill: var(--color-text-subtle);
   font-size: 9px;
+}
+
+.trace-map-node__icon {
+  color: var(--color-text-muted);
+  pointer-events: none;
 }
 
 .trace-empty {
@@ -2639,13 +2650,21 @@ button.onboarding-card__step:focus-visible {
   white-space: nowrap;
 }
 
-.agent-running-toast__stop {
+.agent-running-toast__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.agent-running-toast__stop,
+.agent-running-toast__wrap-up {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
   height: 22px;
-  margin-left: auto;
   padding: 0 9px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
@@ -2663,6 +2682,46 @@ button.onboarding-card__step:focus-visible {
   background: var(--color-danger-soft);
   border-color: color-mix(in srgb, var(--color-danger) 40%, var(--color-border));
   color: var(--color-danger);
+}
+
+.agent-running-toast__wrap-up:hover {
+  background: var(--color-surface-soft);
+  border-color: color-mix(in srgb, var(--color-info) 40%, var(--color-border));
+  color: var(--color-text);
+}
+
+/* Expert-authored progress check-in: one quiet line inside the activity group,
+ * never a second counting system next to the step budget. */
+.message-row.message-row--progress {
+  display: flex;
+  grid-template-columns: none;
+  width: 100%;
+  gap: 6px;
+  margin: 2px 0 2px 2px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-row--progress .message-row__progress-dot {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--color-info);
+}
+
+.message-row--progress .message-row__progress-step {
+  flex: 0 0 auto;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.message-row--progress .message-row__progress-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .agent-running-toast__dot {
@@ -3805,6 +3864,11 @@ button.onboarding-card__step:focus-visible {
   transform: rotate(180deg);
 }
 
+.activity-summary__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .activity-summary__subtitle {
   flex: 1;
   min-width: 0;
@@ -3876,6 +3940,140 @@ button.onboarding-card__step:focus-visible {
   margin: 10px 0 4px 6px;
   padding-left: 14px;
   border-left: 2px solid var(--color-border);
+}
+
+/* rc.4 — expert handoff result card (partial / blocked / resumed). */
+.task-result {
+  margin: 8px 0 2px 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  color: var(--color-text);
+}
+
+.task-result--blocked {
+  border-color: var(--color-border-strong);
+}
+
+.task-result__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.task-result__badge {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  background: var(--color-surface);
+}
+
+.task-result__agent {
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+.task-result__note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.task-result__body {
+  display: grid;
+  gap: 6px;
+}
+
+.task-result__section {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.task-result__label {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.task-result__text,
+.task-result__raw {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.task-result__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.task-result__continue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--ease-standard), border-color var(--ease-standard), color var(--ease-standard);
+}
+
+.task-result__continue:hover:not(:disabled),
+.task-result__continue:focus-visible {
+  background: var(--color-hover);
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.task-result__continue:disabled {
+  cursor: default;
+  color: var(--color-text-subtle);
+}
+
+.task-result__spinner {
+  animation: spin 1s linear infinite;
+}
+
+.task-result__error {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.task-result--collapsed {
+  padding: 4px 10px;
+}
+
+.task-result--collapsed > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.task-result--collapsed > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-result--collapsed > details[open] > summary .task-result__chevron {
+  transform: rotate(180deg);
+}
+
+.task-result--collapsed .task-result__body {
+  margin-top: 8px;
 }
 
 /* Audit-mode toggle in the stream toolbar — quiet until hovered/active. */
@@ -4197,8 +4395,16 @@ button.onboarding-card__step:focus-visible {
 }
 
 .activity-step summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
   color: inherit;
+}
+
+.activity-step__icon {
+  flex: none;
+  color: var(--color-text-muted);
 }
 
 .activity-step pre {
@@ -12680,6 +12886,7 @@ button.onboarding-card__step:focus-visible {
 
 .trace-detail__technical > div {
   display: grid;
+  min-width: 0;
   grid-template-columns: minmax(100px, max-content) minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
@@ -12691,7 +12898,61 @@ button.onboarding-card__step:focus-visible {
 }
 
 .trace-detail__technical dd {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.trace-detail__technical .trace-technical-calls {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trace-technical-calls details {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  padding: 6px 8px;
+}
+
+.trace-technical-calls summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.trace-technical-calls summary small {
+  color: var(--color-text-muted);
+}
+
+.trace-detail__technical .trace-technical-calls > details > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.trace-technical-calls pre {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-code-bg);
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

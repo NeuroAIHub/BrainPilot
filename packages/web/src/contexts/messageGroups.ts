@@ -78,7 +78,7 @@ export function stripInternalToolMessages(messages: ChatMessage[]): ChatMessage[
  */
 function isStandalone(message: ChatMessage): boolean {
   if (message.role === "user") return true;
-  if (message.kind === "error" || message.kind === "status" || message.kind === "hook") return true;
+  if (message.kind === "error" || message.kind === "status" || message.kind === "hook" || message.kind === "progress") return true;
   // 修正6 — new-UI kinds each render as their own standalone card.
   if (message.kind === "system_message" || message.kind === "ask_user" || message.kind === "auto_retry") return true;
   if (message.role === "assistant" && (message.kind === "text" || message.kind === undefined)) return true;
@@ -131,6 +131,12 @@ export function buildRenderItems(
       flush();
       items.push({ type: "single", message: m });
     } else {
+      // An activity block belongs to exactly one agent. Without this boundary
+      // a principal tool call immediately followed by an expert tool call
+      // (e.g. dispatch_task → complete_task) merged into one block owned by the
+      // first agent, so the expert's action was rendered under BrainPilot.
+      const previous = buffer[0];
+      if (previous && (previous.agent ?? "principal") !== (m.agent ?? "principal")) flush();
       buffer.push(m);
     }
   }
@@ -182,6 +188,10 @@ function isFoldableExpertItem(item: RenderItem): boolean {
   if (itemAgent(item) === PRINCIPAL) return false;
   if (item.type === "single") {
     if (item.message.role === "user") return false;
+    // A progress check-in is the small-budget guarantee that the user sees at
+    // least one mid-task summary. Folding it into the closed specialist group
+    // would hide exactly the row the product promises.
+    if (item.message.kind === "progress") return false;
     if (isImportantEvent(item.message)) return false;
   }
   return true;

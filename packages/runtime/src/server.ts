@@ -20,6 +20,8 @@ import {
   UpdateSessionRequestSchema,
   SendMessageRequestSchema,
   InterruptRequestSchema,
+  WrapUpAgentRequestSchema,
+  ResumeTaskRequestSchema,
   SetRuntimeCapabilitiesRequestSchema,
   TraceDependencyDecisionRequestSchema,
   TraceStateTokenRequestSchema,
@@ -297,6 +299,41 @@ export function createServer(opts: SessionManagerOptions & {
     });
   });
 
+  // Soft early delivery: keep the expert's tool work, make the next step final.
+  app.post("/sessions/:id/agents/:name/wrap-up", async (c) => {
+    const id = c.req.param("id");
+    const name = c.req.param("name");
+    const body = await safeBody(c);
+    const parsed = WrapUpAgentRequestSchema.safeParse(body);
+    await manager.ensureLoaded(id);
+    const result = await manager.requestWrapUp(
+      id,
+      name,
+      parsed.success ? parsed.data.task_id : undefined,
+    );
+    return c.json(result, result.wrapped ? 200 : 409);
+  });
+
+  // Continue a partial/interrupted task with the same expert (same context).
+  app.post("/sessions/:id/tasks/:taskId/resume", async (c) => {
+    const id = c.req.param("id");
+    const taskId = c.req.param("taskId");
+    const body = await safeBody(c);
+    const parsed = ResumeTaskRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ resumed: false, reason: "not_found" as const }, 400);
+    }
+    await manager.ensureLoaded(id);
+    const result = await manager.resumeTask(
+      id,
+      "principal",
+      taskId,
+      parsed.data.additional_steps,
+      parsed.data.instruction,
+    );
+    return c.json(result, result.resumed ? 200 : result.reason === "still_pending" ? 409 : 404);
+  });
+
   app.post("/sessions/:id/tools/:toolCallId/interrupt", async (c) => {
     const id = c.req.param("id");
     const toolCallId = c.req.param("toolCallId");
@@ -463,6 +500,14 @@ async function safeBody(c: { req: { json: () => Promise<unknown> } }): Promise<u
   }
 }
 
+/**
+ * Local-only loopback marker set by LocalProcessOrchestrator on its spawned
+ * runtime child. Standalone/container launches never set it and therefore keep
+ * the default bind behavior of @hono/node-server. Do not infer this from
+ * BP_MODE.
+ */
+const LOCAL_RUNTIME_LOOPBACK_ENV = "BP_LOCAL_RUNTIME_LOOPBACK";
+
 export interface StartServerOptions extends SessionManagerOptions {
   port?: number;
   manager?: SessionManager;
@@ -534,12 +579,23 @@ export async function startServer(opts: StartServerOptions = {}): Promise<{
 
   // Wait for the socket to be bound so callers (and tests using `port: 0`)
   // can talk to the server / read the kernel-assigned port immediately.
+  // Local CLI children get an explicit loopback bind so an inherited
+  // BP_HOST=0.0.0.0 cannot expose the single-machine runtime. Standalone and
+  // container launches (no marker) omit hostname and keep the existing default.
+  const localLoopbackOnly = process.env[LOCAL_RUNTIME_LOOPBACK_ENV] === "1";
   let boundPort = port;
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
-    const s = serve({ fetch: app.fetch, port }, (info) => {
-      boundPort = info.port;
-      resolve(s);
-    });
+    const s = serve(
+      {
+        fetch: app.fetch,
+        port,
+        ...(localLoopbackOnly ? { hostname: "127.0.0.1" } : {}),
+      },
+      (info) => {
+        boundPort = info.port;
+        resolve(s);
+      },
+    );
   });
 
   // §R-4: surface the opt-in memory budget at boot (only when active).

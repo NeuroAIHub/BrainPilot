@@ -5,7 +5,7 @@
 <h1 align="center"><img src="assets/brand/icon_light.png" alt="BrainPilot icon" height="46" align="absmiddle"/> BrainPilot: Automating Brain Discovery<br>with Agentic Research</h1>
 
 <p align="center">
-BrainPilot is an open-source, human-in-the-loop agentic system for brain science that brings together specialist agents, domain knowledge, skills, and tools to help researchers in all scientific stages — review literature, design studies, run analyses, draft reports, and audit scientific claims.
+BrainPilot is an open-source workspace for neuroscientists. Start with a question, a paper, or a dataset. You can use it to review the literature, plan experiments, write code, and plot results, then check the figures against the data and analysis steps.
 </p>
 
 <p align="center">
@@ -43,6 +43,8 @@ BrainPilot is an open-source, human-in-the-loop agentic system for brain science
 
 ## 📰 News
 
+- **Unreleased** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) Lab meeting starts soon and your analysis is still running? Select **Deliver now** to see what’s ready and what’s missing. Choose **Continue** on a partial result card to have the same expert pick up where it left off. You can also choose the knowledge bases, skills, and tools for each conversation in **Resources**. [See all changes](CHANGELOG.md#031---unreleased)
+
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 
 - **2026-08-22** — [BrainPilot v0.2.2](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.2) aligns the hosted interface with currently available Cloud capabilities and removes unsupported control-plane requests. See the [changelog](CHANGELOG.md#022---2026-08-22).
@@ -57,17 +59,19 @@ BrainPilot is an open-source, human-in-the-loop agentic system for brain science
 
 ## 📖 Overview
 
-BrainPilot is an open-source AI research workspace for brain science. It helps researchers turn broad scientific questions into structured, inspectable workflows, from literature review and hypothesis refinement to experiment design, data analysis, writing, and audit. At its center, a Principal Investigator (PI) Agent communicates with the user, plans the work, and coordinates specialist agents including a librarian, experimentalist, engineer, writer, and auditor. BrainPilot is designed for human-in-the-loop scientific work: researchers remain in control, while agents handle evidence-heavy and cross-disciplinary tasks. The system integrates domain knowledge, methodological skills, and research tools, and records the process in a [Graph of Trace (GoT)](https://aclanthology.org/2026.acl-demo.29/) so that intermediate actions, evidence, claims, and potential risks can be inspected.
+Suppose you’re comparing the stability of hippocampal CA1 place fields in two groups of mice. Someone at lab meeting asks, “The groups explored different parts of the arena. Can we compare them directly?”
+
+Give BrainPilot the position recordings and ask a narrower question.
+
+> Before comparing place-field stability, plot each mouse’s trajectory, list the recording durations, and mark regions visited by only one group. If any required data are missing, tell me what you need first.
+
+Use the plots and tables to decide which regions to compare. Open **Process** to review the steps and **Open files** to inspect the scripts and figures. You decide whether the method fits the question and what the evidence supports.
 
 ### Highlights
 
-- 🧠 Built for brain science research — supports workflows across literature review, hypothesis refinement, experiment design, data analysis, writing, and audit.
-- 🤝 PI Agent + specialist agents — the coordinating PI works with a librarian, experimentalist, engineer, writer, and auditor.
-- 📚 Integrated domain knowledge and skills — brings together brain-science knowledge, methodological skills, analysis procedures, writing conventions, and tool interfaces.
-- 🛡️ Auditor Agent for scientific reliability — reviews claims, evidence chains, citations, hallucination risks, omitted information, and unsupported reasoning.
-- 🔭 Traceable research process — represents each session as an inspectable [Graph of Trace](https://aclanthology.org/2026.acl-demo.29/), making task structure, agent actions, evidence flow, and decision points visible.
-- 🔌 Extensible research tool ecosystem — connects models, MCP tools, paper databases, code execution environments, and custom research utilities.
-- 🚀 Fast local start — install, launch, and begin working in the browser with minimal setup.
+- **Choose the sources for a literature review.** Select your lab’s paper collection for this conversation. Ask how each study defined place-field stability and request citations so you can check the original papers.
+- **Share the work across specialists.** Discuss the question with the principal investigator (PI) agent. It can bring in specialists to find papers, design experiments, write analysis code, draft a report, and flag claims that need more evidence.
+- **Trace a figure back to the analysis.** The [Graph of Trace (GoT)](https://aclanthology.org/2026.acl-demo.29/) connects research steps with supporting evidence. Compare the code, inputs, and plots to check the parameters and results.
 
 <p align="center">
   <img src="assets/readme/brainpilot-overview.png" alt="BrainPilot multi-agent research system and Graph of Trace" width="100%"/>
@@ -117,6 +121,12 @@ These cases use real neuroscience data and retain the limits of the evidence.
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
 
+<p align="center">
+  <img src="assets/readme/workspace-0.3.1.png" alt="BrainPilot 0.3.1 local workspace home screen with research question suggestions and an Add model entry" width="100%"/>
+</p>
+
+First time here? Select **Add model** to connect a model provider.
+
 ### Prerequisites
 
 - **[Node.js](https://nodejs.org/en/download/)** ≥ 22
@@ -125,7 +135,7 @@ This is the recommended way to get started.
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.2.3
+npm install -g @brainpilot/app@0.3.1
 brainpilot up
 ```
 
@@ -140,7 +150,7 @@ BP_MOCK=1 brainpilot up
 
 ### 2. Configure a model provider
 
-Open **Settings → Providers** in the web UI, add a provider, then click **Use**. BrainPilot
+Open **Settings → Model services** in the web UI, add a provider, then click **Set default**. BrainPilot
 supports **Anthropic Messages**, **OpenAI Completions**, **OpenAI Responses**, and
 **Azure OpenAI Responses**, so you can use Anthropic, OpenAI-compatible endpoints, Azure, or
 third-party gateways.
@@ -232,6 +242,14 @@ Globally install the @brainpilot/app npm package, then run brainpilot up and giv
 <p align="center">
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot skill-library and knowledge-base statistics" width="100%"/>
 </p>
+
+**Per-conversation resources.** The **Resources** menu next to the composer has tabs for
+**Skills**, **Knowledge**, **Datasets**, and **External tools**, and controls which skills,
+knowledge bases, and external tools a conversation can use. The **Tools** menu controls the
+built-in tools for that conversation. Leave resources unselected and the full catalog stays
+available. Selecting a subset restricts that conversation only. External tools show their
+connection state and failure reason, with a shortcut to Settings. Dataset selection per
+conversation is not yet available.
 
 ### Built-in skills library
 
@@ -482,8 +500,8 @@ production; `latest` follows the newest release.
 
 | Variant | Global | Mainland China |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.2.3` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.2.3` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.2.3` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

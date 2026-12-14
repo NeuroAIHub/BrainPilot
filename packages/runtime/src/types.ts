@@ -62,6 +62,14 @@ export interface IAgentSession {
   rollbackInterruptedTurn?(): void;
   /** Cancel one locally-running tool without aborting the enclosing agent turn. */
   interruptTool?(toolCallId: string): boolean;
+  /**
+   * v0.3.0 step budget: declare only these tools to the model for the next
+   * turn. Optional so the mock/simple sessions keep working; the real Pi
+   * session implements it. Unknown names are ignored by Pi.
+   */
+  setActiveToolsByName?(toolNames: string[]): void;
+  /** Restore the agent's original tool loadout after a forced final step. */
+  restoreActiveTools?(): void;
   /** Tear down; release resources. */
   dispose(): void;
 }
