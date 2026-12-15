@@ -22,6 +22,7 @@ export default defineMessages(
     "ctx.sandbox.rebuildFailed": "重建失败",
     "ctx.sandbox.deleteFailed": "删除失败",
     "ctx.sandbox.reloadFailed": "更新失败",
+    "ctx.sandbox.startSlow": "启动中，请在工作环境中刷新",
     "ctx.sse.parseError": "连接中断，正在重连",
   },
   {
@@ -45,6 +46,7 @@ export default defineMessages(
     "ctx.sandbox.rebuildFailed": "Rebuild failed",
     "ctx.sandbox.deleteFailed": "Delete failed",
     "ctx.sandbox.reloadFailed": "Update failed",
+    "ctx.sandbox.startSlow": "Still starting. Refresh in Environment.",
     "ctx.sse.parseError": "Connection lost; reconnecting",
   },
 );

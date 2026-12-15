@@ -4,6 +4,7 @@ import {
   Bot,
   EyeOff,
   Filter,
+  GitBranch,
   Info,
   SlidersHorizontal,
   Inbox,
@@ -492,14 +493,23 @@ export function AgentNetwork({
       <div className="agent-network agent-network--empty">
         <div className="agent-network__empty-state">
           <Network size={32} aria-hidden="true" />
-          <p>{t("network.empty")}</p>
+          <p>{t(currentSession ? "network.noCollaboration" : "network.empty")}</p>
           <button
             className="agent-network__empty-action"
-            onClick={startNewConversation}
+            onClick={currentSession ? () => setCurrentView("trace") : startNewConversation}
             type="button"
           >
-            <MessageSquarePlus size={16} aria-hidden="true" />
-            {t("network.emptyAction")}
+            {currentSession ? (
+              <>
+                <GitBranch size={16} aria-hidden="true" />
+                {t("network.viewProcess")}
+              </>
+            ) : (
+              <>
+                <MessageSquarePlus size={16} aria-hidden="true" />
+                {t("network.emptyAction")}
+              </>
+            )}
           </button>
         </div>
       </div>

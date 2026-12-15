@@ -14,6 +14,8 @@ export default defineMessages(
     // Empty state
     "network.empty": "暂无对话",
     "network.emptyAction": "新建对话",
+    "network.noCollaboration": "暂无其他助手参与",
+    "network.viewProcess": "查看过程",
     "network.sparseHint": "暂无消息",
 
     // Legend
@@ -170,6 +172,8 @@ export default defineMessages(
     "overview.currentWork": "Current work",
     "network.empty": "No conversations",
     "network.emptyAction": "New conversation",
+    "network.noCollaboration": "No other assistants have joined this conversation.",
+    "network.viewProcess": "View process",
     "network.sparseHint": "No messages",
 
     "network.legend.running": "Running",
