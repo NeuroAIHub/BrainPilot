@@ -3,7 +3,7 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
-## [0.3.1] - Unreleased
+## [0.3.1] - 2026-12-15
 
 - Choose knowledge bases, analysis skills, and external tools for each conversation in **Resources**. External tools show their connection state and failure reason.
 - While an expert is working, use **Deliver now** to see what is done, what is still missing, and a suggested next step. Select **Continue** to resume with the same expert, and completed results stay in a collapsed card.
@@ -13,9 +13,13 @@ history, follow the comparison links for each version.
 
 ### Packaging and upgrade
 
-- After publication, install or upgrade directly with `npm install -g @brainpilot/app@0.3.1`, then restart with the same data and knowledge-base roots. You do not need to install 0.3.0 first. Ordinary users install only `@brainpilot/app`.
-- The release covers 13 public npm packages and matching CPU and GPU sandbox images. Docker sandbox images are runtime sandboxes for the BrainPilot main process or a hosted cloud layer, not standalone web applications. Use matching 0.3.1 images. Cloud is released separately.
+- Install or upgrade directly with `npm install -g @brainpilot/app@0.3.1`, then restart with the same data and knowledge-base roots. You do not need to install 0.3.0 first. Ordinary users install only `@brainpilot/app`.
+- This release includes 13 public npm packages and matching CPU and GPU sandbox images. Docker sandbox images are runtime sandboxes for the BrainPilot main process or a hosted cloud layer, not standalone web applications. Use matching 0.3.1 images. Cloud is released separately.
 - Plugin manifests declare compatibility with BrainPilot `>=0.3.1 <0.4.0`.
+
+### Preview note
+
+The first time a hosted sandbox starts, **Resources** may show no skills. Once the workspace is ready, refresh the page and open **Resources** again. See the [verification notes](release-notes/v0.3.1.md#release-verification) for the tested setup.
 
 ### Maintainer details
 
@@ -306,7 +310,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
-[0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...codex/brainpilot-031
+[0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5
 [0.2.3]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.1...v0.2.2

@@ -43,7 +43,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 📰 最新动态
 
-- **待发布** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) 组会快到了，分析还没跑完？点「先交付」，看看已经做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选好要用的知识库、技能和外部工具。[查看全部更新](CHANGELOG.md#031---unreleased)
+- **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) 组会快到了，分析还没跑完？看到「先交付」时，点一下就能查看做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选择技能、知识库和外部工具。同一位专家排着做几项分析时，交回第一项结果不会再占用下一项的分析步骤。[查看全部更新](CHANGELOG.md#031---2026-12-15)
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) 扩展研究数据集，打通桌面端数据与证据工作流，并更新中英文指南。详见[更新日志](CHANGELOG.md#023---2026-09-08)。
 
@@ -459,12 +459,12 @@ docker compose up -d --build
 默认源码构建使用 **CPU** 沙箱 stage。GPU 模式使用 `docker-compose.gpu.yml`，宿主机需要
 NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
-官方 `linux/amd64` 沙箱镜像支持匿名拉取。生产环境请固定版本标签；`latest` 会跟随最近一次发布。
+下载 `linux/amd64` 沙箱镜像时，优先使用公开的 GHCR 地址。如果所在网络和访问权限允许，也可以用阿里云 ACR。生产环境请固定版本，避免 `latest` 更新后镜像发生变化。
 
-| 版本 | 全球 | 中国大陆 |
+| 版本 | GHCR | 阿里云 ACR（需有访问权限） |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语

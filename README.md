@@ -43,7 +43,7 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ## 📰 News
 
-- **Unreleased** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) Lab meeting starts soon and your analysis is still running? Select **Deliver now** to see what’s ready and what’s missing. Choose **Continue** on a partial result card to have the same expert pick up where it left off. You can also choose the knowledge bases, skills, and tools for each conversation in **Resources**. [See all changes](CHANGELOG.md#031---unreleased)
+- **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) Lab meeting starts soon and your analysis is still running? When **Deliver now** appears, use it to see what’s ready and what’s missing. Choose **Continue** on a partial result card to resume with the same expert. In **Resources**, choose the skills, knowledge bases and external tools for this conversation. Each task keeps its own step budget, even when the same expert handles several in a row. [See all changes](CHANGELOG.md#031---2026-12-15)
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 
@@ -495,13 +495,12 @@ Open <http://localhost:9001> (or your `BP_MAIN_PORT`). Stop with `docker compose
 The default source build targets the **CPU** sandbox stage. GPU mode uses
 `docker-compose.gpu.yml` and requires an NVIDIA GPU, driver, and NVIDIA Container Toolkit.
 
-Official `linux/amd64` sandbox images are also available anonymously. Pin the release tag in
-production; `latest` follows the newest release.
+Use the public GHCR registry for `linux/amd64` sandbox images. You can also use the ACR mirror if your network and access permissions allow it. Pin the version in production because `latest` can change.
 
-| Variant | Global | Mainland China |
+| Variant | GHCR | Alibaba Cloud ACR (access required) |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)
