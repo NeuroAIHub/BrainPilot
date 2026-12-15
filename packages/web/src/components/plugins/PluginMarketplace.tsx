@@ -37,6 +37,7 @@ import {
   resourceHeaderCopy,
   type ResourceInstallationFilter,
 } from "./ResourcePageChrome";
+import "./resourceQuiet.css";
 
 export type MarketplaceCategory = "skills" | "knowledge" | "plugins" | "datasets";
 type MarketplaceEntry = Awaited<ReturnType<typeof api.plugins.marketplace>>[number];
@@ -582,14 +583,8 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         className="plugin-market__surface"
         aria-hidden={overlayOpen ? true : undefined}
       >
-      <header className="plugin-market__hero">
-        <div>
-          <h1 id="plugin-market-title">{t(header.titleKey)}</h1>
-        </div>
-        <button className="plugin-market__refresh" disabled={loading} onClick={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()} title={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")} type="button">
-          <RefreshCw className={loading ? "is-spinning" : ""} size={16} />
-          <span>{t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")}</span>
-        </button>
+      <header className="sr-only">
+        <h1 id="plugin-market-title">{t(header.titleKey)}</h1>
       </header>
 
       <section className="plugin-market__catalog">
@@ -641,7 +636,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
               );
             })}
           </div>
-          {category !== "datasets" ? (
+          {category !== "datasets" && (failure || installed.length > 0) ? (
             <ResourceSummaryBand
               enabled={loading ? null : enabledCount}
               failed={Boolean(failure)}
@@ -649,21 +644,33 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
               t={t}
             />
           ) : null}
+          <button
+            className="plugin-market__refresh"
+            disabled={loading}
+            aria-label={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")}
+            onClick={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()}
+            title={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")}
+            type="button"
+          >
+            <RefreshCw className={loading ? "is-spinning" : ""} size={16} aria-hidden="true" />
+          </button>
         </div>
 
         {category !== "datasets" ? (
           category === "plugins" ? (
-            <PluginFilterBar
-              capabilityFilter={capabilityFilter}
-              installationFilter={installationFilter}
-              onCapabilityFilterChange={setCapabilityFilter}
-              onInstallationFilterChange={setInstallationFilter}
-              onQueryChange={setQuery}
-              query={query}
-              t={t}
-            />
+            <div className="plugin-market__filters--quiet">
+              <PluginFilterBar
+                capabilityFilter={capabilityFilter}
+                installationFilter={installationFilter}
+                onCapabilityFilterChange={setCapabilityFilter}
+                onInstallationFilterChange={setInstallationFilter}
+                onQueryChange={setQuery}
+                query={query}
+                t={t}
+              />
+            </div>
           ) : (
-            <div className="plugin-market__filters">
+            <div className="plugin-market__filters plugin-market__filters--quiet">
               <div />
               <div className="plugin-market__filter-right">
                 <ResourceSearch

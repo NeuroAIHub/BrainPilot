@@ -1,6 +1,6 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
-import { Bot, CircleAlert, Hand, Paperclip, Square, X } from "lucide-react";
+import { Bot, CircleAlert, Hand, Paperclip, Settings2, Square, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AskUserView, ChatMessage, ThinkingLevel } from "../../contracts/backend";
 import { useSandbox } from "../../contexts/SandboxContext";
@@ -319,7 +319,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   // The runtime MCP probe runs only while the resource popover is open.
   const [resourcesOpen, setResourcesOpen] = useState(false);
-  const resourceCatalog = useSessionResourcesCatalog(undefined, resourcesOpen);
+  const resourceCatalog = useSessionResourcesCatalog(undefined, resourcesOpen, sandboxStatus === "running");
   const [resourceSelection, setResourceSelection] = useState<SessionResourceSelection>(emptyResourceSelection);
   const [resourcesDirty, setResourcesDirty] = useState(false);
   const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
@@ -337,11 +337,15 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   ].join("|");
   useEffect(() => {
     if (resourceCatalog.loading || initializedResourceScopeRef.current === resourceScopeKey) return;
+    // A late skills response must not reset this draft's other choices or
+    // overwrite a local change while a session PATCH is still in flight.
+    const sameSession = initializedResourceScopeRef.current?.startsWith(`${currentSession?.id ?? DRAFT_SESSION_ID}|`);
     initializedResourceScopeRef.current = resourceScopeKey;
+    if (sameSession && resourcesDirty) return;
     setResourceSelection(selectionFromSession(currentSession, resourceCatalog));
     setResourcesDirty(false);
     setResourceChipsExpanded(false);
-  }, [resourceScopeKey, resourceCatalog, currentSession]);
+  }, [resourceScopeKey, resourceCatalog, currentSession, resourcesDirty]);
   // Serialize replacement PATCHes: rapid toggles must reach the backend in the
   // order the user clicked, otherwise a slow earlier response can win and leave
   // a stale scope behind.
@@ -616,8 +620,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     hasMessages,
   });
   // The guide's step 1 and the Add Provider banner are the same Settings entry;
-  // suppress the banner only while the guide is visible. Other notices are
-  // independent and keep their existing precedence.
+  // existing conversations keep setup in the composer itself. Provider
+  // load failures and recovery controls retain their own notice above history.
   const showAddProviderBanner = providerNoticeVisible(providerNotice.kind, onboarding.visible);
 
   const dismissOnboarding = () => {
@@ -1355,7 +1359,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               {t(providerNotice.busy ? "chat.provider.retrying" : "chat.provider.retry")}
             </button>
           </div>
-        ) : providerNotice.kind === "add-provider" && showAddProviderBanner ? (
+        ) : !hasMessages && providerNotice.kind === "add-provider" && showAddProviderBanner ? (
           <div className="composer-notice composer-notice--setup" role="alert" data-testid="no-provider-banner">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.noProvider.banner")}</span>
@@ -1367,7 +1371,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               {t("chat.noProvider.cta")}
             </button>
           </div>
-        ) : providerNotice.kind === "choose-model" ? (
+        ) : !hasMessages && providerNotice.kind === "choose-model" ? (
           <div className="composer-notice composer-notice--setup" role="status" data-testid="choose-model-notice">
             <CircleAlert aria-hidden="true" className="composer-notice__icon" size={16} />
             <span className="composer-notice__text">{t("chat.provider.chooseModel")}</span>
@@ -1710,18 +1714,32 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             */}
             <ComposerSendTools
               modelControl={
-                <ProviderModelControl
-                  disabled={!modelPickerEnabled}
-                  isDraft={isDraft}
-                  modelId={selectedModel}
-                  onManageProviders={onOpenProviderSettings}
-                  onSelectModel={handleProviderModelSelection}
-                  onThinkingLevelChange={handleThinkingLevelChange}
-                  providerId={activeProvider?.id}
-                  providers={providerProfiles}
-                  reasoningSupported={reasoningSupported}
-                  thinkingLevel={reasoningSupported ? thinkingLevel : "off"}
-                />
+                hasMessages && providerNotice.kind === "add-provider" && onOpenProviderSettings ? (
+                  <button
+                    className="provider-model-control__trigger"
+                    aria-haspopup="dialog"
+                    title={t("chat.noProvider.cta")}
+                    disabled={!modelPickerEnabled}
+                    onClick={(event) => onOpenProviderSettings(event.currentTarget)}
+                    type="button"
+                  >
+                    <Settings2 size={14} aria-hidden="true" />
+                    <span className="provider-model-control__model is-placeholder">{t("chat.noProvider.cta")}</span>
+                  </button>
+                ) : (
+                  <ProviderModelControl
+                    disabled={!modelPickerEnabled}
+                    isDraft={isDraft}
+                    modelId={selectedModel}
+                    onManageProviders={onOpenProviderSettings}
+                    onSelectModel={handleProviderModelSelection}
+                    onThinkingLevelChange={handleThinkingLevelChange}
+                    providerId={activeProvider?.id}
+                    providers={providerProfiles}
+                    reasoningSupported={reasoningSupported}
+                    thinkingLevel={reasoningSupported ? thinkingLevel : "off"}
+                  />
+                )
               }
               sendButton={
                 <ComposerSendButton
@@ -1751,7 +1769,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
 
         {!hasMessages && displayedSuggestions.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
           {displayedSuggestions.map(({ task, Icon }) => (
-            <button className="suggestion-row" key={task} onClick={() => setDraftFor(task)} type="button">
+            <button className="suggestion-row" disabled={!sessionId} key={task} onClick={() => setDraftFor(task)} type="button">
               <Icon aria-hidden="true" size={15} />
               <span>{task}</span>
             </button>

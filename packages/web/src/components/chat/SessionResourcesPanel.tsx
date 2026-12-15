@@ -54,13 +54,17 @@ export function SessionResourcesPanel({
 }) {
   const items = filterResourceItems(catalogItemsForTab(catalog, tab), query);
   const count = selectedResourceCount(selection);
-  // A per-row source badge only carries information when the list mixes sources.
-  const showSource = tab !== "datasets" && new Set(items.map((item) => item.source)).size > 1;
+  // Names can coincide across installations or within a built-in category.
+  // Count before filtering so the distinguishing label survives a search.
+  const names = new Map<string, number>();
+  for (const item of catalogItemsForTab(catalog, tab)) {
+    names.set(item.name, (names.get(item.name) ?? 0) + 1);
+  }
 
   return (
     <div
       aria-label={t("chat.resources.title")}
-      className="session-resources-panel"
+      className="session-resources-panel session-resources-panel--quiet"
       data-testid="session-resources-panel"
       role="dialog"
     >
@@ -87,6 +91,17 @@ export function SessionResourcesPanel({
             className={tab === item ? "is-active" : ""}
             key={item}
             onClick={() => onTabChange(item)}
+            tabIndex={tab === item ? 0 : -1}
+            onKeyDown={(event) => {
+              const pos = TABS.indexOf(item);
+              const next = event.key === "ArrowRight" ? (pos + 1) % TABS.length
+                : event.key === "ArrowLeft" ? (pos + TABS.length - 1) % TABS.length
+                : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              onTabChange(TABS[next]);
+              event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+            }}
             role="tab"
             type="button"
           >
@@ -148,12 +163,13 @@ export function SessionResourcesPanel({
                 ) : item.runtimeState === "connecting" ? (
                   <small className="session-resource-row__connecting">{t("chat.resources.tool.connecting")}</small>
                 ) : (
-                  <small>{item.description}</small>
+                  <small title={item.description}>{item.description}</small>
                 )}
               </span>
-{showSource ? (
-                <span className={`session-resource-row__source ${item.source === "installed" ? "is-installed" : ""}`}>
+              {(names.get(item.name) ?? 0) > 1 ? (
+                <span title={item.id} className={`session-resource-row__source ${item.source === "installed" ? "is-installed" : ""}`}>
                   {t(item.source === "installed" ? "chat.resources.source.installed" : "chat.resources.source.builtin")}
+                  {" · "}{item.id.split("/").slice(0, -1).join("/") || item.id}
                 </span>
               ) : null}
               {item.runtimeState === "failed" ? (
@@ -172,7 +188,7 @@ export function SessionResourcesPanel({
                 ) : null
               ) : disabled ? (
                 <span className="session-resource-row__unsupported">
-                  {item.disabledReason ?? t("chat.resources.unsupported")}
+                  {tab === "datasets" ? t("chat.resources.unsupported") : item.disabledReason ?? t("chat.resources.unsupported")}
                 </span>
               ) : checked ? (
                 <Check aria-hidden="true" className="session-resource-row__check" size={13} />

@@ -3,16 +3,18 @@ import type { InstalledPlugin, MarketplaceEntry } from "@brainpilot/plugin-sdk";
 import type { Locale } from "../../i18n/types";
 import type { TranslateVars } from "../../i18n/translate";
 import type { PluginRuntimeSummary } from "./pluginCatalog";
-import { pluginCapabilityIcon, pluginKindIcon } from "./pluginIcons";
+import { pluginKindIcon } from "./pluginIcons";
 import {
-  capabilityLabelKey,
-  pluginCapabilityTags,
   pluginDisplayName,
+  pluginCapabilityTags,
+  capabilityLabelKey,
+  statusLabelKey,
   pluginPrimaryAction,
   pluginPurpose,
   pluginViewStatus,
   primaryActionLabelKey,
 } from "./pluginCatalog";
+import "./resourceQuiet.css";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
 type PluginUpdate = { updateAvailable?: boolean; latestVersion?: string };
@@ -32,9 +34,8 @@ interface PluginCardViewProps {
 }
 
 /**
- * A catalogue card. Deliberately restricted to icon, localized name, one-line
- * purpose, capability tags, state and a single primary control — version,
- * publisher and ecosystem source live in the detail dialog.
+ * A catalogue card. Compact: icon, name, purpose and action only.
+ * Capabilities, version, publisher and source moved to detail dialog.
  */
 export function PluginCardView({
   entry,
@@ -54,57 +55,50 @@ export function PluginCardView({
   const status = pluginViewStatus(entry, installed, runtime);
   const action = pluginPrimaryAction(entry, installed, update);
   const Icon = pluginKindIcon(entry.manifest.kind ?? "plugin");
-  const tags = pluginCapabilityTags(entry);
-  const visibleTags = tags.slice(0, 2);
-  const overflow = Math.max(0, tags.length - visibleTags.length);
+  const capabilities = pluginCapabilityTags(entry).map((tag) => t(capabilityLabelKey(tag)));
+  const detailLabel = [name, ...capabilities, t("marketplace.details")].join(" · ");
   const incompatible = status === "incompatible";
+  const warning = incompatible || status === "runtime-failed" || (action === "install" && !entry.latestCompatibleVersion);
   const actionDisabled = busy || (incompatible && action === "enable") || (action === "install" && !entry.latestCompatibleVersion);
 
   return (
-    <article className="plugin-card">
+    <article className="plugin-card plugin-card--quiet">
       <button
-        aria-label={`${name} · ${t("marketplace.details")}`}
+        aria-label={detailLabel}
         className="plugin-card__details-trigger"
         onClick={() => onOpenDetails(entry.manifest.id)}
-        title={t("marketplace.details")}
+        title={detailLabel}
         type="button"
       >
         <span className="sr-only">{name} · {t("marketplace.details")}</span>
       </button>
       <div className="plugin-card__head">
-        <div className="plugin-card__icon plugin-card__icon--plugins"><Icon size={22} /></div>
+        <div className="plugin-card__icon plugin-card__icon--plugins"><Icon size={20} /></div>
         <div className="plugin-card__identity">
           <div>
-            <h2>{name}</h2>
-            {entry.verified ? (
-              <span
-                aria-label={t("marketplace.verified")}
-                className="plugin-card__verified"
-                role="img"
-                title={t("marketplace.verified")}
-              >
-                <ShieldCheck aria-hidden="true" size={16} />
-              </span>
-            ) : null}
+            <h2>
+              {name}
+              {entry.verified ? (
+                <span
+                  aria-label={t("marketplace.verified")}
+                  className="plugin-card__verified"
+                  role="img"
+                  title={t("marketplace.verified")}
+                >
+                  <ShieldCheck aria-hidden="true" size={13} />
+                </span>
+              ) : null}
+            </h2>
           </div>
         </div>
       </div>
       <p className="plugin-card__description">{purpose}</p>
-      {visibleTags.length ? (
-        <div className="plugin-card__capabilities">
-          {visibleTags.map((tag) => {
-            const TagIcon = pluginCapabilityIcon(tag);
-            return (
-              <span className="plugin-card__capability" key={tag}>
-                <TagIcon aria-hidden="true" size={12} />
-                {t(capabilityLabelKey(tag))}
-              </span>
-            );
-          })}
-          {overflow > 0 ? <span>{t("marketplace.card.moreCapabilities", { count: overflow })}</span> : null}
-        </div>
-      ) : null}
       <div className="plugin-card__meta">
+        {warning && (
+          <span className="plugin-card__attention">
+            {t(statusLabelKey(status === "runtime-failed" ? status : "incompatible"))}
+          </span>
+        )}
         <div className="plugin-card__actions">
           <button
             aria-label={action === "enabled" ? t("marketplace.primary.disableHint") : undefined}

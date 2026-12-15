@@ -19,6 +19,7 @@ import {
   primaryActionLabelKey,
 } from "./pluginCatalog";
 import { pluginViewStatus } from "./pluginCatalog";
+import "./resourceQuiet.css";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
 type PluginUpdate = {
@@ -49,8 +50,8 @@ function versionText(value: string | undefined, fallback: string): string {
 }
 
 /**
- * Detail dialog: “what it does” → “what it accesses” → advanced information
- * (collapsed by default). Technical identifiers only live in the last fold.
+ * Detail dialog: purpose and permissions up front, technical metadata in
+ * collapsible "Advanced" section. Capability tags shown here since cards hide them.
  */
 export function PluginDetailView({
   entry,
@@ -86,23 +87,23 @@ export function PluginDetailView({
 
   return (
     <div className="plugin-detail-layer">
-      <section ref={dialogRef} aria-labelledby="plugin-detail-title" aria-modal="true" className="plugin-detail" role="dialog" tabIndex={-1}>
+      <section ref={dialogRef} aria-labelledby="plugin-detail-title" aria-modal="true" className="plugin-detail plugin-detail--quiet" role="dialog" tabIndex={-1}>
         <header className="plugin-detail__header">
           <div className="plugin-card__icon plugin-card__icon--plugins"><Icon size={24} /></div>
           <div>
+            <h2 id="plugin-detail-title">{name}</h2>
             <span className="plugin-detail__subtitle">
               {t(statusLabelKey(status))}
               {entry.verified ? <> · <ShieldCheck aria-hidden="true" size={12} />{t("marketplace.verified")}</> : null}
               {entry.status === "test" ? <> · {t("marketplace.testPlugin")}</> : null}
             </span>
-            <h2 id="plugin-detail-title">{name}</h2>
             {compatibility?.declared ? (
               <span className="plugin-detail__compat">
                 {t("marketplace.requiresBrainPilot", { range: compatibility.requiredRange ?? "?" })}
               </span>
             ) : null}
           </div>
-          <button className="plugin-detail__close" onClick={onClose} title={t("marketplace.close")} type="button"><X size={16} /><span className="sr-only">{t("marketplace.close")}</span></button>
+          <button className="plugin-detail__close" onClick={onClose} aria-label={t("marketplace.close")} title={t("marketplace.close")} type="button"><X size={16} /><span className="sr-only">{t("marketplace.close")}</span></button>
         </header>
         <div className="plugin-detail__body">
           <section>

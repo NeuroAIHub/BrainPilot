@@ -15,11 +15,12 @@ import {
   formatTraceNodeTitle,
   formatTraceToolName,
 } from "./traceLayout";
-import { displayAgentName } from "../chat/agentName";
+import { workspaceAgentName } from "../chat/agentName";
 import { getTraceNodeIcon } from "../../utils/traceIcons";
 import { formatPayload } from "../../utils/toolDisplay";
 import { TraceCheckpointDetail } from "./TraceCheckpointDetail";
 import { TraceChangeHistory } from "./TraceChangeHistory";
+import "./traceDisclosure.css";
 
 interface TraceNodeDetailProps {
   node: TraceNode | null;
@@ -149,23 +150,27 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           {statusLabel}
         </span>
       </div>
-      <div className="trace-detail__badges">
-        <span title={kind}>{kindLabel}</span>
-        {node.revoked ? <span className="trace-detail__badge--revoked">{t("trace.node.revoked")}</span> : null}
-        {node.confidence ? <span>{t("trace.node.confidence", { level: confidenceLabel(node.confidence) })}</span> : null}
-        {node.reviewConclusion && node.reviewConclusion !== "unreviewed" ? <span>{reviewLabel(node.reviewConclusion)}</span> : null}
-        {node.agent ? <span>{node.agent === "host" ? t("trace.origin.system") : displayAgentName(node.agent, t)}</span> : null}
-        {node.metadata?.auto ? (
-          <span className="trace-detail__badge--auto" title={t("trace.node.autoTitle")}>
-            {t("trace.node.auto")}
-          </span>
-        ) : null}
-      </div>
-      <p>{nodeSummary}</p>
+      {!isSessionStart && (node.agent && node.agent !== "host") ? (
+        <div className="trace-detail__badges">
+          <span>{workspaceAgentName(node.agent, t)}</span>
+          {node.revoked ? <span className="trace-detail__badge--revoked">{t("trace.node.revoked")}</span> : null}
+        </div>
+      ) : node.revoked ? (
+        <div className="trace-detail__badges">
+          <span className="trace-detail__badge--revoked">{t("trace.node.revoked")}</span>
+        </div>
+      ) : null}
+      {nodeSummary !== nodeTitle && <p>{nodeSummary}</p>}
       {node.errorMessage ? (
         <section className="trace-detail__section trace-detail__section--error">
           <h4><AlertTriangle size={13} /> {t("trace.node.error")}</h4>
           <p>{node.errorMessage}</p>
+        </section>
+      ) : null}
+      {reviewReason && !isSessionStart ? (
+        <section className="trace-detail__section">
+          <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
+          <p>{reviewReason}</p>
         </section>
       ) : null}
       {artifacts.length > 0 ? (
@@ -219,19 +224,43 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           </div>
         </section>
       ) : null}
-      {reviewReason ? (
-        <section className="trace-detail__section">
-          <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
-          <p>{reviewReason}</p>
-        </section>
-      ) : null}
 
-      {confidenceReason || node.records?.length || node.reason || node.context ? (
-      <DetailsSection key={`${node.id}:reasoning`} summary={t("trace.details.reasoning")}>
-        {confidenceReason ? (
+      <DetailsSection key={`${node.id}:details`} summary={t("trace.details.technical")} className="trace-node-disclosure">
+        {isSessionStart ? (
+          <span>{t("trace.origin.system")}</span>
+        ) : (
           <section className="trace-detail__section">
-            <h4><AlertTriangle size={13} /> {t("trace.node.confidenceTitle")}</h4>
-            <p>{confidenceReason}</p>
+            <div className="trace-detail__badges">
+              {kind ? <span title={kind}>{kindLabel}</span> : null}
+              {node.confidence ? <span>{t("trace.node.confidence", { level: confidenceLabel(node.confidence) })}</span> : null}
+              {node.reviewConclusion && node.reviewConclusion !== "unreviewed" ? <span>{reviewLabel(node.reviewConclusion)}</span> : null}
+            </div>
+          </section>
+        )}
+        {officialDependencies.length > 0 ? (
+          <section className="trace-detail__section">
+            <h4><GitBranch size={13} /> {t("trace.node.dependencies")}</h4>
+            <div className="trace-relation-list">
+              {officialDependencies.map((dependency) => "prerequisiteId" in dependency
+                ? renderDependency(dependency)
+                : <button key={dependency.id} onClick={() => onSelectNode(dependency.id)} type="button"><strong>{parentLabel(dependency.id)}</strong><span>{relationLabel(dependency.relation)}</span>{dependency.explanation ? <small>{dependency.explanation}</small> : null}</button>)}
+            </div>
+          </section>
+        ) : null}
+        {(confidenceReason || (reviewReason && isSessionStart)) ? (
+          <section className="trace-detail__section">
+            {confidenceReason ? (
+              <>
+                <h4><AlertTriangle size={13} /> {t("trace.node.confidenceTitle")}</h4>
+                <p>{confidenceReason}</p>
+              </>
+            ) : null}
+            {reviewReason && isSessionStart ? (
+              <>
+                <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
+                <p>{reviewReason}</p>
+              </>
+            ) : null}
           </section>
         ) : null}
         {node.records?.length ? (
@@ -260,27 +289,12 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
             <p>{node.context}</p>
           </section>
         ) : null}
-
-      </DetailsSection>
-      ) : null}
-      {metrics.length > 0 || officialDependencies.length > 0 || episode || node.toolCalls.length > 0 ? (
-      <DetailsSection key={`${node.id}:execution`} summary={t("trace.details.execution")}>
         {metrics.length > 0 ? (
           <div className="trace-detail__metrics">
             {metrics.map((metric) => (
               <span key={metric.key}>{metric.icon} {metric.label}</span>
             ))}
           </div>
-        ) : null}
-        {officialDependencies.length > 0 ? (
-          <section className="trace-detail__section">
-            <h4><GitBranch size={13} /> {t("trace.node.dependencies")}</h4>
-            <div className="trace-relation-list">
-              {officialDependencies.map((dependency) => "prerequisiteId" in dependency
-                ? renderDependency(dependency)
-                : <button key={dependency.id} onClick={() => onSelectNode(dependency.id)} type="button"><strong>{parentLabel(dependency.id)}</strong><span>{relationLabel(dependency.relation)}</span>{dependency.explanation ? <small>{dependency.explanation}</small> : null}</button>)}
-            </div>
-          </section>
         ) : null}
         {episode ? (
           <section className="trace-detail__section">
@@ -296,16 +310,24 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
             </div>
           </section>
         ) : null}
-
-      </DetailsSection>
-      ) : null}
-      {sessionId || node.checkpoints?.length ? (
-      <DetailsSection key={`${node.id}:recovery`} summary={t("trace.details.recovery")}>
-        <TraceCheckpointDetail node={node} sessionId={sessionId} restoreDisabled={restoreDisabled} onRestored={onRestored} t={t} />
-        <TraceChangeHistory sessionId={sessionId} nodeId={node.id} />
-      </DetailsSection>
-      ) : null}
-      <DetailsSection key={`${node.id}:technical`} summary={t("trace.details.technical")}>
+        {sessionId || node.checkpoints?.length ? (
+          <>
+            <TraceCheckpointDetail node={node} sessionId={sessionId} restoreDisabled={restoreDisabled} onRestored={onRestored} t={t} />
+            <TraceChangeHistory sessionId={sessionId} nodeId={node.id} />
+          </>
+        ) : null}
+        {childNodes.length > 0 ? (
+          <section className="trace-detail__section">
+            <h4><Clock3 size={13} /> {t("trace.node.children")}</h4>
+            <div className="trace-detail__children">
+              {childNodes.map((child) => (
+                <button key={child.id} onClick={() => onSelectNode(child.id)} type="button">
+                  {child.displayTitle}
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <dl className="trace-detail__technical">
           <div>
             <dt>{t("trace.technical.nodeId")}</dt>
@@ -325,6 +347,10 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
               <dd><code>{node.agent}</code></dd>
             </div>
           ) : null}
+          <div>
+            <dt>{t("trace.node.created")}</dt>
+            <dd>{formatTime(node.timestamp?.createdAt || node.createdAt)}</dd>
+          </div>
           {node.toolCalls.length > 0 ? (
             <div>
               <dt>{t("trace.technical.tools")}</dt>
@@ -375,27 +401,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           ) : null}
         </dl>
       </DetailsSection>
-      <section className="trace-detail__section">
-        <h4><Clock3 size={13} /> {t("trace.node.timeline")}</h4>
-        <dl>
-          <div>
-            <dt>{t("trace.node.created")}</dt>
-            <dd>{formatTime(node.timestamp?.createdAt || node.createdAt)}</dd>
-          </div>
-          {childNodes.length > 0 ? (
-            <div>
-              <dt>{t("trace.node.children")}</dt>
-              <dd className="trace-detail__children">
-                {childNodes.map((child) => (
-                  <button key={child.id} onClick={() => onSelectNode(child.id)} type="button">
-                    {child.displayTitle}
-                  </button>
-                ))}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      </section>
     </>
   );
 }

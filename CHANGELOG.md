@@ -3,6 +3,13 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+## [0.3.2] - Unreleased
+
+- When a model rejects an analysis tool name, choose **Switch model** to open the question in a new draft. You decide when to send it. Your earlier conversation stays available.
+- Expand a turn’s activity row to inspect each assistant’s work. Questions and errors remain visible in the conversation.
+- BrainPilot adapts long or incompatible MCP tool names for model requests. Calls retain the original server and tool, and the stored history stays intact. Support still varies by model service.
+- Offline checks exercise tool declarations, calls, results, and error handling across the supported Chat Completions, Responses, and Anthropic Messages formats.
+
 ## [0.3.1] - 2026-12-15
 
 - Choose knowledge bases, analysis skills, and external tools for each conversation in **Resources**. External tools show their connection state and failure reason.
@@ -310,6 +317,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.3.2]: release-notes/v0.3.2.md
 [0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5
 [0.2.3]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.2...v0.2.3

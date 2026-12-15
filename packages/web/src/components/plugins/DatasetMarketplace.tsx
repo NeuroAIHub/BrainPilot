@@ -15,6 +15,7 @@ import {
   type ResourceInstallationFilter,
 } from "./ResourcePageChrome";
 import type { TranslateVars } from "../../i18n/translate";
+import "./resourceQuiet.css";
 export { matchesDataset } from "./datasetDiscovery";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
@@ -129,41 +130,43 @@ export function DatasetRow({
 }) {
   const local = job?.status === "completed";
   const active = job?.status === "queued" || job?.status === "downloading";
-  const state = local
-    ? t("datasets.local")
-    : active
-      ? t("datasets.downloadingShort")
-      : job?.status === "failed"
-        ? t("datasets.job.failed")
-        : t("datasets.notLocal");
-  const label = local
-    ? t("datasets.downloaded")
-    : active
-      ? t("datasets.downloadingShort")
-      : t("datasets.downloadShort");
-  const downloadActionDisabled = (!local && !entry.downloadAvailable) || (busy && !local);
+  const statusIcon = local ? "done" : active ? "running" : job?.status === "failed" ? "failed" : "pending";
+  const restricted = entry.access === "credentials" || entry.access === "application";
+  const routine = !local && !active && !restricted && job?.status !== "failed";
+  const statusText = local ? t("datasets.local")
+    : job?.status === "queued" ? t("datasets.job.queued")
+    : active ? t("datasets.downloadingShort")
+    : job?.status === "failed" ? t("datasets.job.failed")
+    : restricted ? t(`datasets.access.${entry.access}`)
+    : t("datasets.notLocal");
+  const actionLabel = local ? t("datasets.downloaded")
+    : active ? t("marketplace.details")
+    : job?.status === "failed" ? t("marketplace.retry")
+    : t("datasets.downloadShort");
+  const downloadActionDisabled = !local && !active && (!entry.downloadAvailable || busy);
   return (
-    <article className="dataset-row" role="listitem">
+    <article className="dataset-row dataset-row--quiet" role="listitem">
       <div className="dataset-row__identity">
-        <button className="dataset-title-button" onClick={onOpen} type="button">{entry.name}</button>
-        <span className="dataset-row__source">{entry.provider}</span>
+        <button className="dataset-title-button" onClick={onOpen} title={entry.name} type="button">{entry.name}</button>
+        <span className="dataset-row__source" title={entry.provider}>{entry.provider}</span>
       </div>
       <span className="dataset-row__size">{entry.size ?? t("datasets.sizeNotProvided")}</span>
       <span className={`dataset-row__local ${local ? "is-local" : ""}`}>
-        <StatusIcon status={local ? "done" : active ? "running" : job?.status === "failed" ? "failed" : "pending"} />
-        {state}
+        {!routine && <StatusIcon status={statusIcon} />}
+        <span className={routine ? "sr-only" : undefined}>{statusText}</span>
       </span>
       <button
+        aria-label={`${local ? t("datasets.openDownloaded") : actionLabel} · ${entry.name}`}
         aria-pressed={local ? true : undefined}
         className={`plugin-card__button plugin-card__button--ghost dataset-row__action ${local ? "plugin-card__button--state" : ""}`}
         data-dataset-action={entry.id}
         disabled={downloadActionDisabled}
         onClick={onAction}
-        title={local ? t("datasets.openDownloaded") : undefined}
+        title={local ? t("datasets.openDownloaded") : restricted ? t(`datasets.access.${entry.access}`) : actionLabel}
         type="button"
       >
-        {local ? <Check size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
-        {label}
+        {local ? <Check size={14} aria-hidden="true" /> : active ? null : <Download size={14} aria-hidden="true" />}
+        {actionLabel}
       </button>
     </article>
   );
@@ -294,7 +297,7 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
 
   if (loading && catalog.length === 0) return <div className="plugin-market__empty" role="status"><Loader2 className="is-spinning" size={32} /><strong>{t("datasets.loading")}</strong></div>;
   return <>
-    <div className="plugin-market__filters dataset-filters">
+    <div className="plugin-market__filters plugin-market__filters--quiet dataset-filters">
       <ResourceSelect
         label={t("datasets.domain")}
         value={domain}

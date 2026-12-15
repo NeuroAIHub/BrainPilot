@@ -1,0 +1,163 @@
+/* Turn-level activity disclosure — consolidates all background work into one line */
+.turn-activity {
+  min-width: 0;
+  max-width: min(760px, 100%);
+}
+
+.turn-activity__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  list-style: none;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  transition: background var(--ease-standard), color var(--ease-standard);
+}
+
+.turn-activity__summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-activity__summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.turn-activity__summary:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.turn-activity__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-info);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-activity__dot {
+    animation: pulse 1.5s infinite;
+  }
+}
+
+.turn-activity__chevron {
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform var(--ease-standard);
+}
+
+.turn-activity .task-result--final > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.turn-activity .task-result--final > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turn-activity summary > :is(.activity-summary__chevron, .task-result__chevron) {
+  transform: rotate(-90deg);
+}
+
+.message-stack .turn-activity details[open] > summary > :is(.activity-summary__chevron, .task-result__chevron),
+.turn-activity > details[open] > summary .turn-activity__chevron {
+  transform: rotate(0deg);
+}
+
+.turn-activity__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.turn-activity__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-activity__badge {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.turn-activity__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 8px 0 4px 4px;
+  padding-left: 14px;
+  border-left: 1px solid var(--color-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-activity details[open] > .turn-activity__body {
+    animation: detailsReveal var(--ease-layout) both;
+  }
+}
+
+/* A continuous answer shares its avatar but each message remains copyable. */
+.message-row--continuation .message-row__body {
+  position: relative;
+  padding-inline-end: 26px;
+}
+
+.message-row--continuation .message-row__body > .message-card__copy {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+}
+
+.turn-activity__tools {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.turn-activity .expert-group__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.turn-activity .expert-group__body .message-row--continuation {
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.turn-activity .expert-group__body .message-avatar--ghost {
+  display: none;
+}
+
+.turn-activity > details[open] > summary > .turn-activity__badge,
+.turn-activity .expert-group > details[open] > summary > .turn-activity__badge {
+  display: none;
+}
+
+.turn-activity .expert-group--principal > details > summary {
+  background: transparent;
+  border-color: transparent;
+}
+
+.turn-activity .expert-group--principal > details > summary:hover {
+  background: var(--color-hover);
+}
+
+.turn-activity__tool-id {
+  font-size: 11px;
+  color: var(--color-text-subtle);
+  overflow-wrap: anywhere;
+}

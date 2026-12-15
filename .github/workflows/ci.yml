@@ -51,6 +51,11 @@ jobs:
       - name: Build all packages
         run: npm run build
 
+      - name: Offline model tool checks
+        run: |
+          node scripts/qa/model-gate.mjs --json
+          node scripts/qa/model-gate.mjs --first-turn --json
+
   # 黑盒测试可在 GitHub runner 跑的部分（零 token、不需真实 provider/宿主权限）。
   # 仅 testbed 分支有 testbed/ 目录；main 无此目录，job 自动跳过（if 守卫）。
   # 完整黑盒回归（recovery 需 kill 进程、cases/mcp 需真实 provider）由服务器 run-all.sh 跑。

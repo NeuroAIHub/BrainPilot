@@ -14,6 +14,8 @@ import {
 interface TraceGraphViewProps {
   /** Nodes already filtered / sliced / edge-pruned by the host. */
   nodes: TraceNode[];
+  /** Desktop Process uses a denser layout. Demo replay retains its own geometry. */
+  compact?: boolean;
   direction: TraceLayoutDirection;
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
@@ -55,6 +57,7 @@ interface TraceGraphViewProps {
  */
 export function TraceGraphView({
   nodes,
+  compact = false,
   direction,
   selectedNodeId,
   onSelectNode,
@@ -92,7 +95,7 @@ export function TraceGraphView({
     hasPanned: boolean;
   }>({ isDragging: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0, hasPanned: false });
 
-  const layout = useMemo(() => buildTraceLayout(nodes, direction), [direction, nodes]);
+  const layout = useMemo(() => buildTraceLayout(nodes, direction, compact), [direction, nodes, compact]);
   const adjustedLayout = useMemo(() => {
     if (nodeOffsets.size === 0) return layout;
     const adjustedPositioned = layout.positioned.map((p) => {
@@ -120,13 +123,14 @@ export function TraceGraphView({
       return;
     }
     const viewport = viewportRef.current;
-    const padding = 80;
+    const padding = compact ? (direction === "LR" ? 22 : 14) : 80;
+    const verticalPadding = compact ? 62 : padding;
     const xs = l.positioned.map((p) => p.x);
     const ys = l.positioned.map((p) => p.y);
     const minX = Math.min(...xs) - padding;
-    const minY = Math.min(...ys) - padding;
+    const minY = Math.min(...ys) - verticalPadding;
     const maxX = Math.max(...xs.map((x) => x + l.nodeWidth)) + padding;
-    const maxY = Math.max(...ys.map((y) => y + l.nodeHeight)) + padding;
+    const maxY = Math.max(...ys.map((y) => y + l.nodeHeight)) + verticalPadding;
     const contentWidth = maxX - minX;
     const contentHeight = maxY - minY;
     const viewportWidth = viewport.clientWidth;
@@ -191,7 +195,7 @@ export function TraceGraphView({
 
   return (
     <>
-      <div className="trace-zoom-controls" aria-label={zoomLabels?.controls}>
+      <div className="trace-zoom-controls" role="group" aria-label={zoomLabels?.controls}>
         <button
           aria-label={zoomLabels?.zoomOut}
           disabled={zoom <= 0.05}
@@ -303,20 +307,23 @@ export function TraceGraphView({
               const startY = parent.y + (isHorizontal ? adjustedLayout.nodeHeight / 2 : adjustedLayout.nodeHeight);
               const endX = child.x + (isHorizontal ? 0 : adjustedLayout.nodeWidth / 2);
               const endY = child.y + (isHorizontal ? adjustedLayout.nodeHeight / 2 : 0);
+              const bend = compact ? 18 : isHorizontal ? 54 : 42;
               const path = isHorizontal
-                ? `M ${startX} ${startY} C ${startX + 54} ${startY}, ${endX - 54} ${endY}, ${endX} ${endY}`
-                : `M ${startX} ${startY} C ${startX} ${startY + 42}, ${endX} ${endY - 42}, ${endX} ${endY}`;
+                ? `M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`
+                : `M ${startX} ${startY} C ${startX} ${startY + bend}, ${endX} ${endY - bend}, ${endX} ${endY}`;
+              const edgeKind = parentRef.edgeType || parentRef.relation || "necessitated_by";
+              const relation = parentRef.relation;
+              const showLabel = relation && !["parent", "necessitated_by", "depends_on"].includes(relation);
+              const labelText = showLabel && relation
+                ? (formatRelation?.(relation) ?? relationLabels[relation] ?? relation)
+                : "";
+              const labelWidth = labelText ? Math.max(48, labelText.length * 5.5 + 10) : 0;
               const midX = (startX + endX) / 2;
               const midY = (startY + endY) / 2;
-              const labelText = parentRef.relation
-                ? (formatRelation?.(parentRef.relation) ?? relationLabels[parentRef.relation] ?? parentRef.relation)
-                : "";
-              const labelWidth = Math.max(48, labelText.length * 5.5 + 10);
-              const edgeKind = parentRef.edgeType || parentRef.relation || "necessitated_by";
               return (
                 <g className={`trace-edge trace-edge--${edgeKind} trace-edge--${parentRef.relation || "necessitated_by"}`} key={`${parentRef.id}-${node.id}-${parentRef.edgeType || ""}`}>
                   <path d={path} />
-                  {parentRef.relation ? (
+                  {showLabel ? (
                     <g className="trace-edge-label">
                       <rect
                         x={midX - labelWidth / 2}
@@ -342,6 +349,14 @@ export function TraceGraphView({
             const episodeTitle = node.primaryEpisodeId
               ? episodeTitles?.get(node.primaryEpisodeId)
               : undefined;
+            const overview = compact && zoom < 1.15;
+            const target = overview && kind === "delegation" && typeof node.metadata?.to === "string"
+              ? node.metadata.to : undefined;
+            const showAgent = Boolean(node.revoked || (!target && node.agent && node.agent !== "host" && node.agent !== "principal"));
+            const secondary = target ? formatAgent?.(target) ?? target : agentLabel;
+            const overviewTitle = target ? secondary : kind === "session_start" ? kindLabel : nodeTitle;
+            const titleSize = Math.max(13, Math.min(18, 12 / zoom));
+            const titleUnits = Math.floor((adjustedLayout.nodeWidth - 40) / (titleSize * 0.56));
             const kindAndEpisode = episodeTitle ? `${kindLabel} · ${episodeTitle}` : kindLabel;
             return (
               <g
@@ -378,11 +393,26 @@ export function TraceGraphView({
               >
                 <title>{episodeTitle ? `${rawNodeTitleText} — ${episodeTitle}` : rawNodeTitleText}</title>
                 <rect height={adjustedLayout.nodeHeight} rx="8" width={adjustedLayout.nodeWidth} />
-                <circle className={`trace-node__dot--${normalizeStatus(node.status)}`} cx="16" cy="24" r="4" />
-                <NodeIcon className="trace-map-node__icon" x={adjustedLayout.nodeWidth - 24} y={12} size={14} aria-hidden="true" />
-                <text className="trace-map-node__title" x="28" y="26">{truncateNodeTitle(nodeTitle, 22)}</text>
-                <text className="trace-map-node__meta" x="28" y="44">{node.revoked ? (revokedLabel ?? kindLabel) : agentLabel}</text>
-                <text className="trace-map-node__kind" x="28" y="58">{truncateNodeTitle(kindAndEpisode)}</text>
+                <circle className={`trace-node__dot--${normalizeStatus(node.status)}`} cx={compact ? 11 : 16} cy={overview ? 30 : 24} r="4" />
+                <NodeIcon className="trace-map-node__icon" x={adjustedLayout.nodeWidth - 20} y={overview ? 23 : 12} size={14} aria-hidden="true" />
+                <text className="trace-map-node__title"
+                  x={compact ? 19 : 28} y={overview && !showAgent ? 35 : compact ? 23 : 26}
+                  style={compact ? { fontSize: titleSize } : undefined}
+                >
+                  {truncateNodeTitle(overview ? overviewTitle : nodeTitle, compact ? titleUnits + 2 : 22)}
+                </text>
+                {(!overview || showAgent) && (
+                  <text className="trace-map-node__meta" x={compact ? 19 : 28} y={overview ? 44 : compact ? 39 : 44}
+                    style={compact ? { fontSize: Math.max(11, titleSize - 1) } : undefined}
+                  >
+                    {node.revoked ? (revokedLabel ?? kindLabel) : compact ? truncateNodeTitle(secondary, titleUnits + 2) : agentLabel}
+                  </text>
+                )}
+                {!overview && kindAndEpisode !== nodeTitle && kindAndEpisode !== agentLabel && (
+                  <text className="trace-map-node__kind" x={compact ? 19 : 28} y={compact ? 53 : 58}>
+                    {truncateNodeTitle(kindAndEpisode, compact ? 18 : 26)}
+                  </text>
+                )}
               </g>
             );
           })}

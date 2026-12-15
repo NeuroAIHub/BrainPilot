@@ -92,11 +92,12 @@ export function SystemMessageBubble({
     && category !== "model"
     && category !== "noProvider"
     && category !== "balance"
+    && category !== "toolName"
     && failedPrompt
     && onRetry,
   );
   const canEdit = Boolean(category && category !== "context" && failedPrompt && onEdit);
-  const canChangeModel = category === "model" && Boolean(onChangeModel);
+  const canChangeModel = (category === "model" || category === "toolName") && Boolean(onChangeModel);
   const canOpenSettings = Boolean(
     onOpenProviderSettings
     && (category === "auth" || category === "noProvider" || category === "balance"),

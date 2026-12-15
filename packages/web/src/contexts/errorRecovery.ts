@@ -9,6 +9,7 @@ export type ProviderFailureCategory =
   | "timeout"
   | "network"
   | "context"
+  | "toolName"
   | "unknown";
 
 function failureText(view: SystemMessageView): string {
@@ -36,6 +37,16 @@ export function classifyProviderFailure(view: SystemMessageView): ProviderFailur
   if (
     /\b(401|403)\b|invalid api key|api key.*(?:missing|invalid)|no api key|no provider|unauthor|forbidden|authentication|permission denied/.test(text)
   ) return "auth";
+  // Tool name validation failures: 400 rejection or code 400002 with tools[n].name,
+  // tools[n].function.name, or tools[n].***.name marked as invalid, missing, or required.
+  // Must not match tools[n].function.parameters or other fields after name.
+  // Balance and auth take precedence (checked before this).
+  const toolText = text + "\n" + (view.hint ?? "").toLowerCase();
+  if (
+    (/\b400\b/.test(toolText) || String(view.code) === "400002" || /\bcode["']?\s*:\s*["']?400002\b/i.test(toolText))
+    && /tools\[\d+\]\.(?:(?:function|\*{3})\.)?name\s+(?:is\s+)?(?:invalid|missing|required)\b/i.test(toolText)
+    && !/tools\[\d+\]\.function\.parameters/.test(toolText)
+  ) return "toolName";
   if (
     /unknown model|model[^\n]*(?:not found|does not exist|unavailable|unsupported|invalid|disabled)|(?:not found|unavailable)[^\n]*model|\b404\b[^\n]*model/.test(text)
   ) return "model";
@@ -56,6 +67,7 @@ export function providerFailureMessageKey(category: ProviderFailureCategory):
   | "chat.errorRecovery.timeout"
   | "chat.errorRecovery.network"
   | "chat.errorRecovery.context"
+  | "chat.errorRecovery.toolName"
   | "chat.errorRecovery.unknown" {
   return `chat.errorRecovery.${category}`;
 }

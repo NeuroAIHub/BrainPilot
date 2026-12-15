@@ -12,3 +12,12 @@ export function displayAgentName(agent: string | undefined, t: Translator): stri
   if (agent === "trace") return t("chat.agent.trace");
   return agent;
 }
+
+/** Localized workspace role. Signatures and external identifiers use displayAgentName. */
+export function workspaceAgentName(agent: string | undefined, t: Translator): string {
+  if (!agent) return "";
+  if (["librarian", "experimentalist", "engineer", "writer", "auditor"].includes(agent)) {
+    return t(`chat.agent.${agent}`);
+  }
+  return displayAgentName(agent, t);
+}

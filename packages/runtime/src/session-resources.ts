@@ -139,7 +139,7 @@ export function toolTogglesForSession(
 }
 
 /** Only MCP servers named by this conversation may contribute tools. */
-export function filterMcpToolsForSession<T extends { name: string }>(
+export function filterMcpToolsForSession<T extends { name: string; mcpServer?: string }>(
   tools: readonly T[],
   resources: SessionResources | undefined,
 ): T[] {
@@ -147,8 +147,14 @@ export function filterMcpToolsForSession<T extends { name: string }>(
   const allowed = new Set(resources.toolIds);
   return tools.filter((tool) => {
     if (!tool.name.startsWith("mcp__")) return true;
-    const server = tool.name.slice("mcp__".length).split("__")[0] ?? "";
-    return allowed.has(server);
+    // The bridge keeps the exact resource id even when the provider name
+    // is shortened or the server id contains the legacy separator.
+    if (tool.mcpServer !== undefined) return allowed.has(tool.mcpServer);
+    // Older/custom bridges may only supply the legacy fully qualified name.
+    // Never interpret a detached alias as a server id.
+    const rest = tool.name.slice("mcp__".length);
+    const separator = rest.indexOf("__");
+    return separator > 0 && allowed.has(rest.slice(0, separator));
   });
 }
 

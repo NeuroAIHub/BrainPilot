@@ -92,11 +92,14 @@ export class ToolCallGuard {
   constructor(private readonly opts: ToolCallGuardOptions = {}) {}
 
   private failureKey(agent: string, toolName: string): string {
-    return `${agent}\u0000${toolName.toLowerCase()}`;
+    // MCP server and tool ids are case-sensitive, including when two
+    // different clients advertise tools with otherwise identical names.
+    const key = toolName.startsWith("mcp__") ? toolName : toolName.toLowerCase();
+    return `${agent}\u0000${key}`;
   }
 
   private cacheKey(agent: string, toolName: string, args: Record<string, unknown>): string {
-    return `${agent}\u0000${toolFingerprint(toolName, args)}`;
+    return `${this.failureKey(agent, toolName)}\u0000${stableStringify(args)}`;
   }
 
   isCircuitOpen(agent: string, toolName: string): boolean {

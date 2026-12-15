@@ -1,3 +1,4 @@
+import { workspaceAgentName } from "../chat/agentName";
 import { formatToolName } from "../../utils/toolDisplay";
 import { TraceNode } from "../../contracts/backend";
 
@@ -143,7 +144,7 @@ export interface TraceLayout {
   height: number;
 }
 
-export function buildTraceLayout(nodes: TraceNode[], direction: TraceLayoutDirection): TraceLayout {
+export function buildTraceLayout(nodes: TraceNode[], direction: TraceLayoutDirection, compact = false): TraceLayout {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const levelCache = new Map<string, number>();
   const inProgress = new Set<string>();
@@ -176,21 +177,21 @@ export function buildTraceLayout(nodes: TraceNode[], direction: TraceLayoutDirec
     const level = getLevel(node);
     grouped.set(level, [...(grouped.get(level) ?? []), node]);
   }
-  const nodeWidth = direction === "LR" ? 200 : 214;
-  const nodeHeight = 72;
-  const levelGap = direction === "LR" ? 300 : 170;
-  const siblingGap = direction === "LR" ? 140 : 260;
+  const nodeWidth = compact ? 146 : direction === "LR" ? 200 : 214;
+  const nodeHeight = compact ? 60 : 72;
+  const levelGap = compact ? (direction === "LR" ? 178 : 100) : direction === "LR" ? 300 : 170;
+  const siblingGap = compact ? (direction === "LR" ? 108 : 166) : direction === "LR" ? 140 : 260;
   // Center each level around a shared axis: the widest level defines the span,
   // and every other level is offset so its midpoint lines up with that axis.
   const maxSiblingCount = Math.max(1, ...Array.from(grouped.values()).map((s) => s.length));
-  const baseOffset = direction === "LR" ? 62 : 80;
+  const baseOffset = compact ? (direction === "LR" ? 64 : 14) : direction === "LR" ? 62 : 80;
   const positioned = nodes.map((node) => {
     const level = getLevel(node);
     const siblings = grouped.get(level) ?? [];
     const index = siblings.findIndex((item) => item.id === node.id);
     const centeringShift = ((maxSiblingCount - siblings.length) * siblingGap) / 2;
     const crossPos = baseOffset + centeringShift + index * siblingGap;
-    const x = direction === "LR" ? 72 + level * levelGap : crossPos;
+    const x = direction === "LR" ? (compact ? 22 : 72) + level * levelGap : crossPos;
     const y = direction === "LR" ? crossPos : 62 + level * levelGap;
     return { node, x, y };
   });
@@ -201,8 +202,8 @@ export function buildTraceLayout(nodes: TraceNode[], direction: TraceLayoutDirec
     byId: new Map(positioned.map((item) => [item.node.id, item])),
     nodeWidth,
     nodeHeight,
-    width: Math.max(720, maxX + 96),
-    height: Math.max(360, maxY + 76),
+    width: compact ? maxX + (direction === "LR" ? 22 : 14) : Math.max(720, maxX + 96),
+    height: compact ? maxY + 62 : Math.max(360, maxY + 76),
   };
 }
 
@@ -268,6 +269,9 @@ function readableDetail(raw: string): string {
 export function formatTraceNodeTitle(rawTitle: string, t: (key: string) => string): string {
   const title = (rawTitle ?? "").trim();
   if (!title) return "";
+  const delegation = /^委派给 (librarian|experimentalist|engineer|writer|auditor)$/.exec(title);
+  if (delegation) return `${t("trace.kind.delegation")} · ${workspaceAgentName(delegation[1], t)}`;
+  if (title === "查询知识库") return t("trace.tool.lookup");
   const exact = translateTool(title, t);
   if (exact) return exact;
   if (title.startsWith("mcp__")) return formatToolName(title);

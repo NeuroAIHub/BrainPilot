@@ -1,6 +1,6 @@
 {
 	"name": "@brainpilot/pi-sdk",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"description": "BrainPilot's pinned Pi 1.7.0 SDK",
 	"type": "module",
 	"piConfig": {

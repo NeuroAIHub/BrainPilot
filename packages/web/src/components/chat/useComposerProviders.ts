@@ -97,14 +97,13 @@ export function resolveComposerSelection(input: {
   // provider id: their model is still theirs, so it is kept as-is (never replaced
   // by the saved settings model or the provider's first model) and only the
   // provider falls back to the current default.
-  if (!input.isDraft && (input.sessionProviderId || input.sessionModelId)) {
+  if (!input.isDraft && (input.sessionProviderId || input.sessionModelId || profiles.some((item) => item.isActive && item.isShared))) {
     const provider = input.sessionProviderId
       ? profiles.find((item) => item.id === input.sessionProviderId) ?? null
       : profiles.find((item) => item.isActive) ?? null;
     return {
       activeProvider: provider,
-      selectedModel: input.sessionModelId
-        ?? selectAvailableDraftModel(provider, [current.selectedModel]),
+      selectedModel: input.sessionModelId ?? (provider?.isShared ? provider.models[0] ?? "" : selectAvailableDraftModel(provider, [current.selectedModel])),
       source: "session",
     };
   }
@@ -120,10 +119,10 @@ export function resolveComposerSelection(input: {
   }
   const provider = profiles.find((item) => item.isActive) ?? null;
   const preferred = input.preferredModel?.trim() ? input.preferredModel : undefined;
-  const selectedModel = selectAvailableDraftModel(
-    provider,
-    preferred ? [preferred, current.selectedModel] : [current.selectedModel],
-  );
+  const draftModel = (input.isDraft && provider?.isShared && provider.draftModel?.trim())
+    ? provider.draftModel
+    : undefined;
+  const selectedModel = selectAvailableDraftModel(provider, [preferred, draftModel, current.selectedModel]);
   return {
     activeProvider: provider,
     selectedModel,

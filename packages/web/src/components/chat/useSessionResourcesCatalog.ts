@@ -54,6 +54,7 @@ function observedStatus(status: McpRuntimeStatus): ToolRuntimeStatus {
 export function useSessionResourcesCatalog(
   api: SessionResourceCatalogApi = defaultApi,
   active = false,
+  sandboxReady = false,
 ): SessionResourceCatalog {
   const [catalog, setCatalog] = useState<SessionResourceCatalog>({
     ...EMPTY_RESOURCE_CATALOG,
@@ -67,6 +68,8 @@ export function useSessionResourcesCatalog(
   });
   const apiRef = useRef(api);
   apiRef.current = api;
+  const [skillsSettled, setSkillsSettled] = useState(false);
+  const refreshSkills = useRef<() => void>(() => {});
   const mcpEntriesRef = useRef<McpServerEntry[]>([]);
   const toolRuntimeRef = useRef<ToolRuntimeStatus>({ phase: "idle" });
 
@@ -97,22 +100,34 @@ export function useSessionResourcesCatalog(
       }
     };
 
-    const loadSkills = settle(
-      () => apiRef.current.skills.list(),
-      (entries) => {
-        if (cancelled) return;
-        setCatalog((current) => ({
-          ...current,
-          skills: entries.map((entry) => ({
-            id: entry.id,
-            name: entry.name,
-            description: entry.description,
-            source: entry.source,
-          })),
-        }));
-      },
-      "skills",
-    );
+    // A new sandbox can return HTTP 200 [] before its skills are installed.
+    // Serialize retries and leave successful data and unrelated tabs untouched.
+    let loadingSkills = false;
+    let populated = false;
+    const loadSkills = async () => {
+      if (cancelled || loadingSkills || populated) return;
+      loadingSkills = true;
+      await settle(
+        () => apiRef.current.skills.list(),
+        (entries) => {
+          populated = entries.length > 0;
+          setCatalog((current) => {
+            if (!entries.length && !current.errors.skills) return current;
+            const errors = { ...current.errors };
+            delete errors.skills;
+            return {
+              ...current,
+              errors,
+              skills: entries.map(({ id, name, description, source }) => ({ id, name, description, source })),
+            };
+          });
+        },
+        "skills",
+      );
+      loadingSkills = false;
+      if (!cancelled) setSkillsSettled(true);
+    };
+    refreshSkills.current = loadSkills;
     const loadDatasets = settle(
       () => apiRef.current.datasets.catalog(),
       (entries) => {
@@ -131,7 +146,7 @@ export function useSessionResourcesCatalog(
       "tools",
     );
 
-    void Promise.all([loadSkills, loadDatasets, loadTools]).then(() => {
+    void Promise.all([loadSkills(), loadDatasets, loadTools]).then(() => {
       if (cancelled) return;
       setCatalog((current) => ({ ...current, loading: false }));
     });
@@ -141,6 +156,19 @@ export function useSessionResourcesCatalog(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The effects depend on emptiness, not array identity. Repeated empty
+  // responses never start a new cycle. Opening the picker is a separate retry.
+  const staleSkills = skillsSettled && catalog.skills.length === 0;
+  useEffect(() => {
+    if (active && staleSkills) refreshSkills.current();
+  }, [active, staleSkills]);
+
+  useEffect(() => {
+    if (!sandboxReady || !staleSkills) return;
+    const timers = [1000, 4000].map((ms) => setTimeout(() => refreshSkills.current(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [sandboxReady, staleSkills]);
 
   useEffect(() => {
     if (!active) return;

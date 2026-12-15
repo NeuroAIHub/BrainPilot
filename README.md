@@ -43,6 +43,8 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ## 📰 News
 
+- **Unreleased** — [BrainPilot v0.3.2](release-notes/v0.3.2.md) If a model rejects an analysis tool name, choose **Switch model** to review your question in a new draft. Your original conversation stays available. Expand the activity row to see which files each assistant used. [See all changes](CHANGELOG.md#032---unreleased)
+
 - **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) Lab meeting starts soon and your analysis is still running? When **Deliver now** appears, use it to see what’s ready and what’s missing. Choose **Continue** on a partial result card to resume with the same expert. In **Resources**, choose the skills, knowledge bases and external tools for this conversation. Each task keeps its own step budget, even when the same expert handles several in a row. [See all changes](CHANGELOG.md#031---2026-12-15)
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).

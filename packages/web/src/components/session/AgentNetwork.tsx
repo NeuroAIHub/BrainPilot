@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   ArrowRight,
   Bot,
   EyeOff,
   Filter,
+  Info,
+  SlidersHorizontal,
   Inbox,
   MessageSquare,
   MessageSquarePlus,
@@ -15,9 +16,9 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import type { TaskRecord } from "@brainpilot/protocol";
 import { AgentStatus, ChatMessage, MessageFilterRule } from "../../contracts/backend";
-import { DetailsSection } from "../primitives/DetailsSection";
-import { displayAgentName } from "../chat/agentName";
+import { workspaceAgentName } from "../chat/agentName";
 import {
   AgentEdge,
   AgentEdgeMessage,
@@ -32,7 +33,6 @@ import {
   statusKind,
 } from "./agentNetworkShared";
 import {
-  computeAgentActivity,
   computeAllAgentActivities,
   type AgentActivity,
 } from "./agentAnalytics";
@@ -51,6 +51,7 @@ import {
   resolveAgentTabForSession,
   savePreferredAgentTab,
 } from "./agentPanelTab";
+import "./agentWorkspace.css";
 
 type Selection =
   | { kind: "node"; id: string }
@@ -118,7 +119,7 @@ interface PositionedNode {
   y: number;
 }
 
-const VIEWBOX_WIDTH = 760;
+const VIEWBOX_WIDTH = 540;
 const VIEWBOX_HEIGHT = 480;
 const NODE_RADIUS = 30;
 
@@ -165,7 +166,7 @@ function layoutNodes(names: string[]): PositionedNode[] {
   const innerCount = Math.ceil(ringCount / 2);
   const outerCount = ringCount - innerCount;
   const innerRadius = Math.min(VIEWBOX_WIDTH, VIEWBOX_HEIGHT) * 0.22;
-  const outerRadius = Math.min(VIEWBOX_WIDTH, VIEWBOX_HEIGHT) * 0.4;
+  const outerRadius = Math.min(VIEWBOX_WIDTH, VIEWBOX_HEIGHT) * 0.375;
   const offsetInner = -Math.PI / 2;
   const offsetOuter = -Math.PI / 2 + Math.PI / outerCount;
   ring.slice(0, innerCount).forEach((name, idx) => {
@@ -253,7 +254,7 @@ export function AgentNetwork({
   hiddenErrorsCount,
 }: AgentNetworkProps) {
   const t = useT();
-  const { currentSession, subagents, interruptSubagent, startDraftSession, setCurrentView } = useSessions();
+  const { currentSession, tasks = [], subagents, interruptSubagent, startDraftSession, setCurrentView } = useSessions();
   const [stoppingSubagents, setStoppingSubagents] = useState<Set<string>>(() => new Set());
   const stopSubagent = async (childId: string) => {
     setStoppingSubagents((current) => new Set(current).add(childId));
@@ -450,6 +451,11 @@ export function AgentNetwork({
     return agentByName.get(selection.id) ?? { name: selection.id, status: "idle", task: "" };
   }, [selection, agentByName]);
 
+  const selectedTask = selectedAgent
+    ? tasks.filter((task) => task.assigned_to === selectedAgent.name && task.status !== "cancelled")
+      .sort((a, b) => b.seq - a.seq)[0]
+    : undefined;
+
   const selectedEdge = useMemo<AgentEdge | null>(() => {
     if (!selection || selection.kind !== "edge") return null;
     return edges.find((e) => e.key === selection.key) ?? null;
@@ -511,7 +517,7 @@ export function AgentNetwork({
         const hoveredStatus = statusKind(agent?.status ?? "idle");
         return {
           name: hovered.name,
-          displayName: displayAgentName(hovered.name, t),
+          displayName: workspaceAgentName(hovered.name, t),
           isLive,
           status: agent?.status ?? "idle",
           statusLabel: t(isLive ? statusLabelKey(hoveredStatus) : "network.status.dormant"),
@@ -524,65 +530,82 @@ export function AgentNetwork({
     : null;
 
   return (
-    <div className={`agent-network ${isSparse ? "agent-network--sparse" : ""}`.trim()}>
-      <div className="agent-network__viewport-shell">
-        <div className="agent-network__legend" aria-label={t("network.aria.legend")}>
-          <span className="agent-network__legend-item">
-            <i className="agent-network__legend-dot agent-network__legend-dot--running" /> {t("network.legend.running")}
-          </span>
-          <span className="agent-network__legend-item">
-            <i className="agent-network__legend-dot agent-network__legend-dot--idle" /> {t("network.legend.live")}
-          </span>
-          <span className="agent-network__legend-item">
-            <i className="agent-network__legend-dot agent-network__legend-dot--error" /> {t("network.legend.error")}
-          </span>
-          <span className="agent-network__legend-divider" aria-hidden="true" />
-          <span className="agent-network__legend-item">
-            <i className="agent-network__legend-line agent-network__legend-line--delegate" /> {t("network.legend.delegate")}
-          </span>
-          <span className="agent-network__legend-item">
-            <i className="agent-network__legend-line agent-network__legend-line--result" /> {t("network.legend.result")}
-          </span>
-        </div>
-        {availableNames.length > 0 ? (
-          <details className="agent-network__available">
-            <summary>{t("network.available.summary")}</summary>
-            <ul>
-              {availableNames.map((name) => (
-                <li key={name}>{displayAgentName(name, t)}</li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-        {subagents.length > 0 ? (
-          <details className="agent-network__available agent-network__subagents" open>
-            <summary>{t("network.subagents.summary", { count: subagents.length })}</summary>
-            <ul>
-              {subagents.map((child) => (
-                <li key={child.id}>
-                  <strong>{child.label}</strong>
-                  <span>{child.parentAgent} → {child.profile}</span>
-                  <span>{subagentStatusLabel(child.status, t)}{child.durationMs !== undefined ? ` · ${(child.durationMs / 1000).toFixed(1)}s` : ""}</span>
-                  {child.artifacts?.length ? <span>{t("network.subagents.artifacts", { count: child.artifacts.length })}</span> : null}
-                  {child.status === "queued" || child.status === "waiting_for_capacity" || child.status === "running" ? (
-                    <button
-                      type="button"
-                      className="agent-network__subagent-stop"
-                      disabled={stoppingSubagents.has(child.id)}
-                      onClick={() => void stopSubagent(child.id)}
-                    >
-                      <X size={13} aria-hidden="true" />
-                      {stoppingSubagents.has(child.id) ? t("network.subagents.stopping") : t("network.subagents.stop")}
-                    </button>
-                  ) : null}
-                  <span className="agent-network__subagent-reason">{subagentReason(child, t)}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
+    <div className={`agent-network agent-network--workspace ${isSparse ? "agent-network--sparse" : ""}`.trim()}>
+      {/* Compact left navigation */}
+      <div className="agent-network__nav">
+        <details className="agent-network__meta-disclosure">
+          <summary className="agent-network__disclosure" title={t("network.nav.graphMeta")} aria-label={t("network.nav.graphMeta")}>
+            <Info size={15} aria-hidden="true" />
+          </summary>
+          <p>{t("network.nav.graphMetaShort", {
+            live: liveCount, running: runningCount,
+            msgs: edges.reduce((sum, edge) => sum + edge.messages.length, 0),
+          })}</p>
+          <div className="agent-network__legend" role="region" aria-label={t("network.aria.legend")}>
+            <span className="agent-network__legend-item">
+              <i className="agent-network__legend-dot agent-network__legend-dot--running" aria-hidden="true" />
+              {t("network.legend.running")}
+            </span>
+            <span className="agent-network__legend-item">
+              <i className="agent-network__legend-dot agent-network__legend-dot--idle" aria-hidden="true" />
+              {t("network.legend.live")}
+            </span>
+            <span className="agent-network__legend-item">
+              <i className="agent-network__legend-dot agent-network__legend-dot--error" aria-hidden="true" />
+              {t("network.legend.error")}
+            </span>
+            <span className="agent-network__legend-item">
+              <i className="agent-network__legend-line agent-network__legend-line--delegate" aria-hidden="true" />
+              {t("network.legend.delegate")}
+            </span>
+            <span className="agent-network__legend-item">
+              <i className="agent-network__legend-line agent-network__legend-line--result" aria-hidden="true" />
+              {t("network.legend.result")}
+            </span>
+          </div>
+          {availableNames.length > 0 && (
+            <div className="agent-network__available-list">
+              <strong>{t("network.available.summary")}</strong>
+              <ul>
+                {availableNames.map((name) => (
+                  <li key={name}>{workspaceAgentName(name, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {subagents.length > 0 && (
+            <div className="agent-network__subagents-list">
+              <strong>{t("network.subagents.summary", { count: subagents.length })}</strong>
+              <ul>
+                {subagents.map((child) => (
+                  <li key={child.id}>
+                    <span className="agent-network__subagent-label">{child.label}</span>
+                    <span className="agent-network__subagent-info">
+                      {subagentStatusLabel(child.status, t)}
+                      {child.durationMs !== undefined ? ` · ${(child.durationMs / 1000).toFixed(1)}s` : ""}
+                    </span>
+                    {(child.status === "queued" || child.status === "waiting_for_capacity" || child.status === "running") && (
+                      <button
+                        type="button"
+                        className="agent-network__subagent-stop"
+                        disabled={stoppingSubagents.has(child.id)}
+                        onClick={() => void stopSubagent(child.id)}
+                        title={t("network.subagents.stop")}
+                        aria-label={`${t("network.subagents.stop")} ${child.label}`}
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                    {child.artifacts?.length ? <span>{t("network.subagents.artifacts", { count: child.artifacts.length })}</span> : null}
+                    <span className="agent-network__subagent-reason">{subagentReason(child, t)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </details>
 
-        {isSparse ? (
+        {isSparse && (
           <div className="agent-network__sparse-hint">
             <span>{t("network.sparseHint")}</span>
             <button className="agent-network__empty-action" onClick={startNewConversation} type="button">
@@ -590,13 +613,14 @@ export function AgentNetwork({
               {t("network.emptyAction")}
             </button>
           </div>
-        ) : null}
+        )}
 
-        <div className="agent-network__viewport" aria-label={t("network.aria.viewport")} ref={viewportRef}>
+        <div className="agent-network__graph" ref={viewportRef}>
           <svg
             className="agent-network__svg"
             preserveAspectRatio="xMidYMid meet"
-            role="img"
+            role="group"
+            aria-label={t("network.aria.viewport")}
             viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
           >
             <defs>
@@ -727,7 +751,7 @@ export function AgentNetwork({
                 const isHover = hoverEdgeKey === edge.key;
                 return (
                   <g
-                    aria-label={t(weight === 1 ? "network.aria.edgeOne" : "network.aria.edgeMany", { from: edge.from, count: weight, to: edge.to })}
+                    aria-label={t(weight === 1 ? "network.aria.edgeOne" : "network.aria.edgeMany", { from: workspaceAgentName(edge.from, t), count: weight, to: workspaceAgentName(edge.to, t) })}
                     className={[
                       "agent-network__edge",
                       `agent-network__edge--${kind}`,
@@ -749,6 +773,7 @@ export function AgentNetwork({
                     onMouseEnter={() => setHoverEdgeKey(edge.key)}
                     onMouseLeave={() => setHoverEdgeKey((current) => (current === edge.key ? null : current))}
                     role="button"
+                    aria-pressed={isSelected}
                     tabIndex={0}
                   >
                     {/* invisible thick hitbox for easier clicking */}
@@ -759,12 +784,6 @@ export function AgentNetwork({
                       markerEnd={`url(#agent-net-arrow-${kind})`}
                       style={{ strokeWidth }}
                     />
-                    {weight > 1 ? (
-                      <g className="agent-network__edge-badge" transform={`translate(${geometry.midX} ${geometry.midY})`}>
-                        <circle r="9" />
-                        <text dy="3" textAnchor="middle">{weight}</text>
-                      </g>
-                    ) : null}
                   </g>
                 );
               })}
@@ -780,11 +799,9 @@ export function AgentNetwork({
                 const Icon = getAgentIcon(node.name);
                 const accent = getAgentAccentVar(node.name);
                 const isPrincipal = node.name === "principal";
-                const fallbackAgent = agent ?? { name: node.name, status: "idle", task: "" };
-                const taskLabel = taskLabelFor(fallbackAgent, status, t);
                 return (
                   <g
-                    aria-label={t("network.aria.node", { name: displayAgentName(node.name, t), status: t(isLive ? statusLabelKey(status) : "network.status.dormant") })}
+                    aria-label={t("network.aria.node", { name: workspaceAgentName(node.name, t), status: t(isLive ? statusLabelKey(status) : "network.status.dormant") })}
                     className={[
                       "agent-network__node",
                       `agent-network__node--${status}`,
@@ -842,24 +859,18 @@ export function AgentNetwork({
                         <Icon size={18} />
                       </div>
                     </foreignObject>
-                    <text className="agent-network__node-label" textAnchor="middle" y={NODE_RADIUS + 18}>
-                      {displayAgentName(node.name, t)}
+                    <text className="agent-network__node-label" textAnchor="middle" y={NODE_RADIUS + 22}
+                      textLength={workspaceAgentName(node.name, t).length > 10 ? 124 : undefined}
+                      lengthAdjust="spacingAndGlyphs"
+                    >
+                      {workspaceAgentName(node.name, t)}
                     </text>
-                    {isLive && (agent?.task || status === "running") ? (
-                      <text className="agent-network__node-sublabel" textAnchor="middle" y={NODE_RADIUS + 32}>
-                        {taskLabel.length > 32 ? `${taskLabel.slice(0, 30)}…` : taskLabel}
-                      </text>
-                    ) : !isLive ? (
-                      <text className="agent-network__node-sublabel agent-network__node-sublabel--dormant" textAnchor="middle" y={NODE_RADIUS + 32}>
-                        {t("network.node.notSpawned")}
-                      </text>
-                    ) : null}
                   </g>
                 );
               })}
             </g>
           </svg>
-          {hoveredData && hovered && viewportRef.current ? (
+          {hoveredData && hovered && viewportRef.current && (
             <NodeTooltip
               data={hoveredData}
               now={now}
@@ -869,30 +880,34 @@ export function AgentNetwork({
                 height: viewportRef.current.clientHeight,
               }}
             />
-          ) : null}
+          )}
         </div>
       </div>
 
-      <aside className="agent-network__detail" aria-label={t("network.aria.detail")}>
+      {/* Main work panel */}
+      <div className="agent-network__work agent-network__detail" aria-label={t("network.aria.detail")} role="region">
         <div className="agent-network__tabs" role="tablist" aria-label={t("network.aria.tabs")}>
           {(["detail", "analytics", "timeline"] as AgentTab[]).map((tab) => (
             <button
               key={tab}
               role="tab"
+              id={`network-tab-${tab}`}
+              aria-controls="network-panel"
+              tabIndex={activeTab === tab ? 0 : -1}
               type="button"
               aria-selected={activeTab === tab}
               className={`agent-network__tab ${activeTab === tab ? "agent-network__tab--active" : ""}`}
               onClick={() => selectTab(tab, "user")}
               onKeyDown={(event) => {
                 const order: AgentTab[] = ["detail", "analytics", "timeline"];
-                const idx = order.indexOf(activeTab);
-                if (event.key === "ArrowRight") {
-                  event.preventDefault();
-                  selectTab(order[(idx + 1) % order.length]!, "user");
-                } else if (event.key === "ArrowLeft") {
-                  event.preventDefault();
-                  selectTab(order[(idx - 1 + order.length) % order.length]!, "user");
-                }
+                const idx = order.indexOf(tab);
+                const next = event.key === "ArrowRight" ? order[(idx + 1) % order.length]
+                  : event.key === "ArrowLeft" ? order[(idx + order.length - 1) % order.length]
+                  : event.key === "Home" ? order[0] : event.key === "End" ? order[order.length - 1] : undefined;
+                if (!next) return;
+                event.preventDefault();
+                selectTab(next, "user");
+                event.currentTarget.parentElement?.querySelector<HTMLElement>(`#network-tab-${next}`)?.focus();
               }}
             >
               {tab === "detail" ? t("network.tab.detail") : tab === "analytics" ? t("network.tab.analytics") : t("network.tab.timeline")}
@@ -900,13 +915,16 @@ export function AgentNetwork({
           ))}
         </div>
 
-        <div className="agent-network__tabpanel" role="tabpanel">
+        <div className="agent-network__tabpanel" role="tabpanel" id="network-panel" aria-labelledby={`network-tab-${activeTab}`}>
           {activeTab === "detail" ? (
             selectedEdge ? (
               <EdgeDetail edge={selectedEdge} now={now} />
             ) : selectedAgent ? (
               <AgentDetail
+                key={selectedAgent.name}
                 agent={selectedAgent}
+                task={selectedTask}
+                onOpenChat={() => setCurrentView("chat")}
                 isLive={activeNames.has(selectedAgent.name)}
                 filter={
                   agentFilters[selectedAgent.name] ?? {
@@ -929,6 +947,8 @@ export function AgentNetwork({
                 agents={agents}
                 edges={edges}
                 messages={messages}
+                tasks={tasks}
+                onOpenChat={() => setCurrentView("chat")}
                 totalNodes={nodeNames.length}
                 liveCount={liveCount}
                 now={now}
@@ -945,7 +965,7 @@ export function AgentNetwork({
             />
           )}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }
@@ -956,6 +976,8 @@ export function AgentNetwork({
 
 export function AgentDetail({
   agent,
+  task,
+  onOpenChat,
   isLive,
   filter,
   now,
@@ -968,6 +990,8 @@ export function AgentDetail({
   hiddenErrorsCount,
 }: {
   agent: AgentStatus;
+  task?: TaskRecord;
+  onOpenChat?: () => void;
   isLive: boolean;
   filter: AgentMessageFilter;
   now: number;
@@ -990,7 +1014,9 @@ export function AgentDetail({
   const presence = isLive ? "live" : "dormant";
   const t = useT();
   const statusLabel = isLive ? t(statusLabelKey(status)) : t("network.status.dormant");
-  const currentTask = isLive ? taskLabelFor(agent, status, t) : t("network.detail.notSpawnedByPrincipal");
+  const currentTask = task?.content || (isLive ? taskLabelFor(agent, status, t) : t("network.detail.notSpawnedByPrincipal"));
+  const optionsLabel = `${t("network.detail.techDetails")} · ${t("network.detail.displayOptions")}`;
+  const result = task?.status === "replied" ? task.reply || task.partial_reply : undefined;
 
   return (
     <>
@@ -1001,107 +1027,95 @@ export function AgentDetail({
         >
           <Icon size={16} />
         </span>
-        <h3>{displayAgentName(agent.name, t)}</h3>
+        <h3>{workspaceAgentName(agent.name, t)}</h3>
         <span className={`agent-network__status-pill agent-network__status-pill--${isLive ? status : "dormant"}`}>
           <StatusIcon status={isLive ? status : "idle"} />
           {statusLabel}
         </span>
       </header>
-      <div className="agent-network__detail-badges">
-        <span>{t(profile.role)}</span>
-        {!isLive ? <span>{t("network.detail.notSpawned")}</span> : null}
-        {agent.alive === false ? <span>{t("network.detail.notAlive")}</span> : null}
-      </div>
 
-      {/* ---- Profile ---- */}
+      {task || !looksIdleTask(currentTask) ? (
+        <section className="agent-network__detail-section">
+          <h4>{task?.status === "replied" ? t("network.detail.lastTask") : t("network.detail.currentTask")}</h4>
+          <p className="agent-network__detail-text">{currentTask}</p>
+        </section>
+      ) : null}
+      {result ? (
+        <section className="agent-network__detail-section">
+          <h4>{task?.outcome === "blocked" ? t("chat.taskResult.blockedLabel")
+            : task?.outcome === "partial" ? t("chat.taskResult.partialLabel") : t("network.legend.result")}</h4>
+          <p className="agent-network__detail-text">{result}</p>
+        </section>
+      ) : null}
       <section className="agent-network__detail-section">
-        <h4><Bot size={13} /> {t("network.detail.responsibility")}</h4>
+        <h4><Bot size={13} aria-hidden="true" /> {t("network.detail.responsibility")}</h4>
         <p className="agent-network__detail-text">{t(profile.description)}</p>
       </section>
+      {onOpenChat && (
+        <button className="agent-network__chat-link" type="button" onClick={onOpenChat}>
+          <MessageSquare size={14} aria-hidden="true" />{t("network.detail.openChat")}
+        </button>
+      )}
 
-      {/* ---- Live status ---- */}
-      <section className="agent-network__detail-section">
-        <h4><Activity size={13} /> {t("network.detail.status")}</h4>
+      <details className="agent-network__tech-disclosure">
+        <summary className="agent-network__disclosure" title={optionsLabel} aria-label={optionsLabel}>
+          <SlidersHorizontal size={15} aria-hidden="true" />
+        </summary>
         <dl className="agent-network__keyvals">
-            <div>
-              <dt>{t("network.detail.currentTask")}</dt>
-              <dd className="agent-network__keyvals-wrap">
-                {currentTask}
-              </dd>
-            </div>
-          <div>
-            <dt>{t("network.detail.updated")}</dt>
-            <dd>{agent.updatedAt ? relativeTime(agent.updatedAt, now) : "—"}</dd>
-          </div>
           <div>
             <dt>{t("network.detail.communication")}</dt>
             <dd>{t("network.detail.commCount", { sent: sent.length, received: received.length })}</dd>
           </div>
+          {activity ? (
+            <div>
+              <dt>{t("network.detail.activity")}</dt>
+              <dd>{t("network.detail.activityLine", {
+                assistant: activity.assistantMessages,
+                reasoning: activity.reasoningMessages,
+                tool: activity.toolCalls,
+              })}</dd>
+            </div>
+          ) : null}
         </dl>
-      </section>
+        <div className="agent-network__tech-group">
+          <h4><Wrench size={13} /> {t("network.detail.availableTools")}</h4>
+          <ul className="agent-network__tool-list">
+            {profile.defaultTools.length === 0 ? (
+              <li className="agent-network__tool-chip">{t("network.detail.noMcpTools")}</li>
+            ) : (
+              profile.defaultTools.map((tool) => (
+                <li className="agent-network__tool-chip" key={tool} title={tool}>{toolLabelFor(tool, t)}</li>
+              ))
+            )}
+          </ul>
+        </div>
 
-      {/* ---- Activity summary — one compact line, not a stats block ---- */}
-      {activity ? (
-        <p className="agent-network__activity-line">
-          {t("network.detail.activityLine", {
-            assistant: activity.assistantMessages,
-            reasoning: activity.reasoningMessages,
-            tool: activity.toolCalls,
-          })}
-        </p>
-      ) : null}
-
-      {/* ---- Available tools — readable names; raw ids stay in technical details ---- */}
-      <DetailsSection className="agent-network__tools-tech" summary={t("network.detail.techDetails")}>
-        <h4><Wrench size={13} /> {t("network.detail.availableTools")}</h4>
-        <ul className="agent-network__tool-list">
-          {profile.defaultTools.length === 0 ? (
-            <li className="agent-network__tool-chip">{t("network.detail.noMcpTools")}</li>
-          ) : (
-            profile.defaultTools.map((tool) => (
-              <li className="agent-network__tool-chip" key={tool} title={tool}>{toolLabelFor(tool, t)}</li>
-            ))
-          )}
-        </ul>
-      </DetailsSection>
-
-      {/* ---- Display options — one disclosure for per-agent and global rules ---- */}
-      <DetailsSection className="agent-network__display-options" summary={t("network.detail.displayOptions")}>
-        <section className="agent-network__detail-section">
+        <div className="agent-network__tech-group">
           <h4><Filter size={13} /> {t("network.detail.displayFilters")}</h4>
           <FilterChipBar agentName={agent.name} filter={filter} onChange={onFilterChange} />
-        </section>
-        <section className="agent-network__detail-section">
+        </div>
+
+        <div className="agent-network__tech-group">
           <h4><Filter size={13} /> {t("network.detail.globalFilters")}</h4>
           <GlobalFilterList
             rules={messageFilters}
             onToggle={onSetMessageFilterEnabled}
             hiddenErrorsCount={hiddenErrorsCount}
           />
-        </section>
-        <DetailsSection className="agent-network__filter-tech" summary={t("network.detail.techDetails")}>
-          <ul className="agent-network__filter-tech-list">
-            {messageFilters.map((rule) => (
-              <li key={rule.id}>
-                <strong>{rule.name}</strong>
-                <span>{rule.description}</span>
-              </li>
-            ))}
-          </ul>
-        </DetailsSection>
-      </DetailsSection>
-
-      {/* ---- Sent ---- */}
-      <section className="agent-network__detail-section">
-        <h4><Send size={13} /> {t("network.detail.sent", { count: sent.length })}</h4>
-        <MessageList items={sent} now={now} dirField="to" emptyText={t("network.detail.noOutgoing")} />
-      </section>
-
-      {/* ---- Received ---- */}
-      <section className="agent-network__detail-section">
-        <h4><Inbox size={13} /> {t("network.detail.received", { count: received.length })}</h4>
-        <MessageList items={received} now={now} dirField="from" emptyText={t("network.detail.noIncoming")} />
-      </section>
+        </div>
+        {sent.length > 0 && (
+          <section className="agent-network__tech-group">
+            <h4><Send size={13} /> {t("network.detail.sent", { count: sent.length })}</h4>
+            <MessageList items={sent} now={now} dirField="to" emptyText={t("network.detail.noOutgoing")} />
+          </section>
+        )}
+        {received.length > 0 && (
+          <section className="agent-network__tech-group">
+            <h4><Inbox size={13} /> {t("network.detail.received", { count: received.length })}</h4>
+            <MessageList items={received} now={now} dirField="from" emptyText={t("network.detail.noIncoming")} />
+          </section>
+        )}
+      </details>
     </>
   );
 }
@@ -1113,7 +1127,7 @@ function EdgeDetail({ edge, now }: { edge: AgentEdge; now: number }) {
       <header className="agent-network__detail-title">
         <span className="agent-network__detail-avatar"><ArrowRight size={16} /></span>
         <h3>
-          {displayAgentName(edge.from, t)} <ArrowRight size={14} className="agent-network__detail-arrow" /> {displayAgentName(edge.to, t)}
+          {workspaceAgentName(edge.from, t)} <ArrowRight size={14} className="agent-network__detail-arrow" /> {workspaceAgentName(edge.to, t)}
         </h3>
       </header>
       <div className="agent-network__detail-badges">
@@ -1126,7 +1140,7 @@ function EdgeDetail({ edge, now }: { edge: AgentEdge; now: number }) {
           {edge.messages.map((m) => (
             <li className={`agent-network__msg agent-network__msg--${msgTypeKind(m.msgType)}`} key={m.id}>
               <header className="agent-network__msg-head">
-                <span className="agent-network__msg-type">{m.msgType ?? t("network.msg.fallback")}</span>
+                <span className="agent-network__msg-type">{msgTypeKind(m.msgType) === "delegate" ? t("network.legend.delegate") : msgTypeKind(m.msgType) === "result" ? t("network.legend.result") : t("network.msg.fallback")}</span>
                 <time>{relativeTime(m.timestamp, now)}</time>
               </header>
               <p>{m.content || <em>{t("network.msg.empty")}</em>}</p>
@@ -1159,9 +1173,9 @@ function MessageList({
         <li className={`agent-network__msg agent-network__msg--${msgTypeKind(m.msgType)}`} key={m.id}>
           <header className="agent-network__msg-head">
             <span className="agent-network__msg-route">
-              <strong>{displayAgentName(m[dirField], t)}</strong>
+              <strong>{workspaceAgentName(m[dirField], t)}</strong>
             </span>
-            <span className="agent-network__msg-type">{m.msgType ?? t("network.msg.fallback")}</span>
+            <span className="agent-network__msg-type">{msgTypeKind(m.msgType) === "delegate" ? t("network.legend.delegate") : msgTypeKind(m.msgType) === "result" ? t("network.legend.result") : t("network.msg.fallback")}</span>
             <time>{relativeTime(m.timestamp, now)}</time>
           </header>
           <p>

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { splitResultSections, type TaskRecord } from "@brainpilot/protocol";
 import { useT } from "../../i18n/useT";
 import { api } from "../../utils/api";
-import { displayAgentName } from "./agentName";
+import { workspaceAgentName } from "./agentName";
 
 // The parser lives in @brainpilot/protocol so the runtime's partial-handoff
 // check and this card cannot drift. Re-exported for callers/tests that import
@@ -111,7 +111,7 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
     ? task.reply ?? task.partial_reply ?? ""
     : task.partial_reply ?? task.reply ?? "";
   const sections = splitResultSections(source);
-  const agentName = displayAgentName(task.assigned_to, t);
+  const agentName = workspaceAgentName(task.assigned_to, t);
   const isBlocked = kind === "blocked";
   const isResumed = kind === "resumed" || collapsed;
   const resumeCount = task.resume_count ?? 1;
@@ -146,10 +146,10 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
         aria-label={t("chat.taskResult.finalLabel")}
       >
         <details>
-          <summary>
+          <summary aria-label={t("chat.taskResult.finalSummary")} title={t("chat.taskResult.finalSummary")}>
             <ChevronDown size={14} className="task-result__chevron" aria-hidden="true" />
             <span className="task-result__collapsed-text">
-              {t("chat.taskResult.finalSummary")}
+              {t("chat.taskResult.view")}
             </span>
           </summary>
           {body}
