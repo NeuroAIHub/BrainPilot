@@ -10,12 +10,11 @@ import { datasetErrorKey, datasetWorkspacePath } from "./datasetFeedback";
 import { StatusIcon } from "../primitives/StatusIcon";
 import {
   InstallationSegmented,
-  ResourceSearch,
   ResourceSelect,
   type ResourceInstallationFilter,
 } from "./ResourcePageChrome";
 import type { TranslateVars } from "../../i18n/translate";
-import "./resourceQuiet.css";
+import "./resourceClean.css";
 export { matchesDataset } from "./datasetDiscovery";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
@@ -100,12 +99,12 @@ export function DatasetEmptyState({
 }) {
   return (
     <div className="plugin-market__empty">
-      <Database size={32} aria-hidden="true" />
+      <Database size={22} strokeWidth={1.75} aria-hidden="true" />
       <strong>{title}</strong>
       {hint ? <p>{hint}</p> : null}
       {showReset ? (
-        <button className="plugin-card__button" onClick={onReset} type="button">
-          <FilterX size={16} aria-hidden="true" />
+        <button className="plugin-card__button plugin-card__button--ghost" onClick={onReset} type="button">
+          <FilterX size={15} strokeWidth={1.75} aria-hidden="true" />
           {resetLabel}
         </button>
       ) : null}
@@ -145,7 +144,7 @@ export function DatasetRow({
     : t("datasets.downloadShort");
   const downloadActionDisabled = !local && !active && (!entry.downloadAvailable || busy);
   return (
-    <article className="dataset-row dataset-row--quiet" role="listitem">
+    <article className="dataset-row dataset-row--clean" role="listitem">
       <div className="dataset-row__identity">
         <button className="dataset-title-button" onClick={onOpen} title={entry.name} type="button">{entry.name}</button>
         <span className="dataset-row__source" title={entry.provider}>{entry.provider}</span>
@@ -158,14 +157,14 @@ export function DatasetRow({
       <button
         aria-label={`${local ? t("datasets.openDownloaded") : actionLabel} · ${entry.name}`}
         aria-pressed={local ? true : undefined}
-        className={`plugin-card__button plugin-card__button--ghost dataset-row__action ${local ? "plugin-card__button--state" : ""}`}
+        className={`plugin-card__button ${local ? "plugin-card__button--state" : "plugin-card__button--ghost"}`}
         data-dataset-action={entry.id}
         disabled={downloadActionDisabled}
         onClick={onAction}
         title={local ? t("datasets.openDownloaded") : restricted ? t(`datasets.access.${entry.access}`) : actionLabel}
         type="button"
       >
-        {local ? <Check size={14} aria-hidden="true" /> : active ? null : <Download size={14} aria-hidden="true" />}
+        {local ? <Check size={14} strokeWidth={1.75} aria-hidden="true" /> : active ? <Loader2 className="is-spinning" size={14} strokeWidth={1.75} aria-hidden="true" /> : <Download size={14} strokeWidth={1.75} aria-hidden="true" />}
         {actionLabel}
       </button>
     </article>
@@ -218,8 +217,8 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
   }, [selected?.id, selected?.downloadAvailable, selectionId, requirementsKey, requirementsRefresh]);
   const errorMessage = (message: string) => message === t("datasets.copyFailed") ? message : t(datasetErrorKey(message));
   const datasetActions = (job: DatasetDownloadJob) => job.status === "completed" ? <>
-    {onOpenDataset ? <button className="plugin-card__button plugin-card__button--ghost" type="button" onClick={() => onOpenDataset(datasetWorkspacePath(job))}><FolderOpen size={16} aria-hidden="true" />{t("datasets.openFiles")}</button> : null}
-    {onUseDataset ? <button className="plugin-card__button" type="button" onClick={() => onUseDataset(datasetWorkspacePath(job))}><MessageSquarePlus size={16} aria-hidden="true" />{t("datasets.useInResearch")}</button> : null}
+    {onOpenDataset ? <button className="plugin-card__button plugin-card__button--ghost" type="button" onClick={() => onOpenDataset(datasetWorkspacePath(job))}><FolderOpen size={15} strokeWidth={1.75} aria-hidden="true" />{t("datasets.openFiles")}</button> : null}
+    {onUseDataset ? <button className="plugin-card__button" type="button" onClick={() => onUseDataset(datasetWorkspacePath(job))}><MessageSquarePlus size={15} strokeWidth={1.75} aria-hidden="true" />{t("datasets.useInResearch")}</button> : null}
   </> : null;
   const jobsByDataset = useMemo(() => latestDatasetJobsByDataset(jobs), [jobs]);
   const activeCount = jobs.filter((job) => job.status === "queued" || job.status === "downloading").length;
@@ -295,9 +294,9 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
     catch { setError(t("datasets.copyFailed")); }
   };
 
-  if (loading && catalog.length === 0) return <div className="plugin-market__empty" role="status"><Loader2 className="is-spinning" size={32} /><strong>{t("datasets.loading")}</strong></div>;
+  if (loading && catalog.length === 0) return <div className="plugin-market__empty" role="status"><Loader2 className="is-spinning" size={22} strokeWidth={1.75} aria-hidden="true" /><strong>{t("datasets.loading")}</strong></div>;
   return <>
-    <div className="plugin-market__filters plugin-market__filters--quiet dataset-filters">
+    <div className="plugin-market__filters--clean">
       <ResourceSelect
         label={t("datasets.domain")}
         value={domain}
@@ -305,7 +304,6 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
         onChange={setDomain}
       />
       <div className="plugin-market__filter-right">
-        <ResourceSearch ariaLabel={t("datasets.search")} onChange={(value) => onQueryChange?.(value)} placeholder={t("datasets.search")} value={query} />
         <InstallationSegmented
           onChange={setInstallationFilter}
           t={t}
@@ -319,7 +317,7 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
       <header><h3>{t("datasets.myDownloads")}</h3><span>{t("datasets.queueHint")}</span></header>
       {jobs.length === 0 ? <p>{t("datasets.noDownloads")}</p> : <div className="dataset-downloads__list">{jobs.map((job) => <article key={job.id}>
         <div><button className="dataset-title-button" onClick={() => showDetails(job.datasetId, job.selectionId ?? "full")} type="button">{job.datasetName}</button><small>{scopeLabel(job)}</small><span className={`plugin-card__state ${statusClass(job.status)}`}><StatusIcon status={statusIconKind(job.status)} />{t(`datasets.job.${job.status}`)}</span>{job.bytesDownloaded !== undefined ? <span>{formatBytes(job.bytesDownloaded)}{job.totalBytes ? ` / ${formatBytes(job.totalBytes)}` : ""}</span> : null}{job.error ? <p className="dataset-job-error">{errorMessage(job.error)}</p> : null}</div>
-        <div>{datasetActions(job)}<button className="plugin-card__button plugin-card__button--ghost" onClick={() => void copyPath(job)} type="button"><Copy size={16} aria-hidden="true" />{t(copied === job.id ? "datasets.copied" : "datasets.copyPath")}</button>{job.status === "queued" || job.status === "downloading" ? <button className="plugin-card__button plugin-card__button--ghost" disabled={busy} onClick={() => void cancel(job.id)} type="button"><X size={16} aria-hidden="true" />{t("datasets.cancel")}</button> : job.status === "failed" || job.status === "cancelled" ? <button className="plugin-card__button" onClick={() => showDetails(job.datasetId, job.selectionId ?? "full")} type="button"><RefreshCw size={16} aria-hidden="true" />{t("marketplace.retry")}</button> : null}</div>
+        <div>{datasetActions(job)}<button className="plugin-card__button plugin-card__button--ghost" onClick={() => void copyPath(job)} type="button"><Copy size={15} strokeWidth={1.75} aria-hidden="true" />{t(copied === job.id ? "datasets.copied" : "datasets.copyPath")}</button>{job.status === "queued" || job.status === "downloading" ? <button className="plugin-card__button plugin-card__button--ghost" disabled={busy} onClick={() => void cancel(job.id)} type="button"><X size={15} strokeWidth={1.75} aria-hidden="true" />{t("datasets.cancel")}</button> : job.status === "failed" || job.status === "cancelled" ? <button className="plugin-card__button" onClick={() => showDetails(job.datasetId, job.selectionId ?? "full")} type="button"><RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />{t("marketplace.retry")}</button> : null}</div>
       </article>)}</div>}
     </section> : null}
     {!loading && visible.length === 0 ? (
@@ -346,11 +344,11 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
       })}
     </div>
     {selected ? <div className="plugin-detail-layer" onMouseDown={(event) => { if (event.currentTarget === event.target) closeDetails(); }}>
-      <section ref={dialogRef} tabIndex={-1} aria-labelledby="dataset-detail-title" aria-modal="true" className="plugin-detail" role="dialog">
-        <header className="plugin-detail__header"><div className="plugin-card__icon plugin-card__icon--datasets"><Database size={24} /></div><div><span>{selected.provider}</span><h2 id="dataset-detail-title">{selected.name}</h2></div><button className="plugin-detail__close" onClick={closeDetails} title={t("marketplace.close")} type="button"><X size={17} /></button></header>
+      <section ref={dialogRef} tabIndex={-1} aria-labelledby="dataset-detail-title" aria-modal="true" className="plugin-detail plugin-detail--clean" role="dialog">
+        <header className="plugin-detail__header"><div className="plugin-card__icon plugin-card__icon--datasets"><Database size={19} strokeWidth={1.75} aria-hidden="true" /></div><div><span>{selected.provider}</span><h2 id="dataset-detail-title">{selected.name}</h2></div><button className="plugin-detail__close" onClick={closeDetails} aria-label={t("marketplace.close")} title={t("marketplace.close")} type="button"><X size={16} strokeWidth={1.75} aria-hidden="true" /></button></header>
         <div className="plugin-detail__body">
           {error ? <p role="alert" className="dataset-job-error">{error}</p> : null}
-          <section><h3>{t("datasets.about")}</h3>{chinese ? <><p>{summary(selected)}</p><details><summary>{t("datasets.englishNotes")}</summary><p>{selected.description}</p></details></> : <p>{selected.description}</p>}</section>
+          <section><h3>{t("datasets.about")}</h3>{chinese ? <><p>{summary(selected)}</p><details className="plugin-detail__disclosure"><summary>{t("datasets.englishNotes")}</summary><p>{selected.description}</p></details></> : <p>{selected.description}</p>}</section>
           {selected.researchQuestions?.length ? <section><h3>{t("datasets.researchQuestion")}</h3>{selected.researchQuestions.map((question) => <p key={question.en}>{chinese ? question.zh : question.en}</p>)}</section> : null}
           {selected.downloadOptions?.length ? <section className="dataset-selection"><h3>{t("datasets.downloadScope")}</h3><label><span className="sr-only">{t("datasets.downloadScope")}</span><select value={selectionId} onChange={(event) => setSelectionId(event.target.value)}>{selected.downloadOptions.map((option) => <option key={option.id} value={option.id}>{chinese ? option.labelZh : option.label}</option>)}<option value="full">{t("datasets.fullDataset")}{selected.size ? ` · ${selected.size}` : ""}</option></select></label><p>{selectedOption ? chinese ? selectedOption.descriptionZh : selectedOption.description : t("datasets.fullHint")}</p></section> : null}
           <dl className="plugin-detail__facts">
@@ -370,16 +368,16 @@ export function DatasetMarketplace({ query, onCount, onQueryChange, refreshSigna
             {checkedRequirements?.missing.length ? <>
               {checkedRequirements.tools.includes("datalad") ? <a href="https://handbook.datalad.org/en/latest/intro/installation.html" target="_blank" rel="noreferrer">{t("datasets.installHelp")} (DataLad / git-annex)</a> : <a href={selected.homepage} target="_blank" rel="noreferrer">{t("datasets.providerInstructions")}</a>}
             </> : null}
-            <button className="plugin-card__button plugin-card__button--ghost" type="button" onClick={() => setRequirementsRefresh((value) => value + 1)} disabled={!checkedRequirements}><RefreshCw size={16} aria-hidden="true" />{t("datasets.recheckTools")}</button>
+            <button className="plugin-card__button plugin-card__button--ghost" type="button" onClick={() => setRequirementsRefresh((value) => value + 1)} disabled={!checkedRequirements}><RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />{t("datasets.recheckTools")}</button>
           </section> : null}
-          <div className="plugin-detail__warning"><AlertTriangle size={16} /><span>{chinese ? selected.accessNoteZh ?? selected.accessNote : selected.accessNote}</span></div>
-          {selected.checksumUrl ? <a href={selected.checksumUrl} rel="noreferrer" target="_blank">{t("datasets.checksums")} <ExternalLink size={12} /></a> : null}
+          <div className="plugin-detail__warning"><AlertTriangle size={15} strokeWidth={1.75} aria-hidden="true" /><span>{chinese ? selected.accessNoteZh ?? selected.accessNote : selected.accessNote}</span></div>
+          {selected.checksumUrl ? <a className="dataset-external-link" href={selected.checksumUrl} rel="noreferrer" target="_blank">{t("datasets.checksums")} <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" /></a> : null}
           {selected.citation ? <section><h3>{t("datasets.citation")}</h3><p>{selected.citation}</p></section> : null}
-          {selected.downloadCommand ? <details><summary>{t("datasets.downloadCommand")}</summary><code className="dataset-download-command">{selected.downloadCommand}</code></details> : null}
+          {selected.downloadCommand ? <details className="plugin-detail__disclosure"><summary>{t("datasets.downloadCommand")}</summary><code className="dataset-download-command">{selected.downloadCommand}</code></details> : null}
           {selected.credentialFields?.length ? <section className="dataset-credentials"><h3>{t("datasets.credentials")}</h3><p>{t("datasets.credentialsHint")}</p>{selected.credentialFields.map((field) => <label key={field.id}><span>{field.label}{field.required ? " *" : ""}</span><input autoComplete="off" onChange={(event) => setCredentials((current) => ({ ...current, [field.id]: event.target.value }))} type={field.secret ? "password" : "text"} value={credentials[field.id] ?? ""} />{field.help ? <small>{field.help}</small> : null}</label>)}</section> : null}
-          {selectedJob ? <section><h3>{t("datasets.downloadStatus")}</h3><p className={`plugin-card__state ${statusClass(selectedJob.status)}`}><StatusIcon status={statusIconKind(selectedJob.status)} />{t(`datasets.job.${selectedJob.status}`)}</p>{selectedJob.bytesDownloaded !== undefined ? <p>{formatBytes(selectedJob.bytesDownloaded)}{selectedJob.totalBytes ? ` / ${formatBytes(selectedJob.totalBytes)}` : ""}</p> : null}{selectedJob.error ? <p className="dataset-job-error">{errorMessage(selectedJob.error)}</p> : null}<p>{selectedJob.targetDir}</p>{datasetActions(selectedJob)}<button className="plugin-card__button plugin-card__button--ghost" onClick={() => void copyPath(selectedJob)} type="button"><Copy size={16} aria-hidden="true" />{t(copied === selectedJob.id ? "datasets.copied" : "datasets.copyPath")}</button></section> : null}
+          {selectedJob ? <section><h3>{t("datasets.downloadStatus")}</h3><p className={`plugin-card__state ${statusClass(selectedJob.status)}`}><StatusIcon status={statusIconKind(selectedJob.status)} />{t(`datasets.job.${selectedJob.status}`)}</p>{selectedJob.bytesDownloaded !== undefined ? <p>{formatBytes(selectedJob.bytesDownloaded)}{selectedJob.totalBytes ? ` / ${formatBytes(selectedJob.totalBytes)}` : ""}</p> : null}{selectedJob.error ? <p className="dataset-job-error">{errorMessage(selectedJob.error)}</p> : null}<p className="dataset-job-path">{selectedJob.targetDir}</p>{datasetActions(selectedJob)}<button className="plugin-card__button plugin-card__button--ghost" onClick={() => void copyPath(selectedJob)} type="button"><Copy size={15} strokeWidth={1.75} aria-hidden="true" />{t(copied === selectedJob.id ? "datasets.copied" : "datasets.copyPath")}</button></section> : null}
         </div>
-        <footer className="plugin-detail__actions">{selected ? <><a className="plugin-card__button plugin-card__button--ghost" href={selected.homepage} rel="noreferrer" target="_blank">{t("datasets.openProvider")} <ExternalLink size={13} /></a>{selectedJob?.status === "queued" || selectedJob?.status === "downloading" ? <button className="plugin-card__button" disabled={busy} onClick={() => void cancel(selectedJob.id)} type="button"><X size={16} aria-hidden="true" />{t("datasets.cancel")}</button> : selected.downloadAvailable ? <button className="plugin-card__button" disabled={busy || !checkedRequirements || Boolean(checkedRequirements.error) || checkedRequirements.missing.length > 0 || !hasRequiredDatasetCredentials(selected, credentials)} onClick={() => void start(selected)} type="button"><Download size={16} aria-hidden="true" />{t(selectedJob?.status === "completed" ? "datasets.runAgain" : "datasets.startDownload")}</button> : null}</> : <button className="plugin-card__button" onClick={closeDetails} type="button"><X size={16} aria-hidden="true" />{t("marketplace.close")}</button>}</footer>
+        <footer className="plugin-detail__actions">{selected ? <><a className="plugin-card__button plugin-card__button--ghost" href={selected.homepage} rel="noreferrer" target="_blank">{t("datasets.openProvider")} <ExternalLink size={13} strokeWidth={1.75} aria-hidden="true" /></a>{selectedJob?.status === "queued" || selectedJob?.status === "downloading" ? <button className="plugin-card__button" disabled={busy} onClick={() => void cancel(selectedJob.id)} type="button"><X size={15} strokeWidth={1.75} aria-hidden="true" />{t("datasets.cancel")}</button> : selected.downloadAvailable ? <button className="plugin-card__button" disabled={busy || !checkedRequirements || Boolean(checkedRequirements.error) || checkedRequirements.missing.length > 0 || !hasRequiredDatasetCredentials(selected, credentials)} onClick={() => void start(selected)} type="button"><Download size={15} strokeWidth={1.75} aria-hidden="true" />{t(selectedJob?.status === "completed" ? "datasets.runAgain" : "datasets.startDownload")}</button> : null}</> : <button className="plugin-card__button" onClick={closeDetails} type="button"><X size={15} strokeWidth={1.75} aria-hidden="true" />{t("marketplace.close")}</button>}</footer>
       </section>
     </div> : null}
   </>;

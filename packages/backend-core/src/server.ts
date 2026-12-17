@@ -64,6 +64,7 @@ export function buildServerOrchestrator(
   return (
     options.orchestrator ??
     createOrchestrator({
+      env: options.env,
       // Pass the mode explicitly when set (the `brainpilot up` CLI does) so a
       // stray BP_RUNTIME_URL/BP_MODE in the environment can't silently flip a
       // local source-launch into static/docker. When omitted, createOrchestrator
@@ -89,7 +90,7 @@ export function resolveServerKbRoot(
   if (options.kbRoot) return options.kbRoot;
   const runtimeEnv = options.env ?? process.env;
   const mode = options.mode ?? resolveOrchestratorMode(runtimeEnv);
-  const dynamic = ["1", "true", "yes"].includes((runtimeEnv.BP_DYNAMIC ?? "").toLowerCase());
+  const dynamic = ["1", "true", "yes"].includes((runtimeEnv.BP_DYNAMIC ?? "").trim().toLowerCase());
   if (mode !== "docker" || dynamic) return undefined;
   const dataDir = resolve(
     options.dataDir ?? runtimeEnv.BP_DATA_DIR ?? "./brainpilot",
@@ -108,7 +109,7 @@ export function resolveServerKbManagementEnabled(
     return !["0", "false", "no"].includes(explicit.toLowerCase());
   }
   const dynamic = options.env?.BP_DYNAMIC ?? process.env.BP_DYNAMIC ?? "";
-  return !["1", "true", "yes"].includes(dynamic.toLowerCase());
+  return !["1", "true", "yes"].includes(dynamic.trim().toLowerCase());
 }
 
 export async function startServer(
@@ -128,6 +129,10 @@ export async function startServer(
 
   const app = createApp({
     orchestrator,
+    trustedGatewayIps: options.trustedGatewayIps,
+    publicOrigins: options.publicOrigins,
+    localForwarderIps: options.localForwarderIps,
+    providerProbeTimeoutMs: options.providerProbeTimeoutMs,
     dataDir: options.dataDir,
     kbManagementEnabled,
     ...(kbRoot ? { kbRoot } : {}),
@@ -160,7 +165,7 @@ export async function startServer(
     // ignore — env projection is a convenience, not a startup gate
   }
 
-  if (options.eager) {
+  if (options.eager && !("perUser" in orchestrator && orchestrator.perUser === true)) {
     await orchestrator.ensureRuntime();
   }
 

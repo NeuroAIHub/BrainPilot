@@ -20,7 +20,7 @@ export function ComposerSendButton({ sessionId, canSend, label }: ComposerSendBu
   const [draft] = useDraft(sessionId);
   return (
     <IconButton disabled={!canSend || !draft.trim()} label={label} type="submit" variant="strong">
-      <ArrowUp size={18} />
+      <ArrowUp size={18} strokeWidth={1.75} />
     </IconButton>
   );
 }

@@ -1,6 +1,6 @@
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
-import { Bot, CircleAlert, Hand, Paperclip, Settings2, Square, X } from "lucide-react";
+import { BookOpen, Bot, CircleAlert, Hand, MapPin, Paperclip, ScanLine, Settings2, Square, Waves, X } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AskUserView, ChatMessage, ThinkingLevel } from "../../contracts/backend";
 import { useSandbox } from "../../contexts/SandboxContext";
@@ -11,13 +11,15 @@ import { writeRecoveryDraft } from "../../contexts/errorRecovery";
 import { applyMessageFilters } from "../../contexts/messageFilters";
 import { runningToastLabel } from "../../contexts/runningToast";
 import { useT } from "../../i18n/useT";
+import { usePreferences } from "../../contexts/PreferencesContext";
 import { runtimeConfig } from "../../config";
-import { api, isUploadAbortError, uploadSizeError, type UploadProgress } from "../../utils/api";
+import { api, isUploadAbortError, uploadSizeError, type UploadProgress, DEFAULT_UPLOAD_MAX_BYTES, formatUploadSize } from "../../utils/api";
 import { IconButton } from "../primitives/IconButton";
 import { isUntitledSessionTitle } from "../shell/sessionDisplay";
 import { UploadProgressBar } from "../primitives/UploadProgressBar";
 import { useRetryFocus, type RememberRetryFocus, type RetryFocusResource } from "../primitives/useRetryFocus";
 import { AskUserComposer } from "./AskUserComposer";
+import { workspaceAgentName } from "./agentName";
 import {
   attachmentStore,
   deleteScopedAttachmentFile,
@@ -32,6 +34,7 @@ import { ComposerSendButton } from "./ComposerSendButton";
 import { ComposerSendTools } from "./ComposerSendTools";
 import { SessionResourcesControl, SessionToolTogglesControl } from "./SessionQuickControls";
 import { ResourceChip } from "./ResourceChip";
+import { RunProgress } from "./RunProgress";
 import {
   emptyResourceSelection,
   resourcesForRequest,
@@ -56,7 +59,15 @@ import { selectActiveScripts } from "./runningScripts";
 import { resolveComposerProviderNotice, type ProviderListPhase } from "./noProviderBanner";
 import { resolveComposerStatus, SENT_WAIT_SLOW_MS } from "./composerStatus";
 import { reduceSentWait, type SentWaitState } from "./sentWait";
-import { DEFAULT_SUGGESTION_ICONS, DEFAULT_SUGGESTION_KEYS } from "./defaultSuggestions";
+import { DEFAULT_SUGGESTION_KEYS } from "./defaultSuggestions";
+
+const EXAMPLE_ENTRY_META = [
+  { icon: MapPin, shortKey: "chat.suggestion.short.1" },
+  { icon: Waves, shortKey: "chat.suggestion.short.2" },
+  { icon: ScanLine, shortKey: "chat.suggestion.short.3" },
+  { icon: BookOpen, shortKey: "chat.suggestion.short.4" },
+] as const;
+import { shouldClearQueuedPromptsForSession } from "./queuedPromptState";
 import { OnboardingCard } from "./OnboardingCard";
 import {
   providerNoticeVisible,
@@ -277,6 +288,7 @@ export function HistoryLoadNotice({
 
 export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, onOpenSettings }: PromptComposerProps = {}) {
   const t = useT();
+  const { language } = usePreferences();
   const [suggestedTasks, setSuggestedTasks] = useState<string[]>([]);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
   // 可用命令（已通过真实 API 测试 /context ✅ /cost ✅；/compact 由 SDK 内置 ✅）
@@ -315,11 +327,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages } = useSessions();
+  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages, wrapUpTarget, wrapUpNotice } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   // The runtime MCP probe runs only while the resource popover is open.
   const [resourcesOpen, setResourcesOpen] = useState(false);
-  const resourceCatalog = useSessionResourcesCatalog(undefined, resourcesOpen, sandboxStatus === "running");
+  const resourceCatalog = useSessionResourcesCatalog(
+    undefined,
+    resourcesOpen,
+    sandboxStatus === "running",
+    {
+      name: t("chat.resources.localKnowledgeBase.name"),
+      description: t("chat.resources.localKnowledgeBase.description"),
+    },
+    language,
+    t("chat.resources.unsupported"),
+  );
   const [resourceSelection, setResourceSelection] = useState<SessionResourceSelection>(emptyResourceSelection);
   const [resourcesDirty, setResourcesDirty] = useState(false);
   const [resourceChipsExpanded, setResourceChipsExpanded] = useState(false);
@@ -609,6 +631,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
 
   const hasMessages = visibleMessages.length > 0;
 
+  // Check whether we're waiting for history to load on an existing session.
+  // When entering an existing (non-draft) session, don't show the h1/suggestions/onboarding
+  // layout until we know whether the history is empty or populated.
+  const pendingHistory = Boolean(
+    currentSession &&
+    !isDraft &&
+    !hasMessages &&
+    (!isConnected || historyLoadError || isRefreshingMessages)
+  );
+
   // P0-1: three-step first-run guide. Step 1 follows the provider-profile list,
   // step 2 follows any session/message (not only the current one), step 3 is
   // explanatory. The card owns the empty first screen only; once a transcript
@@ -676,16 +708,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   // trace agent (it self-records continuously and isn't "the user's task"),
   // matching the runtime's run-active aggregation (#76).
   const workingAgentNames = useMemo(
-    () => agents.filter((a) => a.status === "running" && a.name !== "trace").map((a) => a.name),
-    [agents],
+    () => agents.filter((a) => a.status === "running" && a.name !== "trace").map((a) => workspaceAgentName(a.name, t)),
+    [agents, t],
   );
   // Prefer the principal when multiple provider calls are backing off: this is
   // the existing user-facing "principal is working" bubble requested by #365.
   const retryingAgent = useMemo(() => {
     const working = agents.filter((a) => a.status === "running" && a.name !== "trace" && a.retry);
     const agent = working.find((a) => a.name === "principal") ?? working[0];
-    return agent?.retry ? { name: agent.name, ...agent.retry } : undefined;
-  }, [agents]);
+    return agent?.retry ? { name: workspaceAgentName(agent.name, t), ...agent.retry } : undefined;
+  }, [agents, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -703,10 +735,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   // Built-in cards get one task-specific glyph each; host-provided suggestions
   // keep the neutral assistant icon because their subject is unknown.
   const displayedSuggestions = suggestedTasks.length > 0
-    ? suggestedTasks.map((task) => ({ task, Icon: Bot }))
+    ? suggestedTasks.map((task) => ({ task, short: task, Icon: Bot }))
     : DEFAULT_SUGGESTION_KEYS.map((key, index) => ({
         task: t(key),
-        Icon: DEFAULT_SUGGESTION_ICONS[index] ?? Bot,
+        short: t(EXAMPLE_ENTRY_META[index]?.shortKey ?? key),
+        Icon: EXAMPLE_ENTRY_META[index]?.icon ?? Bot,
       }));
 
   // Load runtime-confirmed MCP servers for `@` mention candidates, including
@@ -894,11 +927,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   }, [messages, sessionId]);
 
   useEffect(() => {
-    if (!sessionId || !shouldClearQueuedPrompts(runActive)) return;
+    if (!sessionId || !shouldClearQueuedPromptsForSession(runActive, workActive)) return;
     setQueuedPromptsBySession((current) => (current[sessionId]?.length
       ? { ...current, [sessionId]: [] }
       : current));
-  }, [runActive, sessionId]);
+  }, [runActive, workActive, sessionId]);
 
   const latestTimedTurn = useMemo(() => latestDurableUserTurn(messages), [messages]);
 
@@ -1307,7 +1340,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     draftModelUnavailable,
     sandboxRunning: sandboxStatus === "running",
     isConnected,
-    reconnecting: currentSession?.id
+    reconnecting: !isConnected && currentSession?.id
       ? everConnectedSessionsRef.current.has(currentSession.id)
       : false,
     awaitingFirstEvent: sentWaitActive,
@@ -1320,12 +1353,13 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   };
 
   const recoveryBusy = !canSend || workActive?.active === true;
+  const showEmptyLayout = !hasMessages && !pendingHistory;
   return (
     <section
       ref={promptRegionRef}
       className={`prompt-home ${hasMessages ? "prompt-home--active" : ""}`}
-      aria-labelledby={hasMessages ? undefined : "prompt-heading"}
-      aria-label={hasMessages ? t(askTakeover ? "chat.awaitingAnswer" : "chat.aria.newPrompt") : undefined}
+      aria-labelledby={showEmptyLayout ? "prompt-heading" : undefined}
+      aria-label={hasMessages ? t(askTakeover ? "chat.awaitingAnswer" : "chat.aria.newPrompt") : showEmptyLayout ? undefined : t("chat.aria.newPrompt")}
       tabIndex={-1}
     >
       <div className="prompt-home__inner">
@@ -1408,7 +1442,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           </div>
         ) : null}
 
-        {hasMessages ? null : (
+        {showEmptyLayout ? (
           <h1 id="prompt-heading">
             {currentSession
               ? isUntitledSessionTitle(currentSession.title)
@@ -1416,9 +1450,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                 : currentSession.title
               : t("chat.heading")}
           </h1>
-        )}
+        ) : null}
 
-        {onboarding.visible ? (
+        {showEmptyLayout && onboarding.visible ? (
           <OnboardingCard
             steps={onboarding.steps}
             onAddProvider={(trigger) => onOpenProviderSettings?.(trigger)}
@@ -1467,17 +1501,19 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             </span>
             {hasActiveScripts ? null : (
               <div className="agent-running-toast__actions">
-                <button
-                  className="agent-running-toast__wrap-up"
-                  type="button"
-                  onClick={() => void wrapUpCurrent()}
-                  disabled={isWrappingUp || isInterrupting}
-                  aria-label={t("chat.aria.wrapUp")}
-                  title={t("chat.aria.wrapUp")}
-                >
-                  <Hand size={10} aria-hidden="true" />
-                  <span>{isWrappingUp ? t("chat.wrappingUp") : t("chat.wrapUp")}</span>
-                </button>
+                {wrapUpTarget && isConnected && !historyLoadError && !askTakeover ? (
+                  <button
+                    className="agent-running-toast__wrap-up"
+                    type="button"
+                    onClick={() => void wrapUpCurrent(wrapUpTarget.id)}
+                    disabled={isWrappingUp || isInterrupting}
+                    aria-label={t("chat.aria.wrapUpTarget", { name: workspaceAgentName(wrapUpTarget.name, t) })}
+                    title={t("chat.aria.wrapUpTarget", { name: workspaceAgentName(wrapUpTarget.name, t) })}
+                  >
+                    <Hand size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{isWrappingUp ? t("chat.wrappingUp") : t("chat.wrapUpTarget", { name: workspaceAgentName(wrapUpTarget.name, t) })}</span>
+                  </button>
+                ) : null}
                 <button
                   className="agent-running-toast__stop"
                   type="button"
@@ -1486,7 +1522,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                   aria-label={t("chat.aria.stop")}
                   title={t("chat.aria.stop")}
                 >
-                  <Square size={10} fill="currentColor" />
+                  <Square size={12} strokeWidth={1.75} fill="currentColor" aria-hidden="true" />
                   <span>{isInterrupting ? t("chat.stoppingTask") : t("chat.stopTask")}</span>
                 </button>
               </div>
@@ -1502,6 +1538,13 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           isStoppingTask={isInterrupting}
           stoppingToolIds={interruptingToolIds}
         />
+
+        {(wrapUpNotice || (!isConnected && currentSession?.id && everConnectedSessionsRef.current.has(currentSession.id))) ? (
+          <RunProgress
+            notice={wrapUpNotice}
+            reconnecting={!isConnected && currentSession?.id !== undefined && everConnectedSessionsRef.current.has(currentSession.id)}
+          />
+        ) : null}
 
         {queuedPrompts.length > 0 ? (
           <div className="composer-queue" role="status" aria-live="polite">
@@ -1574,7 +1617,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           {attachments.length > 0 || uploadState ? (
             <div className="composer__attachments" aria-label={t("chat.aria.attachFile")}>
               <span className="composer__attachments-label">
-                <Paperclip size={11} />
+                <Paperclip size={12} strokeWidth={1.75} />
                 {t("chat.attachments.label")}
               </span>
               {attachments.map((attachment) => (
@@ -1586,7 +1629,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                       alt=""
                     />
                   ) : (
-                    <Paperclip size={12} />
+                    <Paperclip size={14} strokeWidth={1.75} />
                   )}
                   <span className="composer__chip-name">{attachment.name}</span>
                   <button
@@ -1599,7 +1642,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                         || pendingUploadKeysRef.current.has(attachmentOperationKey(sessionId, attachment.name))
                       : true}
                   >
-                    <X size={12} />
+                    <X size={14} strokeWidth={1.75} />
                   </button>
                 </span>
               ))}
@@ -1645,10 +1688,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               />
               <IconButton
                 label={t("chat.aria.attachFile")}
+                title={t("chat.upload.hint", { limit: formatUploadSize(DEFAULT_UPLOAD_MAX_BYTES) })}
                 onClick={() => fileInputRef.current?.click()}
                 disabled={!currentSandbox}
               >
-                <Paperclip size={17} />
+                <Paperclip size={16} strokeWidth={1.75} />
               </IconButton>
               <SessionResourcesControl
                 catalog={resourceCatalog}
@@ -1666,10 +1710,12 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               {onOpenSettings ? (
                 <button
                   className="composer-quick-link"
+                  aria-label={t("chat.resources.moreSettings")}
+                  title={t("chat.resources.moreSettings")}
                   onClick={(event) => onOpenSettings("mcp", event.currentTarget)}
                   type="button"
                 >
-                  {t("chat.resources.moreSettings")}
+                  <Settings2 size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               ) : null}
               {SHOW_SLASH_COMMANDS && slashCommands.length > 0 && (
@@ -1723,7 +1769,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                     onClick={(event) => onOpenProviderSettings(event.currentTarget)}
                     type="button"
                   >
-                    <Settings2 size={14} aria-hidden="true" />
+                    <Settings2 size={16} strokeWidth={1.75} aria-hidden="true" />
                     <span className="provider-model-control__model is-placeholder">{t("chat.noProvider.cta")}</span>
                   </button>
                 ) : (
@@ -1767,11 +1813,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           </div>
         ))}
 
-        {!hasMessages && displayedSuggestions.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
-          {displayedSuggestions.map(({ task, Icon }) => (
-            <button className="suggestion-row" disabled={!sessionId} key={task} onClick={() => setDraftFor(task)} type="button">
-              <Icon aria-hidden="true" size={15} />
-              <span>{task}</span>
+        {showEmptyLayout && displayedSuggestions.length > 0 ? <div className="suggestions" aria-label={t("chat.aria.suggested")}>
+          {displayedSuggestions.map(({ task, short, Icon }) => (
+            <button
+              aria-label={task}
+              className="suggestion-row"
+              disabled={!sessionId}
+              key={task}
+              onClick={() => setDraftFor(task)}
+              title={task}
+              type="button"
+            >
+              <span className="suggestion-row__icon">
+                <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
+              </span>
+              <span className="suggestion-row__label">{short}</span>
             </button>
           ))}
         </div> : null}

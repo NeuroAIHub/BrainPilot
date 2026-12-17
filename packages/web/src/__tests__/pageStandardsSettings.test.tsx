@@ -174,17 +174,18 @@ describe.each(["zh-CN", "en-US"] as const)("Settings page standard (%s)", (loc) 
   });
 });
 
-describe("Settings tools technical details", () => {
-  it("shows raw built-in identifiers only inside the single technical disclosure", () => {
-    locale.current = "zh-CN";
+describe.each(["zh-CN", "en-US"] as const)("Settings built-in tools (%s)", (loc) => {
+  it("exposes three readable labels and prevents edits until settings load", () => {
+    locale.current = loc;
     const html = render("mcp");
-    expect((html.match(/<details\b/g) ?? []).length).toBe(1);
     const visible = textOutsideDetails(html);
-    const details = detailsText(html);
-    expect(visible).not.toMatch(/skill_search|get_domain_knowledge_local/);
-    expect(details).toContain("skill_search");
-    expect(details).toContain(translate(locale.current, "settings.builtinTools.tool.skill_search.title"));
-    expect(visible).not.toMatch(/KB_source\.json|search_papers_local|\bMCP\b/i);
-    expect(details).not.toMatch(/KB_source\.json|search_papers_local|\bMCP\b/i);
+    for (const name of ["skill_search", "get_domain_knowledge_local", "search_papers_local"]) {
+      expect(visible).toContain(translate(loc, `settings.builtinTools.tool.${name}.title`));
+      expect(visible).toContain(translate(loc, `settings.builtinTools.tool.${name}.desc`));
+    }
+    const checkboxes = html.match(/<input[^>]+type="checkbox"[^>]*>/g) ?? [];
+    expect(checkboxes).toHaveLength(3);
+    for (const input of checkboxes) expect(input).toContain("disabled");
+    expect(userFacingText(html)).not.toMatch(/skill_search|get_domain_knowledge_local|KB_source\.json|search_papers_local|\bMCP\b/i);
   });
 });

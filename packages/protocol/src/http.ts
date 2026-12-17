@@ -268,8 +268,10 @@ export type InterruptToolResponse = z.infer<typeof InterruptToolResponseSchema>;
  */
 export const WrapUpAgentRequestSchema = z.object({
   /** Optional task to wrap up; defaults to the agent's oldest pending task. */
-  task_id: z.string().optional(),
-});
+  task_id: z.string().regex(/^\S+$/).optional(),
+  /** Pin the task generation. An initial assignment has generation zero. */
+  resume_count: z.number().int().nonnegative().optional(),
+}).strict().refine((body) => body.resume_count === undefined || body.task_id !== undefined);
 export type WrapUpAgentRequest = z.infer<typeof WrapUpAgentRequestSchema>;
 
 export const WrapUpAgentResponseSchema = z.object({

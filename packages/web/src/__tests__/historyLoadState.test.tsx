@@ -462,8 +462,7 @@ describe("history loading is owned by the session that requested it", () => {
       ]);
       const renderer = await mount();
       try {
-        // Hydrate s2 as well, then come back to s1: re-selecting an already
-        // hydrated session issues no new read, so it has nothing to wait for.
+        // Visit both sessions and let their history reads finish.
         await act(async () => {
           value().selectSession("s2");
         });
@@ -489,8 +488,7 @@ describe("history loading is owned by the session that requested it", () => {
         });
         await flush();
         expect(target === "draft" ? value().isDraft : value().currentSession?.id === "s2").toBe(true);
-        // Immediately after the switch: the scope on screen has no read of its
-        // own, so it is idle even though s1's refresh is still in flight.
+        // The new scope has settled independently of s1's outstanding read.
         expect(value().isRefreshingMessages).toBe(false);
 
         abandoned.resolve(history([textEvent("m1", "from s1")]));
@@ -537,13 +535,20 @@ describe("history loading is owned by the session that requested it", () => {
       await flush();
       expect(value().isRefreshingMessages).toBe(true);
 
-      // Away to s2 and back: the former request is cancelled immediately.
+      // Keep the actual s1 signal; the latest call after switching is s2's catch-up.
+      const abandonedRead = mocks.getHistory.mock.lastCall!;
+      expect(abandonedRead[0]).toBe("s1");
+      expect(abandonedRead[1].signal.aborted).toBe(false);
+      const readsBeforeSwitch = mocks.getHistory.mock.calls.length;
       await act(async () => {
         value().selectSession("s2");
       });
       await flush();
       expect(value().isRefreshingMessages).toBe(false);
-      expect(mocks.getHistory.mock.lastCall?.[1]?.signal.aborted).toBe(true);
+      expect(abandonedRead[1].signal.aborted).toBe(true);
+      expect(mocks.getHistory.mock.calls.length).toBeGreaterThan(readsBeforeSwitch);
+      expect(mocks.getHistory.mock.lastCall?.[0]).toBe("s2");
+      expect(mocks.getHistory.mock.lastCall?.[1].signal.aborted).toBe(false);
       await act(async () => {
         value().selectSession("s1");
       });

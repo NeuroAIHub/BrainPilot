@@ -26,11 +26,11 @@ export function AskUserCard({ view }: AskUserCardProps) {
     return (
       <div className="ask-user ask-user--submitting" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
-          <HelpCircle size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
+          <HelpCircle size={16} strokeWidth={1.75} className="ask-user__icon" aria-hidden="true" />
+          <span className="ask-user__agent">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
-        <p className="ask-user__submitting">{t("chat.ask.submitting", { answer: view.answer ?? "" })}</p>
+        <p className="ask-user__status">{t("chat.ask.submitting", { answer: view.answer ?? "" })}</p>
       </div>
     );
   }
@@ -39,11 +39,11 @@ export function AskUserCard({ view }: AskUserCardProps) {
     return (
       <div className="ask-user ask-user--cancelled" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
-          <XCircle size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
+          <XCircle size={16} strokeWidth={1.75} className="ask-user__icon" aria-hidden="true" />
+          <span className="ask-user__agent">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
-        <p className="ask-user__cancelled">
+        <p className="ask-user__status ask-user__status--error">
           {t(
             view.cancellationReason === "expired" || view.cancellationReason === "stale"
               ? "chat.ask.expired"
@@ -58,8 +58,8 @@ export function AskUserCard({ view }: AskUserCardProps) {
     return (
       <div className="ask-user ask-user--answered" data-testid="ask-user" data-request-id={view.requestId}>
         <div className="ask-user__head">
-          <CheckCircle2 size={15} className="ask-user__icon" aria-hidden="true" />
-          <span className="ask-user__title">{displayAgentName(view.agent, t)}</span>
+          <CheckCircle2 size={16} strokeWidth={1.75} className="ask-user__icon ask-user__icon--success" aria-hidden="true" />
+          <span className="ask-user__agent">{displayAgentName(view.agent, t)}</span>
         </div>
         <p className="ask-user__question">{view.question}</p>
         <p className="ask-user__answer">{t("chat.ask.answered", { answer: view.answer ?? "" })}</p>
@@ -68,27 +68,28 @@ export function AskUserCard({ view }: AskUserCardProps) {
   }
 
   return (
-    <div className="ask-user" data-testid="ask-user" data-request-id={view.requestId}>
-      <div className="ask-user__head">
-        <HelpCircle size={15} className="ask-user__icon" aria-hidden="true" />
-        <span className="ask-user__title">{t("chat.ask.title")}</span>
+    <details className="ask-user ask-user--pending" data-testid="ask-user" data-request-id={view.requestId}>
+      <summary className="ask-user__head">
+        <HelpCircle size={16} strokeWidth={1.75} className="ask-user__icon" aria-hidden="true" />
+        <span className="ask-user__label">{t("chat.ask.title")}</span>
         <span className="ask-user__agent">{displayAgentName(view.agent, t)}</span>
-      </div>
+      </summary>
+
       <p className="ask-user__question">{view.question}</p>
 
       {view.options && view.options.length > 0 ? (
-        <ul className="ask-user__options ask-user__options--record">
+        <ul className="ask-user__options">
           {view.options.map((option, index) => (
-            <li key={`${view.requestId}-${index}`} className="ask-user__option-record">
+            <li key={`${view.requestId}-${index}`} className="ask-user__option ask-user__option-record">
               {option}
             </li>
           ))}
         </ul>
       ) : null}
 
-      <p className="ask-user__pending">
-        {t(view.allowFreeText === false ? "chat.ask.pending.optionsOnly" : "chat.ask.pending.withFreeText")}
+      <p className="ask-user__note ask-user__pending">
+        {t("chat.ask.pendingInComposer")}
       </p>
-    </div>
+    </details>
   );
 }

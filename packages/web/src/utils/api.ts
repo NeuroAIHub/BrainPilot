@@ -100,6 +100,8 @@ export interface SkillCatalogEntry {
   source: "builtin" | "installed";
   category: string;
   library: "skills" | "router";
+  version?: string;
+  definitionHash?: string;
 }
 
 export interface DatasetCatalogEntry {
@@ -551,6 +553,24 @@ export interface KbEnvironment {
   probedAt: number | null;
 }
 
+/**
+ * The only 409 outcomes the wrap-up endpoint is allowed to treat as a
+ * business result rather than an error: there was nothing deliverable left to
+ * wrap. Every other failure stays a failure.
+ */
+export type WrapUpBusinessReason = "no_pending_task" | "already_completed" | "not_running";
+
+export function isWrapUpBusinessReason(reason: unknown): reason is WrapUpBusinessReason {
+  return reason === "no_pending_task" || reason === "already_completed" || reason === "not_running";
+}
+
+/** Response body of POST /sessions/:id/agents/:name/wrap-up. */
+export interface WrapUpAgentApiResponse {
+  wrapped: boolean;
+  task_id?: string;
+  reason?: WrapUpBusinessReason;
+}
+
 export const api = {
   async getVersion(): Promise<{ version: string }> {
     if (runtimeConfig.useMockBackend) {
@@ -939,25 +959,55 @@ export const api = {
     /**
      * Soft early delivery for one expert. The runtime keeps the running turn,
      * makes the next step final, and returns the task as partial.
+     *
+     * `taskId` + `resumeCount` pin the exact task generation observed at
+     * render time, so a stale click can never wrap a newer generation. Only
+     * the three typed 409 outcomes are business results (returned, not
+     * thrown); every other non-2xx response stays a real failure.
      */
     async wrapUp(
       sessionId: string,
       agent: string,
       taskId?: string,
-    ): Promise<{ wrapped: boolean; task_id?: string; reason?: string }> {
+      resumeCount?: number,
+    ): Promise<WrapUpAgentApiResponse> {
       if (runtimeConfig.useMockBackend) {
-        return { wrapped: true };
+        return { wrapped: true, ...(taskId ? { task_id: taskId } : {}) };
       }
-      return handleJson<{ wrapped: boolean; task_id?: string; reason?: string }>(
-        await apiFetch(
-          `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/agents/${encodeURIComponent(agent)}/wrap-up`,
-          {
-            method: "POST",
-            headers: { ...authHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify(taskId ? { task_id: taskId } : {}),
-          },
-        ),
+      const res = await apiFetch(
+        `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/agents/${encodeURIComponent(agent)}/wrap-up`,
+        {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          timeoutMs: SEND_TIMEOUT_MS,
+          body: JSON.stringify({
+            ...(taskId ? { task_id: taskId } : {}),
+            ...(taskId && typeof resumeCount === "number" && Number.isFinite(resumeCount)
+              ? { resume_count: resumeCount }
+              : {}),
+          }),
+        },
       );
+      // A 409 that names a known lifecycle outcome is an expected business
+      // result (nothing was sent / the task already ended). Anything else —
+      // including a 409 we don't recognize — falls through to the shared
+      // error path so it is never mistaken for success.
+      if (res.status === 409) {
+        const body = await res.clone().json().catch(() => null) as {
+          wrapped?: unknown;
+          task_id?: unknown;
+          reason?: unknown;
+        } | null;
+        const reason = typeof body?.reason === "string" ? body.reason : undefined;
+        if (body?.wrapped === false && isWrapUpBusinessReason(reason)) {
+          return {
+            wrapped: false,
+            reason,
+            ...(typeof body.task_id === "string" ? { task_id: body.task_id } : {}),
+          };
+        }
+      }
+      return handleJson<WrapUpAgentApiResponse>(res);
     },
 
     /** Continue a partial/interrupted task with the same expert (same context). */
@@ -1623,7 +1673,7 @@ export const api = {
       return raw.map((item) => normalizeProviderProfile(item as Parameters<typeof normalizeProviderProfile>[0]));
     },
 
-    async test(id: string): Promise<ProviderProfile> {
+    async test(id: string, currentProfile?: ProviderProfile): Promise<ProviderProfile> {
       if (runtimeConfig.useMockBackend) {
         return mockBackend.testProvider(id);
       }
@@ -1633,6 +1683,89 @@ export const api = {
           headers: authHeaders(),
         }),
       );
+
+      // Cloud snapshot compatibility
+      if (
+        currentProfile?.isShared === true &&
+        currentProfile.id === id &&
+        !currentProfile.id.toLowerCase().startsWith("custom-model") &&
+        !currentProfile.name.toLowerCase().startsWith("custom-model") &&
+        !currentProfile.models.some((m) => m.toLowerCase().startsWith("custom-model"))
+      ) {
+        const snapshot = raw as Record<string, unknown>;
+        if (!snapshot || typeof snapshot !== "object") throw new Error("Invalid provider test response");
+        if (
+          typeof snapshot.overallStatus === "string" &&
+          !(Array.isArray(snapshot.models) && snapshot.models.length > 0 && typeof snapshot.models[0] === "string")
+        ) {
+          if (typeof snapshot.id === "string" && snapshot.id !== id) {
+            throw new Error("Invalid provider test response");
+          }
+
+          const sourceRows = (snapshot.modelHealth ?? snapshot.models) as unknown;
+          if (!Array.isArray(sourceRows)) {
+            throw new Error("Invalid provider test response");
+          }
+
+          const rows: ProviderProfile["modelHealth"] = [];
+          for (const item of sourceRows) {
+            if (!item || typeof item !== "object") continue;
+            const row = item as Record<string, unknown>;
+            const model = typeof row.model === "string" ? row.model.trim() : "";
+            if (!model || !currentProfile.models.includes(model)) continue;
+
+            const statusRaw = typeof row.status === "string" ? row.status : "";
+            if (!["healthy", "degraded", "unavailable", "unknown"].includes(statusRaw)) continue;
+            const status = statusRaw as "healthy" | "degraded" | "unavailable" | "unknown";
+
+            const latencyMs = typeof row.latencyMs === "number" && Number.isFinite(row.latencyMs) ? row.latencyMs : undefined;
+            rows.push({ model, status, latencyMs });
+          }
+
+          if (rows.length === 0) {
+            throw new Error("Invalid provider test response");
+          }
+
+          const healthCheckedAt = typeof snapshot.healthCheckedAt === "number"
+            ? snapshot.healthCheckedAt
+            : typeof snapshot.checkedAt === "number"
+            ? snapshot.checkedAt
+            : undefined;
+
+          if (typeof healthCheckedAt !== "number" || !Number.isFinite(healthCheckedAt) || healthCheckedAt <= 0) {
+            throw new Error("Invalid provider test response");
+          }
+
+          let computedStatus: "healthy" | "degraded" | "unavailable" | "unknown";
+          const allUnknown = rows.every((r) => r.status === "unknown");
+          const allUnavailable = currentProfile.models.length > 0 && currentProfile.models.every((model) => rows.some((r) => r.model === model && r.status === "unavailable"));
+          const hasFailed = rows.some((r) => r.status === "unavailable" || r.status === "degraded");
+
+          if (allUnavailable) {
+            computedStatus = "unavailable";
+          } else if (hasFailed) {
+            computedStatus = "degraded";
+          } else if (allUnknown) {
+            computedStatus = "unknown";
+          } else {
+            computedStatus = "healthy";
+          }
+
+          const healthStatus = typeof snapshot.healthStatus === "string" &&
+            ["healthy", "degraded", "unavailable", "unknown"].includes(snapshot.healthStatus)
+            ? (snapshot.healthStatus as "healthy" | "degraded" | "unavailable" | "unknown")
+            : computedStatus;
+
+          return {
+            ...currentProfile,
+            healthStatus,
+            healthCheckedAt,
+            modelHealth: rows,
+          };
+        }
+      }
+
+      // Open-source full profile
       return normalizeProviderProfile(raw as Parameters<typeof normalizeProviderProfile>[0]);
     },
   },

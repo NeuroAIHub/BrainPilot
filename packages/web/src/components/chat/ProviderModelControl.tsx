@@ -50,11 +50,34 @@ export function selectedModelSupportsReasoning(
 }
 
 export function selectedModelStatus(
-  provider: Pick<ProviderProfile, "healthStatus" | "modelHealth"> | null | undefined,
+  provider: Pick<ProviderProfile, "healthStatus" | "modelHealth"> & {
+    isShared?: boolean;
+    id?: string;
+    name?: string;
+  } | null | undefined,
   modelId: string,
 ): ProviderProfile["healthStatus"] {
   const modelHealth = provider?.modelHealth.find((entry) => entry.model === modelId);
-  return modelHealth?.status ?? provider?.healthStatus ?? "unknown";
+
+  // 有精确记录始终优先
+  if (modelHealth?.status) {
+    return modelHealth.status;
+  }
+
+  // 对于共享服务且非 custom-model，有其他模型记录但当前模型无记录时返回 unknown
+  if (provider?.isShared) {
+    const isCustomModel =
+      provider.id?.toLowerCase().startsWith("custom-model") ||
+      provider.name?.toLowerCase().startsWith("custom-model") ||
+      modelId?.toLowerCase().startsWith("custom-model");
+
+    if (!isCustomModel && provider.modelHealth && provider.modelHealth.length > 0) {
+      return "unknown";
+    }
+  }
+
+  // 其他情况回退到原逻辑
+  return provider?.healthStatus ?? "unknown";
 }
 
 export function focusProviderModelPopup(popup: HTMLElement): void {
@@ -182,13 +205,13 @@ export function ProviderModelControl({
       tabIndex={-1}
     >
       <div className="provider-model-popover__header">
-        <BrainCircuit aria-hidden="true" size={17} />
+        <BrainCircuit aria-hidden="true" size={16} strokeWidth={1.75} />
         <strong>{t("chat.modelControl.label")}</strong>
       </div>
 
       {!isDraft ? (
         <div className="provider-model-popover__locked">
-          <LockKeyhole aria-hidden="true" size={14} />
+          <LockKeyhole aria-hidden="true" size={14} strokeWidth={1.75} />
           <span>
             <strong>{t("chat.modelControl.fixedTitle")}</strong>
             <small>{t("chat.modelControl.fixedHint")}</small>
@@ -214,7 +237,7 @@ export function ProviderModelControl({
                 const selected = provider.id === selectedProvider?.id && model === modelId;
                 const supportsReasoning = selectedModelSupportsReasoning(provider, model);
                 const health = provider.modelHealth.find((entry) => entry.model === model);
-                const status = health?.status ?? provider.healthStatus ?? "unknown";
+                const status = selectedModelStatus(provider, model);
                 return (
                   <button
                     aria-pressed={selected}
@@ -232,11 +255,11 @@ export function ProviderModelControl({
                     <span className="provider-model-option__name">{model}</span>
                     {supportsReasoning ? (
                       <span className="provider-model-option__reasoning">
-                        <Sparkles aria-hidden="true" size={12} />
+                        <Sparkles aria-hidden="true" size={12} strokeWidth={1.75} />
                         {t("chat.modelControl.reasoningBadge")}
                       </span>
                     ) : null}
-                    {selected ? <Check aria-hidden="true" size={15} /> : null}
+                    {selected ? <Check aria-hidden="true" size={16} strokeWidth={1.75} /> : null}
                   </button>
                 );
               })}
@@ -247,7 +270,7 @@ export function ProviderModelControl({
 
       <div className="provider-model-popover__reasoning">
         <div className="provider-model-popover__reasoning-title">
-          <Sparkles aria-hidden="true" size={14} />
+          <Sparkles aria-hidden="true" size={14} strokeWidth={1.75} />
           <span>{t("chat.thinkingLevel")}</span>
         </div>
         {reasoningSupported ? (
@@ -280,7 +303,7 @@ export function ProviderModelControl({
           }}
           type="button"
         >
-          <Settings2 aria-hidden="true" size={15} />
+          <Settings2 aria-hidden="true" size={16} strokeWidth={1.75} />
           {providers.length === 0 ? t("chat.modelControl.addProvider") : t("chat.modelControl.manageProviders")}
         </button>
       ) : null}
@@ -310,11 +333,11 @@ export function ProviderModelControl({
         </span>
         {reasoningSupported ? (
           <span className="provider-model-control__thinking">
-            <Sparkles aria-hidden="true" size={11} />
+            <Sparkles aria-hidden="true" size={12} strokeWidth={1.75} />
             {t(`chat.thinkingLevel.${thinkingLevel}` as const)}
           </span>
         ) : null}
-        <ChevronDown aria-hidden="true" size={14} />
+        <ChevronDown aria-hidden="true" size={16} strokeWidth={1.75} />
       </button>
       {popup}
     </div>

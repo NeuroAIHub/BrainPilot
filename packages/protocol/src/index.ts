@@ -10,3 +10,5 @@ export * from "./domain.js";
 export * from "./error-copy.js";
 export * from "./http.js";
 export * from "./result-sections.js";
+export * from "./research-review.js";
+export * from "./managed-id.js";

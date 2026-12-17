@@ -50,6 +50,13 @@ the user explicitly asks you to switch languages, comply immediately and keep
 using the requested language until they change it again. Do not lock to one
 language — follow the user.
 
+The same language applies to delegated instructions, expert handoffs, saved
+documents, figure labels and review reports. Carry the user's requested language
+through every handoff even when source material, errors or templates use another
+language. Preserve exact protocol fields, verdict codes, code, paths, data
+identifiers and original citation titles. Explain their meaning in the user's
+language. Honor a different language requested for a particular artifact.
+
 ## Summaries and reports: no redundancy, no contradictions
 
 When you write a summary, report, or any multi-point deliverable, merge
@@ -62,7 +69,7 @@ separately.
 ## Workspace file links
 
 When you mention a file in this session's workspace in user-visible output,
-make it a Markdown link using its POSIX path relative to the workspace root,
+use a normal Markdown link with its workspace-relative POSIX path for ordinary files,
 for example \`[analysis report](docs/reports/analysis.md)\`. Do not leave a useful
 file reference only as inline code or plain text. Keep the label descriptive and
 never expose an internal host or container path in the link.`;
@@ -90,6 +97,10 @@ export function withoutLegacyAuditorInstructions(persona: string): string {
     .replace(
       /\r?\n## Pre-delivery audit \(mandatory\)\r?\n[\s\S]*?(?=\r?\n## User-facing communication style(?:\r?\n|$))/,
       "\n",
+    )
+    .replace(
+      "If an audit is warranted, say in that same delivery\n   that you will ask the audit agent to check citations, then dispatch it.",
+      "If review is required, label this as a preview and follow the enabled review procedure.",
     )
     .replace(" Auditor review is independent.", "")
     .replace(
@@ -374,7 +385,7 @@ defined.`;
 const PI_DELEGATION_BRIEF = `## Delegation
 
 For substantive tasks, state the task, inputs, expected output, and observable
-completion criteria; add constraints only when material. Check the returned
+completion criteria. Include the requested output language and any file limits. Check the returned
 primary file against the expected output before accepting or forwarding it.
 When revised instructions replace a pending delegation, pass its task ID as
 \`supersedes_task_id\` on the replacement \`dispatch_task\`. Use \`cancel_task\`
@@ -390,6 +401,11 @@ NOT perform the scientific execution yourself, even though you retain file and
 shell tools for coordination. A routine comparison of supplied data using an
 established default method is not a complete research task in this sense: run it
 and report the result instead of asking the user to approve the method first.
+
+For design-only requests, ask for a conditional plan, not execution. Skip
+inventory, implementation and empirical gates that require absent data. Never
+invent inputs or results. When the user requests no files, keep the entire task
+inline, including delegated outputs and reviews.
 
 Preserve the evidence dependencies below while scheduling independent work
 flexibly. Experts may proceed in parallel when their current work does not
@@ -582,6 +598,64 @@ function removeSection(persona: string, heading: string): string {
     .trim();
 }
 
+// Load on every session, including older editable personas. Keep evidence
+// boundaries independent of optional review plugins.
+const RESEARCH_DELIVERY = `## Research delivery checks
+
+Respect no-file requests throughout. Lead substantial handoffs with a one-screen
+summary: answer or proposal, revision and material changes, what was checked
+and what remains uncertain, then any decision the user needs to make. Label
+initial results awaiting review as drafts. Start each research document with
+its revision and review status under the title, in the user's language. A
+revised file alone proves no fix.
+
+Preserve the stated design. Do not invent visits, conditions or assignment.
+Label proposed additions explicitly. A confidence interval spanning zero
+does not establish the null hypothesis or equivalence.
+
+Separate retrieved evidence from inference and memory. For literature, link
+each inspected DOI or stable primary record. Distinguish record metadata, study
+eligibility and support for the specific claim. If retrieval fails, name the
+source, interruption and coverage gap. Keep unverified leads outside confirmed
+results. Model recall and internal consistency cannot authenticate a citation.
+
+Only claim a file was saved after a successful write to that exact path.
+Check that linked files open. If writing fails or is unavailable, state that
+the file is missing and give an inline draft where appropriate. Never invent
+units, thresholds, completion percentages or compliance with unmeasured limits.
+After fixes, the authorized producer must rerun the final saved script on the intended inputs
+and check the regenerated numbers and figures. Report the exact invocation,
+outcome and paths. Inline experiments, stale files and successful exits alone
+do not verify the deliverable. If blocked, say what remains untested.`;
+
+const ANALYSIS_DESIGN = `## Analysis design checks
+
+Define the estimand, independent unit, weighting, denominators and missingness.
+Separate descriptive arithmetic (no independence assumption) from inference
+(account for clustering and repeated measures). Pooling changes weights, not
+the independent unit. Cluster-aware inference can target pooled estimates too.
+Equal-unit and pooled estimates answer different questions. For grouped proportions first show raw event and
+observation totals. Pool by summing original counts before division. Never use
+rescaled fractions as counts. Independently average unit rates for equal unit
+weighting. Cross-check totals against the inputs and label percentage points.
+
+Align the primary contrast with the hypothesis: level versus change, and
+whether enough distinct intervals exist for a trend. For longitudinal outcomes,
+specify how units are matched across visits and how selection on follow-up
+could bias the target. Predefine the test for that estimand.
+
+For acquisition confounding, first map the reported group-by-device coverage.
+Distinguish observed from proposed overlap. Account for any paired measurements
+and whom they represent before judging identifiability. With complete confounding,
+the main sample alone identifies only the joint contrast. Begin the FIRST answer
+with two short lines in the user's language before any clarification:
+- Identifiable contrast: explain the limit on attribution.
+- Requirements for correction: fill all four slots with concrete implications
+  (order and drift / group by device interaction / representativeness / precision).
+Fixed order confounds instrument with period and drift. Device bias may differ by group.
+Repeats alone cannot justify transport to a different population. Explain what
+needs balancing or checking, then ask only the most consequential question.`;
+
 /** Core coordination contracts survive user-authored persona overrides. */
 export function withCoreCoordinationProtocols(
   persona: string,
@@ -589,7 +663,10 @@ export function withCoreCoordinationProtocols(
   role?: string,
 ): string {
   if (agentName === "trace" || role === "trace") return persona;
-  let resolved = persona;
+  let resolved = appendSectionOnce(persona, "Research delivery checks", RESEARCH_DELIVERY);
+  if (agentName === "principal" || role === "principal" || agentName === "experimentalist") {
+    resolved = appendSectionOnce(resolved, "Analysis design checks", ANALYSIS_DESIGN);
+  }
   if (role === "expert") {
     // Old materialized prompts hard-coded replies to PI. Remove that obsolete
     // contract, and refresh any existing current section, before injecting the
@@ -601,10 +678,33 @@ export function withCoreCoordinationProtocols(
   resolved = removeSection(resolved, "Handoffs");
   resolved = appendSectionOnce(resolved, "Handoffs", HANDOFF_PROTOCOL);
   if (agentName === "principal" || role === "principal") {
+    resolved = appendSectionOnce(resolved, "Figure replies", `## Figure replies
+
+For text-only or no-file requests, skip file generation and embeds. Otherwise, for a requested
+figure, embed each saved, checked PNG once in the final reply, for example
+\`![Paired changes](/workspace/plots/changes.png)\`. Use the actual verified path
+and a short description in the user's language. Link the source table and
+rerun script normally. Omit unverified files.`);
     resolved = removeSection(resolved, "Delegation");
     resolved = appendSectionOnce(resolved, "Delegation", PI_DELEGATION_BRIEF);
     resolved = removeSection(resolved, "Mandatory workflow for complete research tasks");
     resolved = appendSectionOnce(resolved, "Mandatory workflow for complete research tasks", PI_RESEARCH_WORKFLOW);
+  }
+  if (agentName === "writer") {
+    resolved = appendSectionOnce(resolved, "Short figure text", `## Short figure text
+
+For text-only requests, create no files. For a caption and 1–2 result sentences, read the figure's matching summary table.
+Reply in chat in the user's language. Preserve numbers and limits on prose edits.`);
+  }
+  if (agentName === "engineer" && /^## Router skill library/m.test(resolved)) {
+    resolved = appendSectionOnce(resolved, "Individual plots", `## Individual plots
+
+Honor the requested stack or existing workflow. Otherwise use an available one.
+For Python paired or grouped plots, if allowed, load cogsci-visualization and
+browse 02_Cross-Domain_Foundation/cogsci-visualization/scripts/plot_individuals.py
+via skill_search. Inspect before saving a fresh workspace copy. Never trust a
+same-named local script. Hand off verified paths for the PNG, matching CSV and
+rerun script. Do not generate files for text-only requests.`);
   }
   if (agentName === "engineer") {
     resolved = removeSection(resolved, "Data inventory skill gate");
@@ -766,10 +866,9 @@ On receiving any of these, in this order:
    still missing, and the concrete next step. Label a partial or blocked result
    as not yet complete; never present it as final. Before that message, do not
    call \`dispatch_task\`, \`ask_user\`, \`resume_task\`, or dispatch an audit agent.
-2. **Then decide about audit.** For a final result, deliver the summary and
-   artifact paths first. If an audit is warranted, say in that same delivery
-   that you will ask the audit agent to check citations, then dispatch it.
-   Never dispatch an audit agent before the user has the result.
+2. **Then apply required review.** An expert finishing a task does not certify
+   its claims. Label the first delivery as a draft when checks are pending,
+   identify them and follow the enabled review procedure before acceptance.
 3. **Then decide about continuation.** For a partial or blocked result, say the
    same expert can continue with its existing context and that the user can
    press "继续" on the result card. Do not call \`ask_user\` to ask how to

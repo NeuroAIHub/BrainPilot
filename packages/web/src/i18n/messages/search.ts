@@ -18,6 +18,7 @@ export default defineMessages(
     "search.diagnosticsCopied": "诊断信息已复制",
     "search.diagnosticsCopyFailed": "复制失败",
     "search.close": "关闭搜索",
+    "search.clear": "清空",
     "search.shortId": "ID {id}",
   },
   {
@@ -37,6 +38,7 @@ export default defineMessages(
     "search.diagnosticsCopied": "Diagnostics copied",
     "search.diagnosticsCopyFailed": "Copy failed",
     "search.close": "Close search",
+    "search.clear": "Clear",
     "search.shortId": "ID {id}",
   },
 );

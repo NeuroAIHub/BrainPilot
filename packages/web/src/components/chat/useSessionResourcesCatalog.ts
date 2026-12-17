@@ -25,21 +25,36 @@ export interface SessionResourceCatalogApi {
   mcpRuntime: { status: () => Promise<McpRuntimeStatus> };
 }
 
+export interface LocalKnowledgeBaseLabels {
+  name: string;
+  description: string;
+}
+
 const TOOL_STATUS_INTERVAL_MS = 10_000;
 
 function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-function datasetItems(entries: DatasetCatalogEntry[]): SessionResourceItem[] {
-  return entries.map((entry) => ({
-    id: entry.id,
-    name: entry.name,
-    description: entry.summaryZh ?? entry.summary ?? entry.description,
-    source: "builtin",
-    disabled: true,
-    disabledReason: "暂不支持按对话选择",
-  }));
+function datasetItems(
+  entries: DatasetCatalogEntry[],
+  language: "zh-CN" | "en-US",
+  unsupportedText: string,
+): SessionResourceItem[] {
+  return entries.map((entry) => {
+    const preferZh = language.startsWith("zh");
+    const description = preferZh
+      ? (entry.summaryZh || entry.summary || entry.description)
+      : (entry.summary || entry.summaryZh || entry.description);
+    return {
+      id: entry.id,
+      name: entry.name,
+      description,
+      source: "builtin",
+      disabled: true,
+      disabledReason: unsupportedText,
+    };
+  });
 }
 
 function observedStatus(status: McpRuntimeStatus): ToolRuntimeStatus {
@@ -55,13 +70,18 @@ export function useSessionResourcesCatalog(
   api: SessionResourceCatalogApi = defaultApi,
   active = false,
   sandboxReady = false,
+  localKbLabels?: LocalKnowledgeBaseLabels,
+  language: "zh-CN" | "en-US" = "zh-CN",
+  unsupportedText = "暂不支持按对话选择",
 ): SessionResourceCatalog {
+  const knowledgeBaseName = localKbLabels?.name ?? "本地知识库";
+  const knowledgeBaseDesc = localKbLabels?.description ?? "检索本机已构建的知识库。";
   const [catalog, setCatalog] = useState<SessionResourceCatalog>({
     ...EMPTY_RESOURCE_CATALOG,
     knowledgeBases: [{
       id: "local",
-      name: "本地知识库",
-      description: "检索本机已构建的知识库。",
+      name: knowledgeBaseName,
+      description: knowledgeBaseDesc,
       source: "builtin",
     }],
     loading: true,
@@ -118,7 +138,16 @@ export function useSessionResourcesCatalog(
             return {
               ...current,
               errors,
-              skills: entries.map(({ id, name, description, source }) => ({ id, name, description, source })),
+              skills: entries.map(({ id, name, description, source, version, definitionHash, category, library }) => ({
+                id,
+                name,
+                description,
+                source,
+                version,
+                definitionHash,
+                category,
+                library,
+              })),
             };
           });
         },
@@ -132,7 +161,7 @@ export function useSessionResourcesCatalog(
       () => apiRef.current.datasets.catalog(),
       (entries) => {
         if (cancelled) return;
-        setCatalog((current) => ({ ...current, datasets: datasetItems(entries) }));
+        setCatalog((current) => ({ ...current, datasets: datasetItems(entries, language, unsupportedText) }));
       },
       "datasets",
     );
@@ -156,6 +185,19 @@ export function useSessionResourcesCatalog(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Update knowledge base labels when they change
+  useEffect(() => {
+    setCatalog((current) => ({
+      ...current,
+      knowledgeBases: [{
+        id: "local",
+        name: knowledgeBaseName,
+        description: knowledgeBaseDesc,
+        source: "builtin",
+      }],
+    }));
+  }, [knowledgeBaseName, knowledgeBaseDesc]);
 
   // The effects depend on emptiness, not array identity. Repeated empty
   // responses never start a new cycle. Opening the picker is a separate retry.

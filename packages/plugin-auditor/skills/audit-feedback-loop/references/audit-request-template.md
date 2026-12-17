@@ -10,6 +10,9 @@ Revision: <positive integer>
 Previous audit: <audit-id or none>
 Target type: <expert-result | pi-draft | synthesis>
 
+Carry forward the user's language and file constraints. For a no-file request,
+supply the exact draft inline and request inline findings.
+
 ## User goal
 <original user need>
 
@@ -20,6 +23,9 @@ Target type: <expert-result | pi-draft | synthesis>
 
 ## Target under review
 <exact content or workspace path>
+
+Specify the exact revision, changes and open finding IDs. Distinguish the
+hypothesis and primary contrast from any exploratory checks.
 
 ## Evidence
 - <workspace path, command output, citation record, or other inspectable source>

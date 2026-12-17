@@ -1,0 +1,1005 @@
+/* ============================================================================
+   Workbench shell — focused research workspace.
+   Scoped to the desktop shell, sidebar, workspace toolbar, search dialog,
+   sandbox status and terminal drawer. Imported last from main.tsx; no layout,
+   routing or behavior changes.
+   ============================================================================ */
+
+/* — Sidebar frame ---------------------------------------------------------- */
+.desktop-shell .sidebar {
+  gap: 10px;
+  padding: 12px;
+  background: var(--color-sidebar);
+  border-right: 1px solid var(--color-border);
+}
+
+.desktop-shell--sidebar-collapsed .sidebar {
+  gap: 10px;
+  padding: 12px 8px;
+}
+
+.sidebar__topbar {
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.sidebar__brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+}
+
+.sidebar__brand-mark {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.sidebar__brand-word {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell .sidebar__topbar .icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.sidebar__resize-handle {
+  right: -4px;
+  width: 8px;
+}
+
+/* — Primary navigation ----------------------------------------------------- */
+.sidebar__nav {
+  gap: 2px;
+}
+
+.sidebar .nav-item {
+  height: 34px;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.3;
+  transition: background var(--ease-standard), color var(--ease-standard);
+}
+
+.sidebar .nav-item:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.sidebar .nav-item:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.sidebar .nav-item.is-active {
+  background: var(--color-active);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+/* Compact primary action: icon + short label, no heavy dark slab. */
+.sidebar > .sidebar__nav .nav-item--strong {
+  height: 36px;
+  gap: 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 550;
+  box-shadow: var(--shadow-sm);
+}
+
+.sidebar > .sidebar__nav .nav-item--strong svg {
+  color: var(--color-accent);
+}
+
+.sidebar > .sidebar__nav .nav-item--strong:hover {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.sidebar > .sidebar__nav .nav-item--strong:active {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.sidebar > .sidebar__nav .nav-item--strong:focus-visible {
+  background: var(--color-surface);
+  color: var(--color-text);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* — Conversation list ------------------------------------------------------ */
+.sidebar-section {
+  gap: 4px;
+}
+
+.section-heading {
+  padding: 6px 10px 2px;
+  color: var(--color-text-subtle);
+}
+
+.section-heading h2 {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.sidebar .conversation-stack,
+.sidebar__sessions-popover .conversation-stack {
+  gap: 1px;
+  padding-bottom: 4px;
+  scrollbar-color: var(--color-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.sidebar .muted-label,
+.sidebar__sessions-popover .muted-label {
+  margin: 0;
+  padding: 2px 10px 4px;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+}
+
+/* The settled total repeats the header; keep it for assistive tech only. */
+.sidebar .muted-label--sr,
+.sidebar__sessions-popover .muted-label--sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sidebar .conversation-item,
+.sidebar__sessions-popover .conversation-item {
+  gap: 2px;
+  border-radius: var(--radius-md);
+}
+
+.sidebar .conversation-item.is-active,
+.sidebar__sessions-popover .conversation-item.is-active {
+  background: var(--color-accent-soft);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.sidebar .conversation-row,
+.sidebar__sessions-popover .conversation-row {
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.sidebar .conversation-row .conversation-row__title,
+.sidebar__sessions-popover .conversation-row .conversation-row__title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.sidebar .conversation-row:hover,
+.sidebar__sessions-popover .conversation-row:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.sidebar .conversation-row:focus-visible,
+.sidebar__sessions-popover .conversation-row:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.sidebar .conversation-item.is-active .conversation-row,
+.sidebar__sessions-popover .conversation-item.is-active .conversation-row {
+  color: var(--color-text);
+  font-weight: 550;
+}
+
+.sidebar .conversation-item.is-active .conversation-row:hover,
+.sidebar__sessions-popover .conversation-item.is-active .conversation-row:hover {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+/* Low-frequency row actions stay reserved but only appear on hover / focus. */
+.sidebar .conversation-actions,
+.sidebar__sessions-popover .conversation-actions {
+  gap: 0;
+  padding-right: 2px;
+  opacity: 0;
+  transition: opacity var(--ease-standard);
+}
+
+.sidebar .conversation-item:hover .conversation-actions,
+.sidebar .conversation-item:focus-within .conversation-actions,
+.sidebar__sessions-popover .conversation-item:hover .conversation-actions,
+.sidebar__sessions-popover .conversation-item:focus-within .conversation-actions {
+  opacity: 1;
+}
+
+.sidebar .conversation-item.is-active .conversation-actions,
+.sidebar__sessions-popover .conversation-item.is-active .conversation-actions {
+  opacity: 0;
+}
+
+.sidebar .conversation-item.is-active:hover .conversation-actions,
+.sidebar .conversation-item.is-active:focus-within .conversation-actions,
+.sidebar__sessions-popover .conversation-item.is-active:hover .conversation-actions,
+.sidebar__sessions-popover .conversation-item.is-active:focus-within .conversation-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sidebar .conversation-actions,
+  .sidebar .conversation-item.is-active .conversation-actions,
+  .sidebar__sessions-popover .conversation-actions,
+  .sidebar__sessions-popover .conversation-item.is-active .conversation-actions {
+    opacity: 1;
+  }
+}
+
+.sidebar .conversation-actions .icon-button,
+.sidebar__sessions-popover .conversation-actions .icon-button {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-subtle);
+}
+
+.sidebar .conversation-actions .icon-button:hover,
+.sidebar__sessions-popover .conversation-actions .icon-button:hover {
+  color: var(--color-text);
+}
+
+.sidebar .conversation-actions .icon-button:focus-visible,
+.sidebar__sessions-popover .conversation-actions .icon-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.sidebar .conversation-edit,
+.sidebar__sessions-popover .conversation-edit {
+  min-height: 36px;
+  border-color: var(--color-accent);
+  border-radius: var(--radius-md);
+  padding: 0 4px 0 10px;
+  font-size: 13px;
+  box-shadow: 0 0 0 2px var(--color-accent-ring);
+}
+
+.sidebar .conversation-edit input,
+.sidebar__sessions-popover .conversation-edit input {
+  font-size: 13px;
+}
+
+.sidebar .conversation-edit .icon-button,
+.sidebar__sessions-popover .conversation-edit .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.sidebar .conversation-delete-confirm,
+.sidebar__sessions-popover .conversation-delete-confirm {
+  gap: 8px;
+  padding: 10px;
+  max-width: none;
+}
+
+.sidebar .conversation-delete-confirm__text,
+.sidebar__sessions-popover .conversation-delete-confirm__text {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sidebar .conversation-delete-confirm__actions,
+.sidebar__sessions-popover .conversation-delete-confirm__actions {
+  gap: 6px;
+}
+
+.sidebar .conversation-delete-confirm__btn,
+.sidebar__sessions-popover .conversation-delete-confirm__btn {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.sidebar .conversation-delete-confirm__btn--danger,
+.sidebar__sessions-popover .conversation-delete-confirm__btn--danger {
+  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.sidebar .conversation-delete-confirm__btn:focus-visible,
+.sidebar__sessions-popover .conversation-delete-confirm__btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.sidebar-empty {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--color-text-subtle);
+}
+
+.sidebar-list-error {
+  margin: 0 0 6px;
+}
+
+/* — Sidebar footer: demo, resources, home, settings ------------------------ */
+.sidebar__footer {
+  display: grid;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.sidebar__footer .nav-item {
+  height: 34px;
+  font-size: 13.5px;
+}
+
+/* — Collapsed rail --------------------------------------------------------- */
+.desktop-shell--sidebar-collapsed .sidebar .nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+
+.desktop-shell--sidebar-collapsed .sidebar .nav-item span {
+  display: none;
+}
+
+.desktop-shell--sidebar-collapsed .sidebar__topbar {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+}
+
+.desktop-shell--sidebar-collapsed .sidebar__brand {
+  justify-content: center;
+}
+
+.desktop-shell--sidebar-collapsed .sidebar__brand-word {
+  display: none;
+}
+
+.desktop-shell--sidebar-collapsed .sidebar > .sidebar__nav .nav-item--strong {
+  height: 36px;
+}
+
+.sidebar__sessions-popover {
+  padding: 12px;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.sidebar__sessions-popover-head h2 {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-subtle);
+}
+
+.sidebar__sessions-popover-head .nav-item {
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.sidebar__sessions-popover-head .nav-item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* — Workspace toolbar ------------------------------------------------------ */
+.workspace-toolbar {
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-canvas);
+}
+
+.session-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 0;
+}
+
+.session-title__name {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-toolbar__actions {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.workspace-toolbar .icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.workspace-toolbar .icon-button:hover,
+.workspace-toolbar .icon-button.is-active {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.workspace-toolbar .icon-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.workspace-view-tabs {
+  gap: 2px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.workspace-view-tabs button {
+  height: 32px;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.workspace-view-tabs button svg {
+  flex: 0 0 auto;
+}
+
+.workspace-view-tabs button:hover:not(.is-active) {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.workspace-view-tabs button:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.workspace-view-tabs button.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-weight: 550;
+  box-shadow: none;
+}
+
+.workspace-view-tab__badge {
+  top: 6px;
+  right: 5px;
+  box-shadow: 0 0 0 2px var(--color-canvas);
+}
+
+/* — Search dialog ---------------------------------------------------------- */
+.search-modal {
+  padding: 24px;
+  background: color-mix(in srgb, var(--color-overlay-strong) 82%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.search-dialog {
+  width: min(620px, calc(100vw - 48px));
+  max-height: min(460px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.search-dialog__header {
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.search-dialog__header:focus-within {
+  box-shadow: inset 0 -1px 0 var(--color-border-strong);
+}
+
+.search-dialog__icon {
+  flex: 0 0 auto;
+  color: var(--color-text-subtle);
+}
+
+.search-dialog .search-dialog__input {
+  height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+  box-shadow: none;
+}
+
+.search-dialog .search-dialog__input:focus {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.search-dialog .search-dialog__input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.search-dialog .search-dialog__clear {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.search-dialog .search-dialog__clear:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+  opacity: 1;
+}
+
+.search-dialog .search-dialog__clear:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.search-dialog .search-dialog__close {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.search-dialog__body {
+  padding: 8px 8px 10px;
+  max-height: min(360px, calc(100vh - 160px));
+  overflow-y: auto;
+}
+
+.search-dialog .search-dialog__heading {
+  padding: 6px 10px 8px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.search-dialog .search-dialog__empty {
+  padding: 32px 16px 40px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.search-dialog .search-results {
+  gap: 2px;
+}
+
+.search-dialog .search-result {
+  min-height: 48px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.search-dialog .search-result:hover {
+  background: var(--color-hover);
+}
+
+.search-dialog .search-result:focus-visible {
+  background: var(--color-hover);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.search-dialog .search-result.is-highlighted {
+  background: var(--color-accent-soft);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.search-dialog .search-result__text {
+  gap: 2px;
+}
+
+.search-dialog .search-result__title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.search-dialog .search-result__meta {
+  gap: 2px 6px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+}
+
+.search-dialog .search-result__id {
+  font-size: 11px;
+}
+
+.search-dialog .composer-notice {
+  margin: 4px 4px 8px;
+  border-radius: var(--radius-md);
+}
+
+/* — Sandbox status popover ------------------------------------------------- */
+.workspace-toolbar .sandbox-status__trigger {
+  height: 32px;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.workspace-toolbar .sandbox-status__trigger:hover,
+.workspace-toolbar .sandbox-status__trigger:focus-visible {
+  border-color: var(--color-border-strong);
+  background: var(--color-hover);
+  color: var(--color-text);
+  outline: none;
+}
+
+.workspace-toolbar .sandbox-status__trigger:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.sandbox-status__popover {
+  width: 340px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.sandbox-status__meters {
+  margin-top: 12px;
+}
+
+.sandbox-status__chips {
+  margin-top: 12px;
+}
+
+.sandbox-chip {
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.sandbox-status__details {
+  margin-top: 12px;
+}
+
+.sandbox-status__actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.sandbox-status__actions button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.sandbox-status__actions button:hover:not(:disabled),
+.sandbox-status__actions button:focus-visible {
+  border-color: var(--color-border-strong);
+  background: var(--color-hover);
+  outline: none;
+}
+
+.sandbox-status__actions button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.sandbox-status__actions button.is-active {
+  border-color: var(--color-border-strong);
+  background: var(--color-active);
+  color: var(--color-text);
+}
+
+.sandbox-status__actions button:disabled {
+  color: var(--color-text-subtle);
+  opacity: 0.65;
+}
+
+.sandbox-status__actions .sandbox-status__danger-action {
+  margin-left: auto;
+  border-color: color-mix(in srgb, var(--color-danger) 35%, var(--color-border));
+  background: transparent;
+}
+
+.sandbox-status__actions .sandbox-status__danger-action:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+}
+
+/* — Sandbox building overlay ----------------------------------------------- */
+.sandbox-building-overlay {
+  background: color-mix(in srgb, var(--color-overlay-strong) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+.sandbox-building-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: 28px 32px;
+  box-shadow: var(--shadow-lg);
+}
+
+.sandbox-building__spinner {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 16px;
+  border-width: 2px;
+}
+
+.sandbox-building__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sandbox-building__status {
+  font-size: 13px;
+}
+
+.sandbox-building__error {
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* — Terminal drawer -------------------------------------------------------- */
+.terminal-drawer {
+  grid-template-rows: 42px minmax(0, 1fr);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.terminal-drawer__tabs {
+  padding: 6px 8px 0;
+  background: var(--color-surface-soft);
+}
+
+.terminal-tab {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.terminal-tab.is-active {
+  background: var(--color-canvas);
+}
+
+.terminal-tab__select {
+  height: 34px;
+  font-size: 12px;
+}
+
+.terminal-tab__close {
+  width: 24px;
+  height: 28px;
+  margin-right: 4px;
+}
+
+.terminal-tab-add,
+.terminal-drawer__tools button {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+}
+
+.terminal-tab-add:hover,
+.terminal-tab-add:focus-visible,
+.terminal-drawer__tools button:hover,
+.terminal-drawer__tools button:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+  outline: none;
+}
+
+.terminal-tab-add:focus-visible,
+.terminal-drawer__tools button:focus-visible,
+.terminal-tab__close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.terminal-drawer__tools {
+  gap: 0;
+}
+
+.terminal-statusbar {
+  padding: 6px 14px;
+  font-size: 11px;
+}
+
+.terminal-screen {
+  padding: 14px 16px;
+}
+
+.terminal-input {
+  padding: 8px 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* — Narrow viewports ------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .workspace-toolbar {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 720px) {
+  .workspace-view-tabs button {
+    width: 34px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  .workspace-view-tabs .workspace-view-tab__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .workspace-view-tab__badge {
+    top: 4px;
+    right: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  .search-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .search-modal {
+    padding: 12px;
+  }
+
+  .sandbox-status__popover {
+    width: min(340px, calc(100vw - 24px));
+  }
+
+  .terminal-drawer {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+  }
+}
+
+/* — New-conversation overflow safety -------------------------------------- */
+/* The empty state is a centered grid; when its content is taller than the
+   viewport, centered alignment pushes the top row under the fixed bar.
+   max-content rows + safe centering keep normal centering and let the
+   content scroll instead of clipping upward. */
+.desktop-shell .prompt-home:not(.prompt-home--active) {
+  overflow-y: auto;
+  grid-template-rows: max-content;
+  align-content: safe center;
+}
+
+/* Short viewports with a notice/onboarding card: trim vertical padding and
+   inner row gap so the first hint stays fully visible without horizontal
+   changes. Exclude composer-mention-hint (floating @ suggestions) from layout
+   adjustment since it shouldn't affect vertical space or cause icon position jumps. */
+@media (max-height: 760px) {
+  .desktop-shell .prompt-home:not(.prompt-home--active):has(.composer-notice:not(.composer-mention-hint)),
+  .desktop-shell .prompt-home:not(.prompt-home--active):has(.onboarding-card) {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .desktop-shell .prompt-home:not(.prompt-home--active):has(.composer-notice:not(.composer-mention-hint)) .prompt-home__inner,
+  .desktop-shell .prompt-home:not(.prompt-home--active):has(.onboarding-card) .prompt-home__inner {
+    gap: 16px;
+  }
+}
+
+/* — Settings error state layout fix --------------------------------------- */
+/* Allow error message to wrap and technical details to take full width line.
+   Overrides global.css:12846-12848 to prevent message from being squeezed. */
+.settings-section-state {
+  flex-wrap: wrap;
+}
+
+.settings-section-state > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}

@@ -33,6 +33,8 @@ affected paths rather than request another full review.
 ## Stop conditions
 
 - Stop successfully on `pass`.
-- Permit PI to deliver with explicit qualification only when unresolved findings are low risk and do not invalidate the central answer.
+- Acknowledge unresolved findings as pending. Never turn a qualified update into
+  acceptance. If evidence cannot be recovered, remove unsupported claims and
+  re-review the narrowed revision. State when the original goal remains unmet.
 - Escalate to the user when the same high-risk finding remains unresolved after two correction attempts, when a material choice is required, or when correction needs user authorization.
 - Stop automatic iteration after three audit revisions unless a clearly bounded correction is already in progress.

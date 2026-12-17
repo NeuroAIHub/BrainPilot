@@ -1,0 +1,192 @@
+/* Upstream dependency highlighting for compact trace view */
+.trace-edge.is-upstream path {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  opacity: 1;
+}
+
+.trace-edge.is-upstream marker path {
+  fill: var(--color-accent);
+}
+
+.trace-map-node.is-upstream rect {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  opacity: 0.9;
+}
+
+.trace-map-node.is-upstream .trace-node__dot--done,
+.trace-map-node.is-upstream .trace-node__dot--running,
+.trace-map-node.is-upstream .trace-node__dot--pending {
+  fill: var(--color-accent);
+  r: 5;
+}
+
+/* Highlighted agent nodes (same agent, not selected, not revoked) */
+.trace-map-node.is-highlighted:not(.is-revoked) .trace-map-node__meta {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* Failure banner for trace view */
+.trace-failure-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin: 0 0 10px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.trace-failure-banner svg {
+  flex-shrink: 0;
+  color: var(--color-warning);
+}
+
+.trace-failure-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.trace-failure-banner__action {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.trace-failure-banner__action:hover {
+  background: var(--color-surface-raised);
+}
+
+.trace-failure-banner__action:active {
+  transform: translateY(1px);
+}
+
+/* Minimap for navigation in compact view */
+.trace-minimap {
+  position: absolute;
+  bottom: 70px;
+  right: 12px;
+  width: 170px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  z-index: 10;
+}
+
+.trace-minimap__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.trace-minimap__close {
+  padding: 2px;
+  background: none;
+  border: none;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.trace-minimap__close:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.trace-minimap__close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.trace-minimap__canvas {
+  width: 100%;
+  height: 110px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: block;
+}
+
+/* Compact toolbar: zoom controls and minimap toggle on same line */
+.trace-minimap__toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 10;
+  height: 30px;
+  transition: background 0.15s ease, color 0.15s ease;
+  backdrop-filter: blur(8px);
+}
+
+.trace-minimap__toggle:hover {
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  color: var(--color-text);
+}
+
+.trace-minimap__toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.trace-minimap__toggle svg {
+  flex-shrink: 0;
+}
+
+/* Main research process: keep the scrollable viewport below the toolbar row;
+   zoom controls sit left, minimap toggle sits right inside that row. */
+.research-process .trace-panel .trace-map > .trace-map__viewport {
+  position: absolute;
+  inset: 38px 0 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.research-process .trace-panel .trace-map > .trace-zoom-controls,
+.research-process .trace-panel .trace-map > .trace-minimap__toggle {
+  top: 4px;
+  bottom: auto;
+  box-shadow: none;
+}
+
+@container (max-width: 360px) {
+  .research-process .trace-panel .trace-map > .trace-minimap__toggle {
+    padding: 4px 6px;
+    font-size: 10px;
+    gap: 4px;
+  }
+
+  .research-process .trace-panel .trace-map > .trace-minimap__toggle span {
+    display: none;
+  }
+}

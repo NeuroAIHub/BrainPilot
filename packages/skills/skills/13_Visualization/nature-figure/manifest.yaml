@@ -3,8 +3,7 @@ version: 2.0.0
 description: >
   Declarative manifest for the static/dynamic split. SKILL.md uses this to
   decide which fragments to load for a given figure request. The main axis is
-  the plotting backend (Python or R), which is a blocking gate: it must be
-  chosen explicitly before any figure is drawn. The large body of design,
+  the plotting backend (Python or R), selected before drawing. The large body of design,
   API, pattern, and QA material stays in on-demand references.
 
 always_load:
@@ -15,15 +14,9 @@ always_load:
 axes:
   backend:
     detect: |
-      BLOCKING GATE. Determine the plotting backend from an explicit user
-      choice or a clearly language-specific input file/workflow. If the user
-      has NOT explicitly chosen Python or R, ask exactly one concise question —
-      "Python or R?" — and stop. Do not default, do not guess, do not generate
-      mock data or scripts before the answer. Only recommend a backend when the
-      user explicitly asks you to choose; in that case use
-      references/backend-selection.md, state the reason, then proceed.
-      Once selected, the backend is exclusive for all drawing, previewing,
-      exporting, and visual QA.
+      Honor the requested stack, then the existing workflow. Otherwise use
+      an available authorized backend directly. Keep it for drawing, export
+      and visual QA. Report a missing runtime instead of silently switching.
     values:
       python:  static/fragments/backend/python.md
       r:       static/fragments/backend/r.md

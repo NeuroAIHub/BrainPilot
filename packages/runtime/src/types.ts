@@ -291,6 +291,8 @@ export interface SystemTool {
   description: string;
   /** JSON-schema parameter object (Pi `defineTool` accepts plain JSON schema). */
   parameters: Record<string, unknown>;
+  /** Optional, narrow normalization before Pi validates the declared schema. */
+  prepareArguments?: (input: unknown) => unknown;
   execute: (params: Record<string, unknown>) => Promise<SystemToolResult>;
 }
 

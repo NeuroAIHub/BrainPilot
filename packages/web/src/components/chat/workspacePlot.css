@@ -1,0 +1,105 @@
+.workspace-plot {
+  display: inline-block;
+  position: relative;
+  margin: 0.75rem 0;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--ease-standard), box-shadow var(--ease-standard);
+}
+
+.workspace-plot:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.workspace-plot:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.workspace-plot__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.message-card__content .workspace-plot__image {
+  max-height: min(54vh, max(240px, calc(100dvh - 370px)));
+  width: auto;
+  object-fit: contain;
+}
+
+.workspace-plot__overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: color-mix(in srgb, var(--color-text) 72%, transparent);
+  color: var(--color-surface);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity var(--ease-standard);
+  pointer-events: none;
+}
+
+.workspace-plot:hover .workspace-plot__overlay,
+.workspace-plot:focus-visible .workspace-plot__overlay {
+  opacity: 1;
+}
+
+.workspace-plot__overlay svg {
+  color: inherit;
+}
+
+.workspace-plot--loading,
+.workspace-plot--error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.workspace-plot--error {
+  cursor: pointer;
+  transition: border-color var(--ease-standard), color var(--ease-standard);
+}
+
+.workspace-plot--loading {
+  cursor: default;
+}
+
+.workspace-plot--error:hover {
+  background: var(--color-hover);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.workspace-plot--error:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.workspace-plot__label {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8125rem;
+}
+
+/* Alt-only stand-in for workspace images that cannot be shown inline. */
+.markdown-image-alt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-style: italic;
+}

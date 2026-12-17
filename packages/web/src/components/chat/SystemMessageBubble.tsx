@@ -112,7 +112,7 @@ export function SystemMessageBubble({
       data-level={level}
     >
       <div className="system-message__head">
-        <Icon size={16} className="system-message__icon" aria-hidden="true" />
+        <Icon size={18} strokeWidth={1.75} className="system-message__icon" aria-hidden="true" />
         <span className="system-message__label">{restorePresentation?.title ?? t(labelKey)}</span>
         {agentLabel ? <span className="system-message__agent">{agentLabel}</span> : null}
       </div>
@@ -161,6 +161,7 @@ export function SystemMessageBubble({
           <pre>{details}</pre>
         </details>
       ) : null}
+
     </div>
   );
 }

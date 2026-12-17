@@ -11,9 +11,9 @@
   cursor: pointer;
   white-space: nowrap;
   list-style: none;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--color-text-muted);
-  padding: 4px 10px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   transition: background var(--ease-standard), color var(--ease-standard);
 }
@@ -34,10 +34,10 @@
 
 .turn-activity__dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--color-info);
+  background: var(--color-accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -48,6 +48,7 @@
 
 .turn-activity__chevron {
   flex: none;
+  color: var(--color-text-subtle);
   transform: rotate(-90deg);
   transition: transform var(--ease-standard);
 }
@@ -73,34 +74,51 @@
   transform: rotate(0deg);
 }
 
-.turn-activity__icon {
-  flex: none;
-  color: var(--color-text-muted);
-}
-
 .turn-activity__label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 1;
 }
 
-.turn-activity__badge {
+.turn-activity__time {
   flex: none;
-  padding: 2px 8px;
-  font-size: 11px;
-  border-radius: var(--radius-pill);
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-activity__status {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+
+.turn-activity__status--action {
   background: var(--color-warning-soft);
   color: var(--color-text);
-  font-weight: 500;
+}
+
+.turn-activity__status--error {
+  background: var(--color-danger-soft);
+  color: var(--color-text);
+}
+
+.turn-activity__status--hint {
+  background: var(--color-surface-soft);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
 }
 
 .turn-activity__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  margin: 8px 0 4px 4px;
-  padding-left: 14px;
-  border-left: 1px solid var(--color-border);
+  margin: 12px 0 4px 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--color-border);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -142,8 +160,8 @@
   display: none;
 }
 
-.turn-activity > details[open] > summary > .turn-activity__badge,
-.turn-activity .expert-group > details[open] > summary > .turn-activity__badge {
+.turn-activity > details[open] > summary > .turn-activity__status,
+.turn-activity .expert-group > details[open] > summary > .turn-activity__status {
   display: none;
 }
 
@@ -160,4 +178,335 @@
   font-size: 11px;
   color: var(--color-text-subtle);
   overflow-wrap: anywhere;
+}
+
+/* ask-user card styles */
+.ask-user {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+}
+
+.ask-user--pending {
+  border-left: 3px solid var(--color-info);
+}
+
+.ask-user__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ask-user > summary.ask-user__head {
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 6px;
+  margin: -4px -6px 8px;
+  border-radius: var(--radius-sm);
+  transition: background var(--ease-standard);
+}
+
+.ask-user > summary.ask-user__head::-webkit-details-marker {
+  display: none;
+}
+
+.ask-user > summary.ask-user__head:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ask-user > summary.ask-user__head:hover {
+  background: var(--color-hover);
+}
+
+.ask-user__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.ask-user__icon--success {
+  color: var(--color-success);
+}
+
+.ask-user__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.ask-user__agent {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.ask-user__question {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.ask-user__status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.ask-user__status--error {
+  color: var(--color-danger);
+}
+
+.ask-user__answer {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-text);
+  padding: 8px;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  border-left: 2px solid var(--color-success);
+}
+
+.ask-user__options {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.ask-user__option {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.ask-user__note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* ── Plain-language tool outcome ──────────────────────────────────────────
+   The first disclosure level stays readable prose; raw identifiers, args and
+   results move to a nested “Technical details” level. */
+.activity-step > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.activity-step > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.activity-step > details > summary:hover {
+  background: var(--color-hover);
+}
+
+.activity-step > details > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.activity-step__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.activity-step__state--obstacle {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.activity-step__outcome {
+  margin: 6px 0 0 22px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--color-border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-text);
+}
+
+.activity-step__outcome p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-step__next {
+  margin-top: 4px !important;
+  color: var(--color-text-muted);
+}
+
+.activity-step__technical {
+  margin: 8px 0 4px 22px;
+}
+
+.activity-step__technical > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+
+.activity-step__technical > summary::-webkit-details-marker {
+  display: none;
+}
+
+.activity-step__technical > summary:hover,
+.activity-step__technical > summary:focus-visible {
+  color: var(--color-text);
+}
+
+.activity-step__technical > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.activity-step__technical > summary::before {
+  content: "›";
+  display: inline-block;
+  transition: transform var(--ease-standard);
+}
+
+.activity-step__technical[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.activity-step__technical-body {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.activity-step__technical-body pre {
+  margin: 4px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.turn-activity__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.expert-group__scope,
+.task-result__scope {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .turn-activity__summary,
+  .activity-step > details > summary {
+    white-space: normal;
+  }
+
+  .turn-activity__status {
+    white-space: normal;
+  }
+}
+
+/* ── ask-user in message flow: collapsed single-line record ──────────────── */
+.turn-activity details.ask-user.ask-user--pending,
+.message-stack details.ask-user.ask-user--pending {
+  display: block;
+  padding: 0;
+  border: none;
+  background: transparent;
+  margin: 4px 0;
+}
+
+.turn-activity details.ask-user.ask-user--pending > summary.ask-user__head,
+.message-stack details.ask-user.ask-user--pending > summary.ask-user__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 8px;
+  margin: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  transition: background var(--ease-standard);
+}
+
+.turn-activity details.ask-user.ask-user--pending > summary.ask-user__head:hover,
+.message-stack details.ask-user.ask-user--pending > summary.ask-user__head:hover {
+  background: var(--color-hover);
+}
+
+.turn-activity details.ask-user.ask-user--pending > summary.ask-user__head:focus-visible,
+.message-stack details.ask-user.ask-user--pending > summary.ask-user__head:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.turn-activity details.ask-user.ask-user--pending > summary.ask-user__head::before,
+.message-stack details.ask-user.ask-user--pending > summary.ask-user__head::before {
+  content: "›";
+  display: inline-block;
+  flex: none;
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  transition: transform var(--ease-standard);
+}
+
+.turn-activity details.ask-user.ask-user--pending[open] > summary.ask-user__head::before,
+.message-stack details.ask-user.ask-user--pending[open] > summary.ask-user__head::before {
+  transform: rotate(90deg);
+}
+
+.turn-activity details.ask-user.ask-user--pending > summary.ask-user__head .ask-user__agent,
+.message-stack details.ask-user.ask-user--pending > summary.ask-user__head .ask-user__agent {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.turn-activity details.ask-user.ask-user--pending[open],
+.message-stack details.ask-user.ask-user--pending[open] {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-soft);
+  border-left: 3px solid var(--color-info);
+}
+
+.turn-activity details.ask-user.ask-user--pending[open] > summary.ask-user__head,
+.message-stack details.ask-user.ask-user--pending[open] > summary.ask-user__head {
+  margin-bottom: 8px;
 }

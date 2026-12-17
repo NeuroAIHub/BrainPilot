@@ -1,16 +1,9 @@
 # Backend Selection
 
-At the start of a figure task, ask the user to choose **Python or R** if they have
-not already specified a backend. This is a blocking gate: stop after asking and wait
-for the user's answer. Do not infer Python just because the task involves simulation,
-NumPy-like data, or custom layout, and do not infer R just because the task is biological
-or omics-adjacent.
-
-Use the decision table only in either of these cases:
-
-- the user explicitly asks you to recommend or choose the backend;
-- the user provides an unambiguous language-specific workflow or file, such as an `.R`
-  script, RDS object, Python notebook, or existing Python plotting code.
+Use the user's explicit choice first and the existing plotting workflow next.
+For an unconstrained request choose a supported, available stack without
+asking for a language. For plain CSV plots prefer Python and Matplotlib when
+both stacks fit. Use the comparison below for more specialized requests.
 
 ## Quick decision table
 

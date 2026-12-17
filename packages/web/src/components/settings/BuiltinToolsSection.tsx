@@ -11,13 +11,12 @@
  * Persistence model: each toggle flip immediately PUTs {name: bool} to
  * /api/tool-toggles (partial-merge write). The runtime reads the file on
  * every agent creation, so a change here takes effect on the next new
- * session (or the next expert spawn) without a restart. Already-running
- * agents keep the tool list they were given at creation time — restart the
- * backend to force the change onto them. Spelled out via
- * `settings.builtinTools.restartHint`.
+ * session (or the next expert spawn). Already-running assistants keep the
+ * tool list they were given at creation time; there is nothing to restart.
+ * Spelled out via `settings.builtinTools.scopeHint`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Wrench } from "lucide-react";
+import { AlertCircle, CheckCircle, Loader2 } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
 import { SettingsSectionState } from "./SettingsSectionState";
@@ -27,6 +26,7 @@ import {
   type ToggleableToolName,
   type ToolToggles,
 } from "../../contracts/backend";
+import { deriveKbReadiness, type KbReadiness } from "./kbReadiness";
 
 // `undefined` in the state means "not yet loaded" (initial mount); once the
 // GET resolves we swap in the fetched partial object (missing keys = enabled).
@@ -40,6 +40,10 @@ export function BuiltinToolsSection() {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestRef = useRef(0);
+
+  // KB readiness for search_papers_local tool
+  const [kbReadiness, setKbReadiness] = useState<KbReadiness | null>(null);
+  const [kbChecking, setKbChecking] = useState(true);
 
   // Initial fetch and Retry share the same path, so the loading and failure
   // presentations are identical (one line + Retry) wherever it is triggered.
@@ -66,6 +70,40 @@ export function BuiltinToolsSection() {
       requestRef.current += 1;
     };
   }, [load]);
+
+  // Load KB readiness on mount for search_papers_local status
+  useEffect(() => {
+    const checkKbReadiness = async () => {
+      setKbChecking(true);
+      try {
+        const [invResult, statusResult] = await Promise.all([
+          api.kb.inventory().catch(() => null),
+          api.kb.status().catch(() => null),
+        ]);
+
+        if (invResult && statusResult) {
+          const readiness = deriveKbReadiness(
+            {
+              pdfsOnDisk: invResult.inventory.pdfsOnDisk,
+              vectors: invResult.inventory.vectors,
+              consistency: invResult.inventory.consistency,
+            },
+            {
+              readyToBuild: statusResult.environment.readyToBuild ?? false,
+            },
+          );
+          setKbReadiness(readiness);
+        } else {
+          setKbReadiness(null);
+        }
+      } catch {
+        setKbReadiness(null);
+      } finally {
+        setKbChecking(false);
+      }
+    };
+    void checkKbReadiness();
+  }, []);
 
   const isEnabled = (name: ToggleableToolName): boolean => {
     if (!state) return true; // pre-load: assume default-on so the UI matches
@@ -97,8 +135,12 @@ export function BuiltinToolsSection() {
   };
 
   return (
-    <div className="settings-subsection">
-      <h4 className="settings-section__title"><Wrench size={20} aria-hidden="true" />{t("settings.builtinTools.title")}</h4>
+    <div className="settings-subsection builtin-tools">
+      <h4 className="settings-section__title">{t("settings.builtinTools.title")}</h4>
+
+      <p className="settings-note builtin-tools__scope">
+        {t("settings.builtinTools.scopeHint")}
+      </p>
 
       {loadStatus !== "ready" ? (
         <SettingsSectionState
@@ -110,61 +152,90 @@ export function BuiltinToolsSection() {
         />
       ) : null}
 
-      <div className="settings-group">
+      <div className="builtin-tools__list">
         {TOGGLEABLE_TOOL_NAMES.map((name) => {
           const enabled = isEnabled(name);
           const isSaving = savingName === name;
           const inputId = `builtin-tool-${name}`;
+          const title = t(`settings.builtinTools.tool.${name}.title`);
+          const showKbStatus = name === "search_papers_local";
+          // Both knowledge-base tools read only local files; skill_search does not.
+          const localOnly = name !== "skill_search";
+          const notReadyKey = kbReadiness?.overall === "empty"
+            ? "settings.builtinTools.readiness.empty"
+            : kbReadiness?.overall === "stale"
+              ? "settings.builtinTools.readiness.stale"
+              : kbReadiness?.overall === "need_env"
+                ? "settings.builtinTools.readiness.needEnv"
+                : "settings.builtinTools.readiness.needBuild";
+
           return (
-            <div className="settings-toggle-row-wrap" key={name}>
-              <label
-                className="settings-toggle-row"
-                htmlFor={inputId}
+            <article className="builtin-tool-row" key={name}>
+              <div className="builtin-tool-row__copy">
+                <label htmlFor={inputId}>
+                  <strong>{title}</strong>
+                </label>
+                {localOnly ? (
+                  <span className="builtin-tool-scope">{t("settings.builtinTools.localOnly")}</span>
+                ) : null}
+                <span className="builtin-tool-row__desc">{t(`settings.builtinTools.tool.${name}.desc`)}</span>
+                {showKbStatus ? (
+                  <div className="builtin-tool-kb-status">
+                    {kbChecking ? (
+                      <span className="builtin-tool-kb-status__item builtin-tool-kb-status__item--muted">
+                        <Loader2 size={14} className="spin" aria-hidden />
+                        {t("settings.builtinTools.readiness.checking")}
+                      </span>
+                    ) : kbReadiness === null ? (
+                      // Either probe failed: say only that we don't know. Never
+                      // guess at availability from half the picture.
+                      <span className="builtin-tool-kb-status__item builtin-tool-kb-status__item--muted">
+                        <AlertCircle size={14} aria-hidden />
+                        {t("settings.builtinTools.availabilityUnknown")}
+                      </span>
+                    ) : kbReadiness.readyToQuery ? (
+                      <span className="builtin-tool-kb-status__item builtin-tool-kb-status__item--ok">
+                        <CheckCircle size={14} aria-hidden />
+                        {t("settings.builtinTools.readiness.ready")}
+                      </span>
+                    ) : (
+                      <span className="builtin-tool-kb-status__item builtin-tool-kb-status__item--warn">
+                        <AlertCircle size={14} aria-hidden />
+                        {t(notReadyKey)}
+                        {" · "}
+                        <span className="builtin-tool-kb-status__link">
+                          {t("settings.builtinTools.readiness.goToKb")}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+              <span
+                className="builtin-tool-control"
                 aria-busy={isSaving || undefined}
               >
-                <span className="settings-toggle-row__text">
-                  <span>{t(`settings.builtinTools.tool.${name}.title`)}</span>
-                  <small>{t(`settings.builtinTools.tool.${name}.desc`)}</small>
-                </span>
-                {isSaving ? (
-                  <Loader2 size={16} className="spin" aria-hidden />
-                ) : (
-                  <input
-                    id={inputId}
-                    type="checkbox"
-                    checked={enabled}
-                    disabled={loadStatus !== "ready"}
-                    onChange={(e) => void handleToggle(name, e.target.checked)}
-                  />
-                )}
-              </label>
-            </div>
+                {isSaving ? <Loader2 size={16} className="spin" aria-hidden /> : null}
+                <input
+                  id={inputId}
+                  type="checkbox"
+                  checked={enabled}
+                  disabled={loadStatus !== "ready"}
+                  title={title}
+                  aria-label={title}
+                  onChange={(e) => void handleToggle(name, e.target.checked)}
+                />
+              </span>
+            </article>
           );
         })}
       </div>
 
-      <p className="kb-field-hint" style={{ marginTop: 12 }}>
-        {t("settings.builtinTools.restartHint")}
-      </p>
-
-      <DetailsSection className="settings-subsection__tech" summary={t("settings.builtinTools.techDetails")}>
-        <dl className="settings-technical-list">
-          <div>
-            <dt><code>skill_search</code></dt>
-            <dd>{t("settings.builtinTools.techId.skill_search")}</dd>
-          </div>
-          <div>
-            <dt><code>get_domain_knowledge_local</code></dt>
-            <dd>{t("settings.builtinTools.techId.get_domain_knowledge_local")}</dd>
-          </div>
-        </dl>
-      </DetailsSection>
-
       {error ? (
-        <div className="settings-note settings-note--error" role="alert" style={{ marginTop: 8 }}>
-          <p>{t("settings.builtinTools.saveFailedShort")}</p>
+        <div className="settings-note settings-note--error" role="alert" style={{ marginTop: 12 }}>
+          {t("settings.builtinTools.saveFailedShort")}
           <DetailsSection summary={t("settings.builtinTools.techDetails")}>
-            <code>{error}</code>
+            <code style={{ fontSize: "12px", wordBreak: "break-all" }}>{error}</code>
           </DetailsSection>
         </div>
       ) : null}

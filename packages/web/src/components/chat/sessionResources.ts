@@ -44,6 +44,10 @@ export interface SessionResourceItem {
   runtimeState?: "failed" | "connecting";
   /** Raw runtime error, translated to a short reason at render time. */
   runtimeError?: string;
+  version?: string;
+  definitionHash?: string;
+  category?: string;
+  library?: string;
 }
 
 export interface SessionResourceCatalog {
@@ -127,6 +131,12 @@ export function toolFailureReason(
 ): string {
   const key = toolFailureReasonKey(error);
   if (key) return t(`chat.resources.tool.reason.${key}`);
+
+  const text = error ?? "";
+  if (/(?:fetch\s+failed|failed\s+to\s+fetch)/i.test(text)) {
+    return t("chat.resources.genericConnectionError");
+  }
+
   const firstLine = (error ?? "").split(/\r?\n/, 1)[0].trim();
   if (!firstLine) return t("chat.resources.tool.reason.unknown");
   return firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine;
@@ -222,6 +232,13 @@ export function selectedResourceChips(
     runtimeState?: "failed";
     runtimeError?: string;
   }> = [];
+
+  // Detect name conflicts in skills to add category disambiguation
+  const skillNameCounts = new Map<string, number>();
+  for (const skill of catalog.skills) {
+    skillNameCounts.set(skill.name, (skillNameCounts.get(skill.name) ?? 0) + 1);
+  }
+
   for (const tab of ["skills", "knowledgeBases", "datasets", "tools"] as const) {
     const items = catalogForTab(catalog, tab);
     for (const id of idsForTab(selection, tab)) {
@@ -229,10 +246,18 @@ export function selectedResourceChips(
       // Datasets are never selectable. A tool that was selected before it
       // failed stays visible so its chip can carry the failure dot.
       if (item?.disabled && !item.runtimeState) continue;
+
+      let displayName = item?.name ?? id;
+      // Add category suffix for conflicting skill names
+      if (tab === "skills" && item && (skillNameCounts.get(item.name) ?? 0) > 1 && item.category) {
+        const formattedCategory = item.category.replace(/_/g, ' ');
+        displayName = `${item.name} (${formattedCategory})`;
+      }
+
       out.push({
         key: `${tab}:${id}`,
         id,
-        name: item?.name ?? id,
+        name: displayName,
         tab,
         ...(item?.runtimeState === "failed"
           ? { runtimeState: "failed" as const, runtimeError: item.runtimeError }
@@ -352,7 +377,9 @@ export function filterResourceItems(
 ): SessionResourceItem[] {
   const normalized = query.trim().toLocaleLowerCase();
   if (!normalized) return [...items];
-  return items.filter((item) => `${item.name} ${item.description} ${item.id}`.toLocaleLowerCase().includes(normalized));
+  return items.filter((item) =>
+    `${item.name} ${item.description} ${item.id} ${item.category ?? ""} ${item.version ?? ""}`.toLocaleLowerCase().includes(normalized)
+  );
 }
 
 export function catalogItemsForTab(

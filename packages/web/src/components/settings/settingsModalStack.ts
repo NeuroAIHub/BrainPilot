@@ -26,7 +26,8 @@ export const FOCUSABLE_SELECTOR =
 
 export function listFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute("disabled") && el.tabIndex !== -1 && el.offsetParent !== null,
+    // Skip collapsed <details> children: offsetParent can be non-null but checkVisibility() returns false
+    (el) => !el.hasAttribute("disabled") && el.tabIndex !== -1 && el.offsetParent !== null && (typeof el.checkVisibility !== "function" || el.checkVisibility()),
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   Bot,
   EyeOff,
@@ -17,7 +18,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type { TaskRecord } from "@brainpilot/protocol";
+import { parseResearchReview, type TaskRecord } from "@brainpilot/protocol";
 import { AgentStatus, ChatMessage, MessageFilterRule } from "../../contracts/backend";
 import { workspaceAgentName } from "../chat/agentName";
 import {
@@ -52,6 +53,7 @@ import {
   resolveAgentTabForSession,
   savePreferredAgentTab,
 } from "./agentPanelTab";
+import { getTaskPreview, isChineseUI } from "./taskPreview";
 import "./agentWorkspace.css";
 
 type Selection =
@@ -243,6 +245,12 @@ interface AgentNetworkProps {
    *  the active session — displayed alongside the toggle so the user can
    *  gauge whether disabling is worth it. */
   hiddenErrorsCount: number;
+  /** Whether the last turn had a principal failure. */
+  hasFailed?: boolean;
+  /** Hint about the failure type for user-friendly display. */
+  failureHint?: "toolName" | undefined;
+  /** Navigate to chat view. */
+  onViewChat?: () => void;
 }
 
 export function AgentNetwork({
@@ -253,6 +261,9 @@ export function AgentNetwork({
   messageFilters,
   onSetMessageFilterEnabled,
   hiddenErrorsCount,
+  hasFailed = false,
+  failureHint,
+  onViewChat,
 }: AgentNetworkProps) {
   const t = useT();
   const { currentSession, tasks = [], subagents, interruptSubagent, startDraftSession, setCurrentView } = useSessions();
@@ -489,6 +500,26 @@ export function AgentNetwork({
   // Nothing to draw yet (no agents, or only the lead agent with no traffic):
   // show a short guide plus the next useful action instead of a large empty grid.
   if (nodeNames.length === 0 || (nodeNames.length === 1 && edges.length === 0)) {
+    if (hasFailed && currentSession) {
+      return (
+        <div className="agent-network agent-network--empty">
+          <div className="agent-network__empty-state">
+            <AlertCircle size={32} aria-hidden="true" />
+            <p>
+              {t("trace.lastTurn.failed")}
+              {failureHint === "toolName" ? ` ${t("trace.lastTurn.toolNameHint")}` : ""}
+            </p>
+            <button
+              className="agent-network__empty-action"
+              onClick={onViewChat ?? (() => setCurrentView("chat"))}
+              type="button"
+            >
+              {t("trace.lastTurn.viewChat")}
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="agent-network agent-network--empty">
         <div className="agent-network__empty-state">
@@ -1024,9 +1055,24 @@ export function AgentDetail({
   const presence = isLive ? "live" : "dormant";
   const t = useT();
   const statusLabel = isLive ? t(statusLabelKey(status)) : t("network.status.dormant");
-  const currentTask = task?.content || (isLive ? taskLabelFor(agent, status, t) : t("network.detail.notSpawnedByPrincipal"));
+  const currentTaskRaw = task?.content || (isLive ? taskLabelFor(agent, status, t) : t("network.detail.notSpawnedByPrincipal"));
   const optionsLabel = `${t("network.detail.techDetails")} · ${t("network.detail.displayOptions")}`;
-  const result = task?.status === "replied" ? task.reply || task.partial_reply : undefined;
+  const resultRaw = task?.status === "replied" ? task.reply || task.partial_reply : undefined;
+
+  const isChinese = isChineseUI(t("network.detail.currentTask"));
+  const taskPreview = getTaskPreview(currentTaskRaw, agent.name, isChinese, false);
+  const resultPreview = resultRaw ? getTaskPreview(resultRaw, agent.name, isChinese, true) : null;
+  // Auditor review replies: show the same localized verdict line the chat card
+  // uses, and keep the raw reply folded underneath instead of repeating it.
+  const review = task ? parseResearchReview(task) : null;
+  const reviewSummary = review
+    ? (review.revision !== null
+        ? t("chat.taskResult.review.withReport", {
+            verdict: t(`chat.taskResult.review.${review.verdict.toLowerCase()}`),
+            n: review.revision,
+          })
+        : t(`chat.taskResult.review.${review.verdict.toLowerCase()}`))
+    : null;
 
   return (
     <>
@@ -1044,23 +1090,44 @@ export function AgentDetail({
         </span>
       </header>
 
-      {task || !looksIdleTask(currentTask) ? (
+      {task || !looksIdleTask(currentTaskRaw) ? (
         <section className="agent-network__detail-section">
           <h4>{task?.status === "replied" ? t("network.detail.lastTask") : t("network.detail.currentTask")}</h4>
-          <p className="agent-network__detail-text">{currentTask}</p>
+          {taskPreview.needsExpansion ? (
+            <details>
+              <summary className="agent-network__detail-text">{taskPreview.summary}</summary>
+              <div className="agent-network__detail-text" style={{ marginTop: "0.5rem", paddingLeft: "0.5rem", borderLeft: "2px solid var(--border-secondary)" }}>
+                {taskPreview.full}
+              </div>
+            </details>
+          ) : (
+            <p className="agent-network__detail-text">{taskPreview.summary}</p>
+          )}
         </section>
       ) : null}
-      {result ? (
+      {resultPreview ? (
         <section className="agent-network__detail-section">
           <h4>{task?.outcome === "blocked" ? t("chat.taskResult.blockedLabel")
             : task?.outcome === "partial" ? t("chat.taskResult.partialLabel") : t("network.legend.result")}</h4>
-          <p className="agent-network__detail-text">{result}</p>
+          {reviewSummary ? (
+            <details>
+              <summary className="agent-network__detail-text">{reviewSummary}</summary>
+              <div className="agent-network__detail-text" style={{ marginTop: "0.5rem", paddingLeft: "0.5rem", borderLeft: "2px solid var(--border-secondary)" }}>
+                {resultPreview.full}
+              </div>
+            </details>
+          ) : resultPreview.needsExpansion ? (
+            <details>
+              <summary className="agent-network__detail-text">{resultPreview.summary}</summary>
+              <div className="agent-network__detail-text" style={{ marginTop: "0.5rem", paddingLeft: "0.5rem", borderLeft: "2px solid var(--border-secondary)" }}>
+                {resultPreview.full}
+              </div>
+            </details>
+          ) : (
+            <p className="agent-network__detail-text">{resultPreview.summary}</p>
+          )}
         </section>
       ) : null}
-      <section className="agent-network__detail-section">
-        <h4><Bot size={13} aria-hidden="true" /> {t("network.detail.responsibility")}</h4>
-        <p className="agent-network__detail-text">{t(profile.description)}</p>
-      </section>
       {onOpenChat && (
         <button className="agent-network__chat-link" type="button" onClick={onOpenChat}>
           <MessageSquare size={14} aria-hidden="true" />{t("network.detail.openChat")}
@@ -1071,6 +1138,10 @@ export function AgentDetail({
         <summary className="agent-network__disclosure" title={optionsLabel} aria-label={optionsLabel}>
           <SlidersHorizontal size={15} aria-hidden="true" />
         </summary>
+        <div className="agent-network__tech-group">
+          <h4><Bot size={13} aria-hidden="true" /> {t("network.detail.responsibility")}</h4>
+          <p className="agent-network__detail-text">{t(profile.description)}</p>
+        </div>
         <dl className="agent-network__keyvals">
           <div>
             <dt>{t("network.detail.communication")}</dt>

@@ -114,7 +114,12 @@ export function CustomSelect({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Escape") {
-      setIsOpen(false);
+      if (isOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsOpen(false);
+        return;
+      }
       return;
     }
     if (event.key === "ArrowDown") {

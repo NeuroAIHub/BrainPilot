@@ -1,7 +1,9 @@
 import { DetailsSection } from "../primitives/DetailsSection";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Activity, ArrowUpRight, Check, Database, Eye, EyeOff, Loader2, Package, Pencil, Plug, Plus, Settings, SlidersHorizontal, Trash2, UserRound, Wrench, X } from "lucide-react";
+import { Activity, ArrowUpRight, Bell, Check, Database, Eye, EyeOff, Globe, Loader2, Moon, Package, Palette, Pencil, Plug, Plus, Settings, Shield, SlidersHorizontal, Sun, Trash2, UserRound, Wrench, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import "./researchSettings.css";
+import "./settingsClean.css";
 import type {
   McpServerEntry,
   ProviderProfile,
@@ -127,7 +129,7 @@ const DEFAULT_PROVIDER_FORM = {
 
 const DEFAULT_MCP_FORM = {
   name: "",
-  type: "stdio" as McpServerEntry["type"],
+  type: "http" as McpServerEntry["type"],
   command: "",
   args: "",
   url: "",
@@ -177,6 +179,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const [feedback, setFeedback] = useState<SettingsFeedback | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+  const [providerTestResults, setProviderTestResults] = useState<Map<string, { status: 'tested' | 'error'; message: string; timestamp: number }>>(new Map());
   /** Non-null while the last-provider removal confirmation is open. */
   const [removeConfirmProvider, setRemoveConfirmProvider] = useState<ProviderProfile | null>(null);
   const [mcpRuntime, setMcpRuntime] = useState<McpRuntimeStatus | null>(null);
@@ -221,6 +224,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const providersHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const providerNameInputRef = useRef<HTMLInputElement | null>(null);
+  // Track the control that opened a secondary dialog (provider/MCP form or delete
+  // confirmation) so we can restore focus when that dialog closes (#328).
+  const secondaryDialogOpenerRef = useRef<HTMLElement | null>(null);
 
   const setSectionStatus = (section: SettingsTab, message: string) =>
     setFeedback({ section, kind: "status", message });
@@ -230,13 +236,69 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   const testProvider = async (providerId: string) => {
     setTestingProviderId(providerId);
     try {
-      const result = await api.providers.test(providerId);
+      const currentProfile = providers.find((p) => p.id === providerId);
+      const result = await api.providers.test(providerId, currentProfile);
+      const shouldUpdateGlobal =
+        typeof result.healthCheckedAt === "number" &&
+        result.modelHealth &&
+        Array.isArray(result.modelHealth);
       updateProviders((current) =>
-        current.map((p) => (p.id === providerId ? { ...p, healthStatus: result.healthStatus, healthCheckedAt: result.healthCheckedAt, modelHealth: result.modelHealth } : p)),
+        current.map((p) => {
+          if (p.id !== providerId) return p;
+          if (
+            p.isShared === true &&
+            result.isShared === true &&
+            !p.id.toLowerCase().startsWith("custom-model") &&
+            typeof p.healthCheckedAt === "number" &&
+            typeof result.healthCheckedAt === "number" &&
+            p.healthCheckedAt > result.healthCheckedAt
+          ) {
+            return p;
+          }
+          return { ...p, healthStatus: result.healthStatus, healthCheckedAt: result.healthCheckedAt, modelHealth: result.modelHealth };
+        }),
       );
-      setSectionStatus("providers", t("settings.providers.tested", { name: result.name, status: t(`settings.providers.health.${result.healthStatus}`) }));
+
+      const totalCount = result.modelHealth?.length ?? 0;
+      let displayMessage = "";
+      if (totalCount === 0) {
+        displayMessage = t("settings.providers.test.noModels");
+      } else {
+        const healthyCount = result.modelHealth?.filter((m) => m.status === "healthy").length ?? 0;
+        const degradedCount = result.modelHealth?.filter((m) => m.status === "degraded").length ?? 0;
+        const unknownCount = result.modelHealth?.filter((m) => m.status === "unknown").length ?? 0;
+        const unavailableCount = result.modelHealth?.filter((m) => m.status === "unavailable").length ?? 0;
+
+        const workingCount = healthyCount + degradedCount;
+        if (workingCount === totalCount) {
+          displayMessage = degradedCount > 0
+            ? t("settings.providers.test.allWorkingSlow", { slow: degradedCount, total: totalCount })
+            : t("settings.providers.test.allWorking", { total: totalCount });
+        } else if (workingCount > 0) {
+          displayMessage = t("settings.providers.test.partialWorking", { working: workingCount, total: totalCount });
+        } else if (unknownCount === totalCount) {
+          displayMessage = t("settings.providers.test.allUnknown");
+        } else if (unavailableCount > 0) {
+          displayMessage = t("settings.providers.test.unavailable", { unavailable: unavailableCount, total: totalCount });
+        } else {
+          displayMessage = t("settings.providers.test.noResult");
+        }
+      }
+
+      setProviderTestResults((prev) => new Map(prev).set(providerId, {
+        status: 'tested',
+        message: displayMessage,
+        timestamp: Date.now(),
+      }));
+      if (shouldUpdateGlobal) {
+        emitProviderUpdated();
+      }
     } catch (err) {
-      setSectionError("providers", errorMessage(err, t("settings.providers.testFailed")));
+      setProviderTestResults((prev) => new Map(prev).set(providerId, {
+        status: 'error',
+        message: errorMessage(err, t("settings.providers.testFailed")),
+        timestamp: Date.now(),
+      }));
     } finally {
       setTestingProviderId(null);
     }
@@ -250,6 +312,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       // this deployment hides falls back to the first visible section.
       setActiveTab((current) => resolveInitialTab(initialTab ?? current, tabs));
       setFeedback(null);
+      setProviderTestResults(new Map());
       // A confirmation is dialog-local state; never resurrect it on reopen.
       setRemoveConfirmProvider(null);
       void api.getVersion().then((v) => setVersion(v.version)).catch(() => setVersion(null));
@@ -329,6 +392,14 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
         return;
       }
       if (event.key === "Escape" || event.key === "Esc") {
+        const picker = topEl?.querySelector<HTMLButtonElement>('.custom-select.is-open button[aria-expanded="true"]');
+        if (picker) {
+          event.preventDefault();
+          event.stopPropagation();
+          picker.click();
+          picker.focus();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         if (layer === "remove-confirm") {
@@ -395,6 +466,10 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   };
 
   const openProviderForm = () => {
+    // Capture the active element before opening the secondary dialog so we can
+    // restore focus when it closes.
+    secondaryDialogOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingProviderId(null);
     setProviderForm(DEFAULT_PROVIDER_FORM);
     setShowProviderKey(false);
@@ -410,6 +485,23 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     setProviderFieldErrors({});
     setShowProviderValidation(false);
     setIsProviderFormOpen(false);
+    // Restore focus to the control that opened this form, if the main settings
+    // dialog is still open and that control is still focusable.
+    window.requestAnimationFrame(() => {
+      if (!isOpen) return;
+      const opener = secondaryDialogOpenerRef.current;
+      const panel = settingsPanelRef.current;
+      if (opener && panel?.contains(opener)) {
+        try {
+          opener.focus();
+        } catch {
+          // Control may have been removed or disabled; fall back to any focusable.
+          const focusable = listFocusable(panel);
+          focusable[0]?.focus();
+        }
+      }
+      secondaryDialogOpenerRef.current = null;
+    });
   };
 
   const saveProvider = async (event: FormEvent) => {
@@ -453,12 +545,30 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       setIsProviderFormOpen(false);
       setSectionStatus("providers", editingProviderId ? t("settings.providers.updated") : t("settings.providers.added"));
       emitProviderUpdated();
+      // Restore focus after successful save.
+      window.requestAnimationFrame(() => {
+        if (!isOpen) return;
+        const opener = secondaryDialogOpenerRef.current;
+        const panel = settingsPanelRef.current;
+        if (opener && panel?.contains(opener)) {
+          try {
+            opener.focus();
+          } catch {
+            const focusable = listFocusable(panel);
+            focusable[0]?.focus();
+          }
+        }
+        secondaryDialogOpenerRef.current = null;
+      });
     } catch (err) {
       setSectionError("providers", errorMessage(err, t("settings.providers.saveFailed")));
     }
   };
 
   const editProvider = (provider: ProviderProfile) => {
+    // Capture the active element before opening the secondary dialog.
+    secondaryDialogOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingProviderId(provider.id);
     setProviderForm({
       name: provider.name,
@@ -557,6 +667,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
   };
 
   const openMcpForm = () => {
+    // Capture the active element before opening the secondary dialog.
+    secondaryDialogOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingMcpName(null);
     setMcpForm(DEFAULT_MCP_FORM);
     setIsMcpFormOpen(true);
@@ -566,6 +679,21 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
     setEditingMcpName(null);
     setMcpForm(DEFAULT_MCP_FORM);
     setIsMcpFormOpen(false);
+    // Restore focus to the control that opened this form.
+    window.requestAnimationFrame(() => {
+      if (!isOpen) return;
+      const opener = secondaryDialogOpenerRef.current;
+      const panel = settingsPanelRef.current;
+      if (opener && panel?.contains(opener)) {
+        try {
+          opener.focus();
+        } catch {
+          const focusable = listFocusable(panel);
+          focusable[0]?.focus();
+        }
+      }
+      secondaryDialogOpenerRef.current = null;
+    });
   };
 
   const saveMcpServer = async (event: FormEvent) => {
@@ -584,12 +712,30 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
       setEditingMcpName(null);
       setIsMcpFormOpen(false);
       setSectionStatus("mcp", editingMcpName ? t("settings.mcp.updated") : t("settings.mcp.added"));
+      // Restore focus after successful save.
+      window.requestAnimationFrame(() => {
+        if (!isOpen) return;
+        const opener = secondaryDialogOpenerRef.current;
+        const panel = settingsPanelRef.current;
+        if (opener && panel?.contains(opener)) {
+          try {
+            opener.focus();
+          } catch {
+            const focusable = listFocusable(panel);
+            focusable[0]?.focus();
+          }
+        }
+        secondaryDialogOpenerRef.current = null;
+      });
     } catch (err) {
       setSectionError("mcp", errorMessage(err, t("settings.mcp.saveFailed")));
     }
   };
 
   const editMcpServer = (server: McpServerEntry) => {
+    // Capture the active element before opening the secondary dialog.
+    secondaryDialogOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingMcpName(server.name);
     setMcpForm({
       name: server.name,
@@ -684,7 +830,9 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 <button
                   className={activeTab === tab.id ? "is-active" : ""}
                   key={tab.id}
-                  aria-current={activeTab === tab.id ? "page" : undefined}
+                  aria-label={t(tab.labelKey)}
+                  title={t(tab.labelKey)}
+                  aria-pressed={activeTab === tab.id}
                   onClick={(event) => {
                     setActiveTab(tab.id);
                     // WebKit can return focus to the dialog container after the
@@ -711,7 +859,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
             {activeTab === "account" ? (
               <section className="settings-section">
-                <h3 className="settings-section__title"><UserRound size={20} aria-hidden="true" />{t("settings.account.title")}</h3>
+                <h3 className="settings-section__title">{t("settings.account.title")}</h3>
                 <dl className="settings-kv">
                   <div>
                     <dt>{t("settings.account.username")}</dt>
@@ -734,7 +882,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
               <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3 className="settings-section__title" ref={providersHeadingRef}><SlidersHorizontal size={20} aria-hidden="true" />{t("settings.providers.title")}</h3>
+                    <h3 className="settings-section__title" ref={providersHeadingRef}>{t("settings.providers.title")}</h3>
                   </div>
                   <div className="provider-header-actions">
                     {/* The empty state owns its own add button; showing both at
@@ -760,6 +908,8 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   const renderProviderCard = (provider: ProviderProfile) => {
                     const permissions = providerActionPermissions(provider);
                     const healthStatusLabel = t(`settings.providers.health.${provider.healthStatus}`);
+                    const testResult = providerTestResults.get(provider.id);
+                    const isTesting = testingProviderId === provider.id;
                     return (
                     <article className="settings-list-item" key={provider.id}>
                       <div>
@@ -827,23 +977,24 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                       </div>
                       <div className="settings-list-item__actions provider-actions">
                         {permissions.canEdit ? (
-                          <button onClick={() => editProvider(provider)} type="button">
+                          <button onClick={() => editProvider(provider)} type="button" title={t("settings.providers.edit")}>
                             <Pencil size={16} aria-hidden="true" />
                             {t("settings.providers.edit")}
                           </button>
                         ) : null}
                         <button
-                          disabled={testingProviderId === provider.id}
-                          aria-label={t("settings.providers.test")}
-                          aria-busy={testingProviderId === provider.id}
                           onClick={() => void testProvider(provider.id)}
+                          disabled={isTesting}
                           type="button"
+                          title={t("settings.providers.testHint")}
+                          aria-label={t("settings.providers.test")}
+                          aria-busy={isTesting}
                         >
-                          {testingProviderId === provider.id ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
+                          {isTesting ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Activity size={16} aria-hidden="true" />}
                           {t("settings.providers.test")}
                         </button>
                         {provider.isActive ? null : (
-                          <button onClick={() => void activateProvider(provider.id)} type="button">
+                          <button onClick={() => void activateProvider(provider.id)} type="button" title={t("settings.providers.use")}>
                             <Check size={16} aria-hidden="true" />
                             {t("settings.providers.use")}
                           </button>
@@ -853,12 +1004,28 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                             disabled={provider.isActive && !shouldConfirmProviderRemoval(providers, provider)}
                             onClick={(event) => requestRemoveProvider(provider, event.currentTarget)}
                             type="button"
+                            title={t("settings.providers.remove")}
                           >
                             <Trash2 size={16} aria-hidden="true" />
                             {t("settings.providers.remove")}
                           </button>
                         ) : null}
                       </div>
+                      {isTesting || testResult ? (
+                        <div
+                          className={`provider-test-result ${testResult?.status === 'error' ? 'provider-test-result--error' : ''}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {isTesting ? (
+                            <span>{t("settings.mcp.testInProgress")}</span>
+                          ) : testResult?.status === 'tested' ? (
+                            <span>{testResult.message}</span>
+                          ) : testResult?.status === 'error' ? (
+                            <span>{testResult.message}</span>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </article>
                     );
                   };
@@ -906,7 +1073,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
               <section className="settings-section">
                 <div className="settings-section__header">
                   <div>
-                    <h3 className="settings-section__title"><Wrench size={20} aria-hidden="true" />{t("settings.tools.title")}</h3>
+                    <h3 className="settings-section__title">{t("settings.tools.title")}</h3>
                   </div>
                 </div>
 
@@ -915,7 +1082,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 <div className="settings-subsection settings-subsection--external">
                   <div className="settings-subsection__header">
                     <div>
-                      <h4 className="settings-section__title"><Plug size={20} aria-hidden="true" />{t("settings.mcp.title")}</h4>
+                      <h4 className="settings-section__title">{t("settings.mcp.title")}</h4>
                     </div>
                     {isConfirmedEmpty(mcpResource) ? null : (
                       <button className="settings-button" onClick={openMcpForm} type="button">
@@ -937,44 +1104,60 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                   ) : mcpServers.length > 0 ? (
                     <div className="settings-list">
                       {mcpServers.map((server) => {
-                        // #377: platform-managed presets get no Edit / Delete and no raw
-                        // URL; a BYOK card appears only when the deployment actually
-                        // serves the endpoint and advertises this entry's `kind`.
                         const view = resolveMcpEntryView(server, mcpByokStatus);
-                        const transportLabel = t(`settings.mcp.transport.${server.type}`);
+                        const displayName = server.name;
+                        const displaySubtitle = view.subtitle ?? t("settings.mcp.presetHiddenUrl");
                         return (
                           <article className="settings-list-item" key={server.name}>
                             <div>
-                              <strong>
-                                {server.name}
-                                <span className={`mcp-transport-chip mcp-transport-chip--${server.type}`}>{transportLabel}</span>
-                                {view.managed ? (
-                                  <span className="mcp-transport-chip mcp-transport-chip--preset">
-                                    {t("settings.mcp.presetChip")}
-                                  </span>
-                                ) : null}
-                              </strong>
+                              <strong>{displayName}</strong>
+                              <span>{displaySubtitle}</span>
                               <DetailsSection className="mcp-entry-details" summary={t("settings.mcp.techDetails")}>
                                 <dl className="settings-technical-list">
                                   <div>
                                     <dt>{t("settings.mcpForm.transport")}</dt>
                                     <dd><code>{server.type}</code></dd>
                                   </div>
-                                  {view.subtitle ? (
+                                  {view.managed ? null : (
+                                    server.type === "stdio" && server.command ? (
+                                      <>
+                                        <div>
+                                          <dt>{t("settings.mcpForm.command")}</dt>
+                                          <dd><code>{server.command}</code></dd>
+                                        </div>
+                                        {server.args && server.args.length > 0 ? (
+                                          <div>
+                                            <dt>{t("settings.mcpForm.arguments")}</dt>
+                                            <dd><code>{server.args.join(", ")}</code></dd>
+                                          </div>
+                                        ) : null}
+                                      </>
+                                    ) : server.url ? (
+                                      <div>
+                                        <dt>{t("settings.mcpForm.url")}</dt>
+                                        <dd><code>{server.url}</code></dd>
+                                      </div>
+                                    ) : null
+                                  )}
+                                  {view.managed ? (
                                     <div>
-                                      <dt>{server.type === "stdio" ? t("settings.mcpForm.command") : t("settings.mcpForm.url")}</dt>
-                                      <dd><code>{view.subtitle}</code></dd>
+                                      <dt>{t("settings.mcp.presetChip")}</dt>
+                                      <dd>{t("settings.mcp.presetManaged")}</dd>
                                     </div>
                                   ) : null}
                                 </dl>
                               </DetailsSection>
                             </div>
-                            {view.managed ? (
-                              <span className="mcp-preset-note">{t("settings.mcp.presetManaged")}</span>
-                            ) : (
+                            {view.managed ? null : (
                               <div className="settings-list-item__actions mcp-actions">
-                                <button onClick={() => editMcpServer(server)} type="button"><Pencil size={16} aria-hidden="true" />{t("settings.mcp.edit")}</button>
-                                <button onClick={() => void removeMcpServer(server.name)} type="button"><Trash2 size={16} aria-hidden="true" />{t("settings.mcp.remove")}</button>
+                                <button onClick={() => editMcpServer(server)} type="button" title={t("settings.mcp.edit")}>
+                                  <Pencil size={16} aria-hidden="true" />
+                                  {t("settings.mcp.edit")}
+                                </button>
+                                <button onClick={() => void removeMcpServer(server.name)} type="button" title={t("settings.mcp.remove")}>
+                                  <Trash2 size={16} aria-hidden="true" />
+                                  {t("settings.mcp.remove")}
+                                </button>
                               </div>
                             )}
                             {view.byok ? (
@@ -996,7 +1179,7 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
             {activeTab === "plugins" ? (
               <section className="settings-section">
                 <div className="settings-section__header">
-                  <div><h3 className="settings-section__title"><Package size={20} aria-hidden="true" />{t("settings.plugins.title")}</h3></div>
+                  <div><h3 className="settings-section__title">{t("settings.plugins.title")}</h3></div>
                 </div>
                 {renderResourceState(pluginResource, "settings.plugins.loadFailed", () => reloadPlugins(), rememberPluginRetryFocus)}
                 {isConfirmedEmpty(pluginResource) ? (
@@ -1028,7 +1211,10 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                             </DetailsSection>
                           </div>
                           <div className="settings-list-item__actions">
-                            <button onClick={() => openPluginResources(plugin.manifest.id)} type="button"><ArrowUpRight size={16} aria-hidden="true" />{t("marketplace.manage")}</button>
+                            <button onClick={() => openPluginResources(plugin.manifest.id)} type="button" title={t("marketplace.manage")}>
+                              <ArrowUpRight size={16} aria-hidden="true" />
+                              {t("marketplace.manage")}
+                            </button>
                           </div>
                         </article>
                       );
@@ -1044,66 +1230,66 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
 
             {activeTab === "preferences" ? (
               <section className="settings-section">
-                <h3 className="settings-section__title"><Settings size={20} aria-hidden="true" />{t("settings.prefs.title")}</h3>
+                <h3 className="settings-section__title">{t("settings.prefs.title")}</h3>
 
-                <div className="settings-group">
-                  <h4 className="settings-group__title">{t("settings.prefs.groupAppearance")}</h4>
-                  <div className="settings-field settings-field--split">
-                    <div className="settings-field__label">
-                      <span>{t("settings.prefs.theme")}</span>
-                      <small>{t("settings.prefs.themeDesc")}</small>
+                <div className="research-prefs-section">
+                  <h4 className="research-prefs-section__title">{t("settings.prefs.groupAppearance")}</h4>
+                  <div className="research-prefs-row">
+                    <Palette size={18} className="research-prefs-row__icon" aria-hidden="true" />
+                    <span className="research-prefs-row__label">{t("settings.prefs.theme")}</span>
+                    <div className="research-prefs-row__control">
+                      <CustomSelect
+                        ariaLabel={t("settings.prefs.theme")}
+                        onChange={(value) => preferences.setTheme(value as typeof preferences.theme)}
+                        options={[
+                          { label: t("settings.prefs.themeLight"), value: "light", indicator: <Sun size={14} aria-hidden="true" /> },
+                          { label: t("settings.prefs.themeDark"), value: "dark", indicator: <Moon size={14} aria-hidden="true" /> },
+                          { label: t("settings.prefs.themeSystem"), value: "system" },
+                        ]}
+                        value={preferences.theme}
+                      />
                     </div>
-                    <CustomSelect
-                      ariaLabel={t("settings.prefs.theme")}
-                      onChange={(value) => preferences.setTheme(value as typeof preferences.theme)}
-                      options={[
-                        { label: t("settings.prefs.themeLight"), value: "light" },
-                        { label: t("settings.prefs.themeDark"), value: "dark" },
-                        { label: t("settings.prefs.themeSystem"), value: "system" },
-                      ]}
-                      value={preferences.theme}
-                    />
                   </div>
-                  <div className="settings-field settings-field--split">
-                    <div className="settings-field__label">
-                      <span>{t("settings.prefs.language")}</span>
-                      <small>{t("settings.prefs.languageDesc")}</small>
+                  <div className="research-prefs-row">
+                    <Globe size={18} className="research-prefs-row__icon" aria-hidden="true" />
+                    <span className="research-prefs-row__label">{t("settings.prefs.language")}</span>
+                    <div className="research-prefs-row__control">
+                      <CustomSelect
+                        ariaLabel={t("settings.prefs.language")}
+                        onChange={(value) => preferences.setLanguage(value as typeof preferences.language)}
+                        options={[
+                          { label: "简体中文", value: "zh-CN" },
+                          { label: "English", value: "en-US" },
+                        ]}
+                        value={preferences.language}
+                      />
                     </div>
-                    <CustomSelect
-                      ariaLabel={t("settings.prefs.language")}
-                      onChange={(value) => preferences.setLanguage(value as typeof preferences.language)}
-                      options={[
-                        { label: "简体中文", value: "zh-CN" },
-                        { label: "English", value: "en-US" },
-                      ]}
-                      value={preferences.language}
-                    />
                   </div>
                 </div>
 
-                <div className="settings-group">
-                  <h4 className="settings-group__title">{t("settings.prefs.groupBehavior")}</h4>
-                  <label className="settings-toggle-row">
-                    <span className="settings-toggle-row__text">
-                      <span>{t("settings.prefs.confirmDangerous")}</span>
-                      <small>{t("settings.prefs.confirmDangerousDesc")}</small>
-                    </span>
-                    <input
-                      checked={preferences.security.confirmDangerousActions}
-                      onChange={(event) => preferences.setSecurity({ ...preferences.security, confirmDangerousActions: event.target.checked })}
-                      type="checkbox"
-                    />
+                <div className="research-prefs-section">
+                  <h4 className="research-prefs-section__title">{t("settings.prefs.groupBehavior")}</h4>
+                  <label className="research-prefs-row">
+                    <Shield size={18} className="research-prefs-row__icon" aria-hidden="true" />
+                    <span className="research-prefs-row__label">{t("settings.prefs.confirmDangerous")}</span>
+                    <div className="research-prefs-row__control">
+                      <input
+                        checked={preferences.security.confirmDangerousActions}
+                        onChange={(event) => preferences.setSecurity({ ...preferences.security, confirmDangerousActions: event.target.checked })}
+                        type="checkbox"
+                      />
+                    </div>
                   </label>
-                  <label className="settings-toggle-row">
-                    <span className="settings-toggle-row__text">
-                      <span>{t("settings.prefs.notifyDone")}</span>
-                      <small>{t("settings.prefs.notifyDoneDesc")}</small>
-                    </span>
-                    <input
-                      checked={preferences.notifications.agentDone}
-                      onChange={(event) => preferences.setNotifications({ ...preferences.notifications, agentDone: event.target.checked })}
-                      type="checkbox"
-                    />
+                  <label className="research-prefs-row">
+                    <Bell size={18} className="research-prefs-row__icon" aria-hidden="true" />
+                    <span className="research-prefs-row__label">{t("settings.prefs.notifyDone")}</span>
+                    <div className="research-prefs-row__control">
+                      <input
+                        checked={preferences.notifications.agentDone}
+                        onChange={(event) => preferences.setNotifications({ ...preferences.notifications, agentDone: event.target.checked })}
+                        type="checkbox"
+                      />
+                    </div>
                   </label>
                 </div>
               </section>
@@ -1474,14 +1660,14 @@ export function SettingsDialog({ isOpen, onClose, initialTab, returnFocusTo }: S
                 />
               </label>
               <div className="provider-form__field">
-                <span>{t("settings.mcpForm.transport")}</span>
+                <span>{t("settings.mcp.connectionType")}</span>
                 <CustomSelect
                   ariaLabel={t("settings.mcpForm.transportAria")}
                   onChange={(value) => setMcpForm({ ...mcpForm, type: value as McpServerEntry["type"] })}
                   options={[
-                    { label: "stdio", value: "stdio" },
-                    { label: "http", value: "http" },
-                    { label: "sse", value: "sse" },
+                    { label: t("settings.mcp.connectionType.service"), value: "http" },
+                    { label: t("settings.mcp.connectionType.local"), value: "stdio" },
+                    { label: t("settings.mcp.connectionType.sse"), value: "sse" },
                   ]}
                   value={mcpForm.type}
                 />

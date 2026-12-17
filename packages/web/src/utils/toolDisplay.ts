@@ -72,3 +72,65 @@ export function formatPayload(value: unknown): string {
     return String(value);
   }
 }
+
+/**
+ * Detect definitive image data patterns: data URI, PNG header, JPEG header.
+ * Does NOT match long alphanumeric strings to avoid false positives on
+ * scientific text, identifiers, or file paths.
+ */
+function isImageData(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.startsWith("data:image/")) return true;
+  if (trimmed.startsWith("iVBORw0KGgo")) return true;
+  if (trimmed.startsWith("/9j/")) return true;
+  return false;
+}
+
+/**
+ * Recursively omit image data from nested objects/arrays, preserving paths
+ * and other text. Returns the sanitized value ready for formatPayload.
+ */
+function omitImageData(value: unknown, placeholder: string): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "string") {
+    return isImageData(value) ? placeholder : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => omitImageData(item, placeholder));
+  }
+  if (typeof value === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      result[k] = omitImageData(v, placeholder);
+    }
+    return result;
+  }
+  return value;
+}
+
+/**
+ * Format a tool payload with image data replaced by a placeholder.
+ * Recursively processes nested objects and JSON strings. Use this for display
+ * in chat messages and trace node details where large image payloads should
+ * be summarized.
+ */
+export function formatPayloadWithImageOmission(value: unknown, placeholder: string): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return "";
+    const looksJson =
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"));
+    if (looksJson) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        const cleaned = omitImageData(parsed, placeholder);
+        return formatPayload(cleaned);
+      } catch {
+        return value;
+      }
+    }
+  }
+  const cleaned = omitImageData(value, placeholder);
+  return formatPayload(cleaned);
+}

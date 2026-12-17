@@ -17,10 +17,11 @@ import {
 } from "./traceLayout";
 import { workspaceAgentName } from "../chat/agentName";
 import { getTraceNodeIcon } from "../../utils/traceIcons";
-import { formatPayload } from "../../utils/toolDisplay";
+import { formatPayloadWithImageOmission } from "../../utils/toolDisplay";
 import { TraceCheckpointDetail } from "./TraceCheckpointDetail";
 import { TraceChangeHistory } from "./TraceChangeHistory";
 import "./traceDisclosure.css";
+import "./traceDetailClean.css";
 
 interface TraceNodeDetailProps {
   node: TraceNode | null;
@@ -61,7 +62,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     ? t("trace.sessionStart.summary")
     : node.summary || node.description || node.content || t("trace.node.summaryFallback");
   const confidenceReason = isSessionStart ? t("trace.sessionStart.confidenceReason") : node.confidenceReason;
-  const reviewReason = isSessionStart ? t("trace.sessionStart.reviewReason") : node.reviewReason;
   const NodeIcon = getTraceNodeIcon(node);
   const rawToolCalls = node.metadata?.toolCalls;
   const toolCallDetails = Array.isArray(rawToolCalls)
@@ -80,11 +80,12 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
     : [];
   const confidenceLabel = (value?: string) => {
     if (value === "high" || value === "medium" || value === "low") return t(`trace.confidence.${value}`);
-    return value || t("trace.node.unassessed");
+    return value || t("trace.node.confidenceUnknown");
   };
   const reviewLabel = (value?: string) => {
-    if (value === "approved" || value === "rejected" || value === "needs_revision") return t(`trace.review.${value}`);
-    return value;
+    if (value === "approved" || value === "rejected" || value === "needs_revision" || value === "uncertain") return t(`trace.review.${value}`);
+    if (value === "unreviewed") return null;
+    return value ? t("trace.node.reviewTitle") : null;
   };
   const originLabel = (value?: string) => {
     if (value === "host" || value === "trace" || value === "agent") return t(`trace.origin.${value}`);
@@ -167,12 +168,6 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           <p>{node.errorMessage}</p>
         </section>
       ) : null}
-      {reviewReason && !isSessionStart ? (
-        <section className="trace-detail__section">
-          <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
-          <p>{reviewReason}</p>
-        </section>
-      ) : null}
       {artifacts.length > 0 ? (
         <section className="trace-detail__section">
           <h4><Box size={13} /> {t("trace.node.artifactsTitle")}</h4>
@@ -224,16 +219,32 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
           </div>
         </section>
       ) : null}
+      {(node.reviewConclusion && node.reviewConclusion !== "unreviewed") || (node.reviewReason && node.reviewConclusion !== "unreviewed") ? !isSessionStart ? (
+        <section className="trace-detail__section">
+          <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
+          {node.reviewConclusion && reviewLabel(node.reviewConclusion) ? <p><strong>{reviewLabel(node.reviewConclusion)}</strong></p> : null}
+          {node.reviewReason ? <p>{node.reviewReason}</p> : null}
+        </section>
+      ) : null : null}
 
       <DetailsSection key={`${node.id}:details`} summary={t("trace.details.technical")} className="trace-node-disclosure">
         {isSessionStart ? (
-          <span>{t("trace.origin.system")}</span>
+          <>
+            <section className="trace-detail__section">
+              <span>{t("trace.origin.system")}</span>
+            </section>
+            {node.reviewReason || isSessionStart ? (
+              <section className="trace-detail__section">
+                <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
+                <p>{t("trace.sessionStart.reviewReason")}</p>
+              </section>
+            ) : null}
+          </>
         ) : (
           <section className="trace-detail__section">
             <div className="trace-detail__badges">
               {kind ? <span title={kind}>{kindLabel}</span> : null}
-              {node.confidence ? <span>{t("trace.node.confidence", { level: confidenceLabel(node.confidence) })}</span> : null}
-              {node.reviewConclusion && node.reviewConclusion !== "unreviewed" ? <span>{reviewLabel(node.reviewConclusion)}</span> : null}
+              {node.confidence ? <span title={t("trace.node.confidenceHint")}>{t("trace.node.confidence", { level: confidenceLabel(node.confidence) })}</span> : null}
             </div>
           </section>
         )}
@@ -247,20 +258,10 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
             </div>
           </section>
         ) : null}
-        {(confidenceReason || (reviewReason && isSessionStart)) ? (
+        {confidenceReason ? (
           <section className="trace-detail__section">
-            {confidenceReason ? (
-              <>
-                <h4><AlertTriangle size={13} /> {t("trace.node.confidenceTitle")}</h4>
-                <p>{confidenceReason}</p>
-              </>
-            ) : null}
-            {reviewReason && isSessionStart ? (
-              <>
-                <h4><AlertTriangle size={13} /> {t("trace.node.reviewTitle")}</h4>
-                <p>{reviewReason}</p>
-              </>
-            ) : null}
+            <h4><AlertTriangle size={13} /> {t("trace.node.confidenceTitle")}</h4>
+            <p>{confidenceReason}</p>
           </section>
         ) : null}
         {node.records?.length ? (
@@ -384,13 +385,13 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
                       {call.args !== undefined ? (
                         <div>
                           <small>{t("trace.technical.args")}</small>
-                          <pre>{formatPayload(call.args)}</pre>
+                          <pre>{formatPayloadWithImageOmission(call.args, t("chat.imageOmitted"))}</pre>
                         </div>
                       ) : null}
                       {call.result !== undefined ? (
                         <div>
                           <small>{t("trace.technical.result")}</small>
-                          <pre>{formatPayload(call.result)}</pre>
+                          <pre>{formatPayloadWithImageOmission(call.result, t("chat.imageOmitted"))}</pre>
                         </div>
                       ) : null}
                     </details>

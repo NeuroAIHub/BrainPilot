@@ -2,13 +2,14 @@ import { defineMessages } from "../types";
 
 export default defineMessages(
   {
+    "research.backToChat": "返回对话",
     "network.detail.lastTask": "最近任务",
     "network.detail.openChat": "返回对话",
     "overview.details": "详细统计",
     "overview.idleSummary": "暂无活动",
-    "overview.activeSummary": "{count} 个智能体运行中",
+    "overview.activeSummary": "{count} 个助手运行中",
     "overview.waitingSummary": "等待输入",
-    "overview.attentionSummary": "{count} 个智能体异常",
+    "overview.attentionSummary": "{count} 个助手异常",
     "overview.finishedSummary": "暂无运行任务",
     "overview.currentWork": "正在进行",
     // Empty state
@@ -100,10 +101,10 @@ export default defineMessages(
     // Issue #278 — global (workspace-wide) message-filter section in agent detail.
     "network.detail.globalFilters": "全局消息过滤",
     "network.globalFilter.hide-non-fatal-agent-errors.short": "隐藏非致命报错",
-    "network.globalFilter.spurious-dot.short": "隐藏单句点占位",
-    "network.globalFilter.hide-non-fatal-agent-errors.label": "折叠智能体报错（非致命）",
+    "network.globalFilter.spurious-dot.short": "隐藏占位符",
+    "network.globalFilter.hide-non-fatal-agent-errors.label": "隐藏助手报错（非致命）",
     "network.globalFilter.hide-non-fatal-agent-errors.description": "",
-    "network.globalFilter.hiddenErrors.count": "当前对话已隐藏 {count} 条报错",
+    "network.globalFilter.hiddenErrors.count": "已隐藏 {count} 条报错",
     "network.globalFilter.spurious-dot.label": "隐藏空占位消息",
     "network.globalFilter.spurious-dot.description": "",
     "network.detail.sent": "已发送（{count}）",
@@ -161,6 +162,7 @@ export default defineMessages(
     "network.nav.graphMetaShort": "{live} 在线 · {running} 运行 · {msgs} 消息",
   },
   {
+    "research.backToChat": "Back to chat",
     "network.detail.lastTask": "Latest task",
     "network.detail.openChat": "Back to chat",
     "overview.details": "Detailed statistics",

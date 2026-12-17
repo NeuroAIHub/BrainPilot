@@ -1,3 +1,4 @@
+import { PYPI_MIRROR } from "./kb-request.js";
 /**
  * Single-user knowledge-base build orchestrator.
  *
@@ -313,17 +314,13 @@ export interface StartResult {
  * The setup script is **pure stdlib Python**, so we deliberately do NOT
  * resolve via the venv (which doesn't exist yet). Priority for the
  * bootstrap interpreter:
- *   1. ``opts.python``     — explicit override from the UI
- *   2. ``BP_KB_PYTHON``    — env var (probably wrong here, but honour it)
- *   3. ``python3`` / ``python`` on PATH
+ *   1. BP_KB_PYTHON (server-owned)
+ *   2. python3 / python on PATH
  */
 export function startKbEnvSetup(opts: {
-  python?: string;
   reinstall?: boolean;
   kbRoot?: string;
-  /** pip index URL to override the default (pypi.org). Passed via env so it
-   *  doesn't show up in `ps` for corporate mirrors that carry tokens. */
-  pipIndexUrl?: string;
+  usePipMirror?: boolean;
 } = {}): StartResult {
   if (SLOTS.envSetup && SLOTS.envSetup.doneAt == null) {
     return { ok: false, message: "Python environment setup is already running" };
@@ -337,13 +334,11 @@ export function startKbEnvSetup(opts: {
     };
   }
   const bootstrapPython =
-    opts.python?.trim() ||
     process.env.BP_KB_PYTHON?.trim() ||
     (process.platform === "win32" ? "python" : "python3");
 
   const argv = [script, "--kb-root", root, "--json"];
   if (opts.reinstall) argv.push("--reinstall");
-  if (opts.python) argv.push("--python", opts.python);
 
   // Prefer env-based delivery over --pip-index-url flag for the same reason
   // hf_token uses env: `ps` doesn't show env, and tokenised corp mirrors
@@ -351,7 +346,7 @@ export function startKbEnvSetup(opts: {
   // list. setup_env.py reads PIP_INDEX_URL when --pip-index-url is absent, so
   // this transparently wires up.
   const childEnv: NodeJS.ProcessEnv = { ...process.env, BP_KB_ROOT: root };
-  if (opts.pipIndexUrl) childEnv.PIP_INDEX_URL = opts.pipIndexUrl;
+  if (opts.usePipMirror === true) childEnv.PIP_INDEX_URL = PYPI_MIRROR;
 
   let proc: ChildProcess;
   try {
@@ -514,11 +509,10 @@ export function startKbModelSetup(opts: { hfMirror?: string; hfToken?: string; k
  */
 export function startKbFullSetup(
   opts: {
-    python?: string;
     reinstall?: boolean;
     hfMirror?: string;
     hfToken?: string;
-    pipIndexUrl?: string;
+    usePipMirror?: boolean;
     kbRoot?: string;
   } = {},
 ): StartResult {
@@ -535,10 +529,9 @@ export function startKbFullSetup(
     msg: "starting Python env + model download (venv first, models will chain automatically on venv success)",
   });
   const envResult = startKbEnvSetup({
-    python: opts.python,
     reinstall: opts.reinstall,
     kbRoot: opts.kbRoot,
-    pipIndexUrl: opts.pipIndexUrl,
+    usePipMirror: opts.usePipMirror,
   });
   if (!envResult.ok) return envResult;
 

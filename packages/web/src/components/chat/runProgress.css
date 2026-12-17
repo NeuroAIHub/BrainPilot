@@ -1,0 +1,35 @@
+.run-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  background: transparent;
+  border-radius: var(--radius-sm);
+  margin-bottom: 4px;
+}
+
+.run-progress__icon {
+  flex: none;
+  color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .run-progress__icon {
+    animation: spin 1.4s linear infinite;
+  }
+}
+
+.run-progress__text {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .run-progress {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, DragEvent, PointerEvent as ReactPointerEvent } from "react";
-import { FileUp, MessageSquare, Pause, Play, RotateCcw, SkipBack, SkipForward, Upload } from "lucide-react";
+import { Clock, Download, FileUp, MessageSquare, Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import type { ChatMessage, TraceNode, WebSocketEvent } from "../../contracts/backend";
 import { normalizeWebSocketEvent } from "../../contracts/backend";
 import { DemoBundle, DemoFile, MAX_DEMO_BUNDLE_BYTES } from "../../contracts/demoBundle";
@@ -43,6 +43,7 @@ import {
   sliderA11y,
   sliderValueToNodeIndex,
 } from "./demoPlayback";
+import "./replay.css";
 
 const TICK_MS = 60;
 /** Full timeline plays in this many ms at 1× regardless of real span. */
@@ -172,7 +173,16 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
   };
   const formatNodeTitle = (node: TraceNode) =>
     getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
-  const formatAgent = (agent: string) => agent === "host" ? t("trace.origin.system") : agent;
+  const formatAgent = (agent: string) => {
+    if (agent === "host") return t("trace.origin.system");
+    if (agent === "principal") return t("chat.agent.principal");
+    if (agent === "auditor") return t("chat.agent.auditor");
+    if (agent === "librarian") return t("chat.agent.librarian");
+    if (agent === "engineer") return t("chat.agent.engineer");
+    if (agent === "writer") return t("chat.agent.writer");
+    if (agent === "experimentalist") return t("chat.agent.experimentalist");
+    return agent;
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const layoutRef = useRef<HTMLDivElement | null>(null);
@@ -694,7 +704,6 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
       <main className="demo-view" aria-label={t("demo.title")}>
         <div className="demo-landing">
           <header className="demo-landing__header">
-            <span className="workspace-panel__eyebrow">{t("demo.eyebrow")}</span>
             <h1>{t("demo.landing.heading")}</h1>
           </header>
           {error ? <p className="demo-landing__error">{error}</p> : null}
@@ -743,7 +752,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
                 onDrop={handleDrop}
                 type="button"
               >
-                <Upload size={20} className="demo-dropzone__icon" />
+                <FileUp size={20} className="demo-dropzone__icon" aria-hidden="true" />
                 <span className="demo-dropzone__primary">{t("demo.landing.import.button")}</span>
                 <span className="demo-dropzone__hint">{t("demo.landing.import.dropHint")}</span>
               </button>
@@ -780,18 +789,18 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
     <main className="demo-view" aria-label={t("demo.title")}>
       <header className="demo-header">
         <div className="demo-header__title">
-          <span className="workspace-panel__eyebrow">{t("demo.eyebrow")}</span>
           <h1>{displayTitle}</h1>
           <span className="demo-header__meta">
+            <Clock size={13} />
             {t("demo.meta.exported", { time: new Date(bundle.exportedAt).toLocaleString() })}
           </span>
         </div>
         <div className="demo-header__actions">
-          <button className="demo-export" onClick={handleExport} type="button">
-            <Upload size={14} />
+          <button className="demo-export" onClick={handleExport} type="button" title={t("demo.exportButton")}>
+            <Download size={16} />
             <span>{t("demo.exportButton")}</span>
           </button>
-          <button className="demo-reselect" onClick={() => setBundle(null)} type="button">
+          <button className="demo-reselect" onClick={() => setBundle(null)} type="button" title={t("demo.reselect")}>
             {t("demo.reselect")}
           </button>
         </div>
@@ -802,10 +811,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
         className={`demo-layout ${isResizing ? "demo-layout--resizing" : ""}`}
         style={{ "--demo-chat-width": `${chatWidth}px`, "--demo-right-width": `${rightWidth}px` } as CSSProperties}
       >
-        <section className="demo-panel demo-panel--chat">
-          <header className="demo-panel__head">
-            <h2>{t("demo.conversation.title")}</h2>
-          </header>
+        <section className="demo-panel demo-panel--chat" aria-label={t("demo.conversation.title")}>
           {condensedMessages.length === 0 ? (
             <p className="demo-panel__empty">{t("demo.conversation.empty")}</p>
           ) : (
@@ -823,16 +829,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
           onDoubleClick={() => resetEdge("chat")}
         />
 
-        <section className="demo-panel demo-panel--preview">
-          <header className="demo-panel__head demo-preview-head">
-            <h2>{t("demo.files.title")}</h2>
-            {previewFile ? (
-              <span className="demo-preview-name" title={previewFile.path}>
-                {basename(previewFile.path)}
-                {previewFile.truncated ? <small> · {t("demo.files.skipped")}</small> : null}
-              </span>
-            ) : null}
-          </header>
+        <section className="demo-panel demo-panel--preview" aria-label={t("demo.files.title")}>
           <div className="demo-preview-body">
             {previewSource && previewFile ? (
               <FilePreviewView
@@ -858,10 +855,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
         />
 
         <div className="demo-right">
-          <section className="demo-panel demo-panel--trace">
-            <header className="demo-panel__head">
-              <h2>{t("demo.trace.title")}</h2>
-            </header>
+          <section className="demo-panel demo-panel--trace" aria-label={t("demo.trace.title")}>
             <div className="demo-trace-map">
               <TraceGraphView
                 nodes={revealedNodes}
@@ -951,10 +945,7 @@ export function DemoView({ resetSignal }: DemoViewProps = {}) {
             </div>
           </section>
 
-          <section className="demo-panel demo-panel--tree">
-            <header className="demo-panel__head">
-              <h2>{t("demo.tree.title")}</h2>
-            </header>
+          <section className="demo-panel demo-panel--tree" aria-label={t("demo.tree.title")}>
             <div className="demo-tree-body">
               <DemoFileTree
                 files={bundle.files}

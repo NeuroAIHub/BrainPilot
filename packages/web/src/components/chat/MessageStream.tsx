@@ -12,7 +12,7 @@ import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
-import { formatToolName, formatPayload } from "../../utils/toolDisplay";
+import { formatToolName, formatPayloadWithImageOmission } from "../../utils/toolDisplay";
 import { formatTraceToolName } from "../session/traceLayout";
 import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
 import { getAgentIcon } from "../session/agentNetworkShared";
@@ -26,6 +26,7 @@ import {
 } from "../../utils/copyToClipboard";
 import { buildTurnActivityGroups, pairToolResults } from "./turnActivityGroups";
 import { TurnActivity } from "./TurnActivity";
+import { localRetrievalOutcome } from "./toolOutcome";
 
 // Exact built-ins only. An external server can expose an identically named
 // command, so a namespaced call must always keep the server's identity.
@@ -67,6 +68,7 @@ function toolAction(name: string | undefined, t: (key: string) => string): strin
   const label = formatTraceToolName(name, t);
   return label === t("trace.tool.other") ? formatToolName(name) : label;
 }
+
 
 type CopyFeedback =
   | { id: string; status: "success" }
@@ -175,6 +177,7 @@ function MessageStreamImpl({
   onOpenWorkspaceFile,
 }: MessageStreamProps) {
   const t = useT();
+  const language = t("languageCode") === "en-US" ? "en-US" : "zh-CN";
   // #329 — success or error feedback for Copy; never claim success on failure.
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
@@ -519,6 +522,13 @@ function MessageStreamImpl({
             sandboxLocalLabel={t("chat.link.sandboxLocal")}
             workspaceFileSessionId={workspaceFileSessionId}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
+            showWorkspacePlots={
+              message.role === "assistant"
+              && !message.streaming
+              && !!sessionId
+              && sessionId === workspaceFileSessionId
+              && !!onOpenWorkspaceFile
+            }
           />
         )}
         {message.streaming && message.kind !== "error" ? (
@@ -559,37 +569,68 @@ function MessageStreamImpl({
       // un-escaped payloads. The raw name stays in `title` for debugging/copy.
       const friendly = toolAction(step.toolName, t);
       const ToolIcon = getToolIcon(step.toolName);
-      const lifecycle = step.streaming
-        ? t("chat.turnActivity.processing")
-        : step.toolStatus === "failed" || step.toolStatus === "interrupted"
-          ? t(`chat.toolStatus.${step.toolStatus}`)
-          : "";
-      const input = formatPayload(step.toolInput);
-      const result = formatPayload(step.toolResult);
+      // Local retrieval tools get a plain-language state instead of a bare
+      // "completed" badge: the researcher needs to know whether the library is
+      // missing, the query matched nothing, or the call failed.
+      const local = localRetrievalOutcome(step, language);
+      const obstacle = local && ["not-ready", "no-match", "failed", "empty"].includes(local.state)
+        ? local
+        : null;
+      // Show the plain-language explanation for every local-retrieval state, so
+      // an expanded row is never just a raw-record toggle.
+      const explanation = local;
+      const lifecycle = local
+        ? local.short
+        : step.streaming
+          ? t("chat.turnActivity.processing")
+          : step.toolStatus === "failed" || step.toolStatus === "interrupted"
+            ? t(`chat.toolStatus.${step.toolStatus}`)
+            : "";
+      const input = formatPayloadWithImageOmission(step.toolInput, t("chat.imageOmitted"));
+      const result = formatPayloadWithImageOmission(step.toolResult, t("chat.imageOmitted"));
+      // Raw identifiers and payloads are evidence, not the first thing a
+      // researcher should read, so they live one level deeper.
+      const rawId = step.toolName && friendly !== step.toolName ? step.toolName : null;
+      const hasTechnical = Boolean(rawId || input || result);
       return (
-        <div className="activity-step" key={step.id}>
+        <div className={`activity-step${local ? " activity-step--local" : ""}`} key={step.id}>
           <details>
             <summary title={step.toolName || undefined}>
               <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
               <ToolIcon size={14} className="activity-step__icon" aria-hidden="true" />
-              {friendly}
-              {lifecycle && <span className="turn-activity__badge">{lifecycle}</span>}
+              <span className="activity-step__name">{friendly}</span>
+              {lifecycle && (
+                <span className={`turn-activity__badge${obstacle ? " activity-step__state--obstacle" : ""}`}>
+                  {lifecycle}
+                </span>
+              )}
             </summary>
-            {step.toolName && friendly !== step.toolName && (
-              <code className="turn-activity__tool-id">{step.toolName}</code>
+            {explanation && (
+              <div className={`activity-step__outcome activity-step__outcome--${explanation.state}`} role="note">
+                <p className="activity-step__impact">{explanation.impact}</p>
+                {explanation.next ? <p className="activity-step__next">{explanation.next}</p> : null}
+              </div>
             )}
-            {input ? (
-              <div className="activity-step__io">
-                <span className="activity-step__io-label">{t("chat.toolArgs")}</span>
-                <pre>{input}</pre>
-              </div>
-            ) : null}
-            {result ? (
-              <div className="activity-step__io">
-                <span className="activity-step__io-label">{t("chat.toolResult")}</span>
-                <pre>{result}</pre>
-              </div>
-            ) : null}
+            {hasTechnical && (
+              <details className="activity-step__technical">
+                <summary>{t("chat.system.details")}</summary>
+                <div className="activity-step__technical-body">
+                  {rawId ? <code className="turn-activity__tool-id">{step.toolName}</code> : null}
+                  {input ? (
+                    <div className="activity-step__io">
+                      <span className="activity-step__io-label">{t("chat.toolArgs")}</span>
+                      <pre>{input}</pre>
+                    </div>
+                  ) : null}
+                  {result ? (
+                    <div className="activity-step__io">
+                      <span className="activity-step__io-label">{t("chat.toolResult")}</span>
+                      <pre>{result}</pre>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            )}
           </details>
         </div>
       );
@@ -688,6 +729,13 @@ function MessageStreamImpl({
             {failed && <span className="turn-activity__badge">{t("chat.turnActivity.failure")}</span>}
           </summary>
           <div className="expert-group__body">
+            {history.length > 0 && (
+              <p className="expert-group__scope">
+                {language === "zh-CN"
+                  ? "该助手的阶段交付 · 只代表这一步，不代表整轮对话。"
+                  : "This assistant’s stage hand-off · covers this step only, not the whole turn."}
+              </p>
+            )}
             {history.map((task) => (
               <TaskResultCard key={task.id} task={task} sessionId={sessionId} showFinal />
             ))}

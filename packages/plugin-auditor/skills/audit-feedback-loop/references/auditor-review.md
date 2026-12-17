@@ -100,7 +100,9 @@ resolve contradictions, preserve explicit limitations, and decide the final
 `PASS`, `REVISE`, or `BLOCK` verdict yourself. Cite a specific path, line, log,
 or exact missing evidence for every confirmed claim and finding.
 
-Read `audit-response-template.md`. Write the complete report to a new path under
+Read `audit-response-template.md`. For a no-file request, use its inline
+exception and skip all file creation, including scratch checks. Otherwise:
+Write the complete report to a new path under
 `docs/audits/`. Use the Audit ID as the filename; if that path already exists,
 inspect existing names and add the next `-rN` suffix. Never overwrite an earlier
 audit or any source evidence. Use `bash` only for read-only inspection and, when

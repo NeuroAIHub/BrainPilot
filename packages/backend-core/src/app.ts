@@ -27,8 +27,12 @@ import {
 } from "@brainpilot/protocol";
 import { RuntimeClient } from "./runtime-client.js";
 import { probeProvider } from "./provider-probe.js";
+import { sameProviderBaseUrl } from "./provider-destination.js";
+import { changesSavedOcrDestination, validKbRequest, MODEL_MIRROR, PYPI_MIRROR } from "./kb-request.js";
+import { requestPolicy, type RequestPolicy } from "./request-policy.js";
 import type { Orchestrator } from "./orchestrator.js";
 import {
+  ProviderBindingError,
   readLocalSettings,
   writeLocalSettings,
   resolveProvider,
@@ -86,7 +90,7 @@ import { cancelDatasetDownload, datasetDownloadRequirements, listDatasetJobs, li
 import { listSkillCatalog } from "./skills.js";
 import { materializeSkills } from "@brainpilot/runtime";
 
-export interface CreateAppOptions {
+export interface CreateAppOptions extends RequestPolicy {
   orchestrator: Orchestrator;
   /** Data dir for local config routes. Default `./brainpilot`. */
   dataDir?: string;
@@ -133,6 +137,10 @@ export function createApp(options: CreateAppOptions): Hono {
   const webRoot = options.webRoot ?? process.env.BP_WEB_ROOT ?? "packages/web/dist";
   const orchestrator = options.orchestrator;
   const env = options.env;
+  const dynamic = ("perUser" in orchestrator && orchestrator.perUser === true) ||
+    /^(1|yes|true)$/i.test((env ?? process.env).BP_DYNAMIC?.trim() ?? "");
+  const authorize = requestPolicy(options, env ?? process.env, dynamic);
+  const identities = new WeakMap<Request, string>();
   let kbRootPromise: Promise<string> | null = null;
   const getWritableKbRoot = () => {
     if (!kbRootPromise) kbRootPromise = ensureKbRoot(options.kbRoot ?? findKbRoot());
@@ -152,9 +160,8 @@ export function createApp(options: CreateAppOptions): Hono {
   const clients = new Map<string, RuntimeConnection>();
   let runtimeCapabilityVersion = 0;
 
-  async function getClient(c?: import("hono").Context): Promise<RuntimeClient> {
-    const userId = c ? resolveUserId(c) : undefined;
-    const handle = await orchestrator.ensureRuntime(userId ? { userId } : undefined);
+  async function getClient(c: import("hono").Context): Promise<RuntimeClient> {
+    const handle = await orchestrator.ensureRuntime({ userId: resolveUserId(c) });
     let connection = clients.get(handle.baseUrl);
     if (!connection) {
       connection = {
@@ -228,13 +235,62 @@ export function createApp(options: CreateAppOptions): Hono {
   // multi-user deployments must reject the shared-process management API
   // until requests can be routed to an isolated per-user KB root and job bus.
   api.use("/kb/*", async (c, next) => {
-    if (options.kbManagementEnabled === false) {
+    if (dynamic || options.kbManagementEnabled === false) {
       return c.json({
         error: "Knowledge Base management is unavailable in this deployment.",
         code: "KB_MANAGEMENT_UNAVAILABLE",
       }, 404);
     }
     await next();
+  });
+
+  api.use("*", async (c, next) => {
+    const path = c.req.path;
+    if (path === "/api/health" || path === "/api/version") return next();
+    const management = /^\/api\/(?:kb|settings|provider|mcp-servers|plugins|datasets|tool-toggles|runtime)(?:\/|$)/.test(path);
+    if (dynamic || management || c.req.header("x-bp-user") !== undefined) {
+      const result = authorize(c);
+      if ("status" in result) return c.json({ error: "Request not authorized" }, result.status);
+      identities.set(c.req.raw, result.id);
+    }
+    if (!management) return next();
+    const kb = path.startsWith("/api/kb/");
+    const pdf = path === "/api/kb/pdfs";
+    if (kb) {
+      const query = new URL(c.req.url).searchParams;
+      if ([...query.keys()].some(k => !pdf || k !== "filename") || query.getAll("filename").length > 1) {
+        return c.json({ error: "Invalid Knowledge Base options" }, 400);
+      }
+    }
+    if (c.req.method === "GET" || c.req.method === "HEAD") return next();
+    // These settings belong to the host, not to an individual tenant.
+    if (dynamic && path !== "/api/runtime/restart") {
+      return c.json({ error: "Shared management is not available to tenants" }, 403);
+    }
+    const type = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (pdf) {
+      if (type !== "application/pdf") return c.json({ error: "Expected a PDF" }, 415);
+      return next(); // streaming request; do not read or buffer here
+    }
+    if (type !== undefined && type !== "application/json") return c.json({ error: "Expected JSON" }, 415);
+    const bodyless = c.req.method === "DELETE" ||
+      /^\/api\/(?:runtime\/restart|kb\/(?:probe|cancel)|provider\/profiles\/[^/]+\/test|plugins\/[^/]+\/(?:rollback|update)|datasets\/(?:downloads\/[^/]+\/cancel|[^/]+\/download))$/.test(path);
+    if (type === undefined && (!bodyless || (await c.req.text()).length !== 0)) {
+      return c.json({ error: "Expected JSON" }, 415);
+    }
+    let body: Record<string, unknown> = {};
+    if (type !== undefined) {
+      const text = await c.req.text();
+      if (text || !bodyless) {
+        try { body = JSON.parse(text); }
+        catch { return c.json({ error: "Invalid JSON" }, 400); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "Expected an object" }, 400);
+      }
+    }
+    if (kb && !validKbRequest(path.slice("/api/kb/".length), body)) {
+      return c.json({ error: "Invalid Knowledge Base options" }, 400);
+    }
+    return next();
   });
 
   // Catch-all error handler: any uncaught throw returns JSON, never Hono's
@@ -245,6 +301,9 @@ export function createApp(options: CreateAppOptions): Hono {
   // names the user-actionable next step so the guidance actually reaches the UI
   // instead of being flattened into an opaque 500.
   app.onError((err, c) => {
+    if (err instanceof ProviderBindingError) {
+      return c.json({ error: err.message }, 400);
+    }
     const message = err instanceof Error ? err.message : String(err);
     const typed = err as Error & { code?: string; path?: string; reason?: string };
     // The runtime normally returns this code as JSON (and this backend relays
@@ -526,7 +585,15 @@ export function createApp(options: CreateAppOptions): Hono {
             model: p.models[0],
             api: p.api ?? deriveProviderApi(p.adapter) ?? "anthropic-messages",
           },
-          { fetchFn: options.fetchFn, timeoutMs: options.providerProbeTimeoutMs },
+          {
+            fetchFn: options.fetchFn,
+            timeoutMs: options.providerProbeTimeoutMs,
+            trustedBaseUrls: [
+              (env ?? process.env).ANTHROPIC_BASE_URL,
+              (env ?? process.env).BP_BASE_URL,
+              ...((env ?? process.env).BP_TRUSTED_PROVIDER_BASE_URLS ?? "").split(",").map((url) => url.trim()),
+            ].filter((url): url is string => Boolean(url)),
+          },
         );
     // #69/#364: persist both the provider outcome and the model actually used
     // by the protocol-aware probe. Other configured models remain explicitly
@@ -788,14 +855,14 @@ export function createApp(options: CreateAppOptions): Hono {
   // NDJSON progress over SSE so the "Build Knowledge Base" button in the
   // settings panel can show a live log.  One run at a time; cancellable.
   //
-  // POST /api/kb/build  { kbRoot?, ocrApiKey, ocrConcurrency?, ocrLimit?,
+  // POST /api/kb/build  { ocrApiKey, ocrConcurrency?, ocrLimit?,
   //                       metaApiKey?, metaBaseUrl?, metaModel?, skip?, only? }
   // GET  /api/kb/status
   // GET  /api/kb/events    Server-Sent Events
   // POST /api/kb/cancel
   api.post("/kb/build", async (c) => {
     const body = await safeJson(c);
-    const writableKbRoot = await getWritableKbRoot();
+    const kbRootForCfg = options.kbRoot ?? findKbRoot();
     // When the frontend sends no metaApiKey (i.e. "reuse the agent's active
     // LLM key" is checked), fill in the credentials from the selected provider
     // profile so the Python extract_meta.py script receives them.
@@ -806,19 +873,19 @@ export function createApp(options: CreateAppOptions): Hono {
       const { profiles, selectedProfileId } = await readProviders(dataDir);
       const profile =
         profiles.find((p) => p.id === selectedProfileId) ?? profiles[0];
+      if (metaBaseUrl && (!profile?.baseUrl || !sameProviderBaseUrl(profile.baseUrl, metaBaseUrl))) {
+        return c.json({ error: "Enter a key for the selected metadata service" }, 400);
+      }
       if (profile) {
         metaApiKey = profile.apiKey || undefined;
         if (!metaBaseUrl) metaBaseUrl = profile.baseUrl || undefined;
         if (!metaModel) metaModel = profile.models[0] || undefined;
       }
     }
-    // Same shape for the OCR credentials: whichever fields the frontend
-    // didn't send, fall back to the persisted API_config.json so the user's
-    // saved provider config survives page reloads without ever leaving the
-    // backend. Each field falls back independently — a user can override
-    // just the base URL for one build without re-typing the key.
-    const kbRootForCfg = typeof body.kbRoot === "string" ? body.kbRoot : writableKbRoot;
     const savedOcr = await readKbApiConfig(kbRootForCfg);
+    if (changesSavedOcrDestination(body, savedOcr)) {
+      return c.json({ error: "Enter a key for the selected OCR service" }, 400);
+    }
     const pickStr = (b: unknown, s: string | undefined) => {
       if (typeof b === "string" && b.trim()) return b;
       return s || undefined;
@@ -829,7 +896,7 @@ export function createApp(options: CreateAppOptions): Hono {
     const ocrPrompt = pickStr(body.ocrPrompt, savedOcr.ocrPrompt);
     const ocrApiKey = pickStr(body.ocrApiKey, savedOcr.ocrApiKey);
     const result = startKbBuild({
-      kbRoot: kbRootForCfg,
+      kbRoot: await getWritableKbRoot(),
       ocrPreset,
       ocrBaseUrl,
       ocrModel,
@@ -841,7 +908,7 @@ export function createApp(options: CreateAppOptions): Hono {
       metaApiKey,
       metaBaseUrl,
       metaModel,
-      hfMirror: typeof body.hfMirror === "string" ? body.hfMirror : undefined,
+      hfMirror: body.hfMirror === MODEL_MIRROR ? MODEL_MIRROR : undefined,
       skip: Array.isArray(body.skip)
         ? (body.skip.filter((s) =>
             typeof s === "string" && ["ocr", "extract", "chunk", "vectorize"].includes(s),
@@ -864,8 +931,7 @@ export function createApp(options: CreateAppOptions): Hono {
   // the "Re-check" button hits when the user has just installed something
   // externally and wants an immediate answer.
   api.post("/kb/probe", async (c) => {
-    const body = await safeJson(c);
-    const kbRoot = typeof body.kbRoot === "string" ? body.kbRoot : await getWritableKbRoot();
+    const kbRoot = await getWritableKbRoot();
     return c.json({ environment: probeKbEnvironment(kbRoot) });
   });
 
@@ -907,12 +973,10 @@ export function createApp(options: CreateAppOptions): Hono {
   // at a time).
   api.post("/kb/setup-env", async (c) => {
     const body = await safeJson(c);
-    const kbRoot = typeof body.kbRoot === "string" ? body.kbRoot : await getWritableKbRoot();
+    const kbRoot = await getWritableKbRoot();
     const result = startKbEnvSetup({
-      python: typeof body.python === "string" ? body.python : undefined,
       reinstall: typeof body.reinstall === "boolean" ? body.reinstall : undefined,
-      pipIndexUrl: typeof body.pipIndexUrl === "string" && body.pipIndexUrl.trim()
-        ? body.pipIndexUrl.trim() : undefined,
+      usePipMirror: body.pipIndexUrl === PYPI_MIRROR,
       kbRoot,
     });
     if (!result.ok) return c.json({ error: result.message }, 409);
@@ -924,10 +988,10 @@ export function createApp(options: CreateAppOptions): Hono {
   // setup" one-shot endpoint below chains the two together).
   api.post("/kb/setup-models", async (c) => {
     const body = await safeJson(c);
-    const kbRoot = typeof body.kbRoot === "string" ? body.kbRoot : await getWritableKbRoot();
+    const kbRoot = await getWritableKbRoot();
     const result = startKbModelSetup({
-      hfMirror: typeof body.hfMirror === "string" ? body.hfMirror : undefined,
-      hfToken: typeof body.hfToken === "string" && body.hfToken.trim()
+      hfMirror: body.hfMirror === MODEL_MIRROR ? MODEL_MIRROR : undefined,
+      hfToken: !body.hfMirror && typeof body.hfToken === "string" && body.hfToken.trim()
         ? body.hfToken.trim() : undefined,
       kbRoot,
     });
@@ -940,15 +1004,13 @@ export function createApp(options: CreateAppOptions): Hono {
   // has to click once to get an end-to-end-ready KB pipeline.
   api.post("/kb/setup-full", async (c) => {
     const body = await safeJson(c);
-    const kbRoot = typeof body.kbRoot === "string" ? body.kbRoot : await getWritableKbRoot();
+    const kbRoot = await getWritableKbRoot();
     const result = startKbFullSetup({
-      python: typeof body.python === "string" ? body.python : undefined,
       reinstall: typeof body.reinstall === "boolean" ? body.reinstall : undefined,
-      hfMirror: typeof body.hfMirror === "string" ? body.hfMirror : undefined,
-      hfToken: typeof body.hfToken === "string" && body.hfToken.trim()
+      hfMirror: body.hfMirror === MODEL_MIRROR ? MODEL_MIRROR : undefined,
+      hfToken: !body.hfMirror && typeof body.hfToken === "string" && body.hfToken.trim()
         ? body.hfToken.trim() : undefined,
-      pipIndexUrl: typeof body.pipIndexUrl === "string" && body.pipIndexUrl.trim()
-        ? body.pipIndexUrl.trim() : undefined,
+      usePipMirror: body.pipIndexUrl === PYPI_MIRROR,
       kbRoot,
     });
     if (!result.ok) return c.json({ error: result.message }, 409);
@@ -993,6 +1055,10 @@ export function createApp(options: CreateAppOptions): Hono {
     trimIfString(body.ocrModel, "ocrModel");
     trimIfString(body.ocrPrompt, "ocrPrompt");
     trimIfString(body.ocrApiKey, "ocrApiKey");
+    const saved = await readKbApiConfig(options.kbRoot ?? findKbRoot());
+    if (patch.ocrApiKey !== "" && changesSavedOcrDestination(patch, saved)) {
+      return c.json({ error: "Enter a key for the selected OCR service" }, 400);
+    }
     await writeKbApiConfig(await getWritableKbRoot(), patch);
     return c.json({ ok: true });
   });
@@ -1118,21 +1184,10 @@ export function createApp(options: CreateAppOptions): Hono {
 
   // ---------------- helpers ----------------
 
-  /**
-   * Resolve the current user id for per-user sandbox routing (#301).
-   *
-   * Trust-front (#21/#35): hosted deployments run an upstream gateway that
-   * authenticates the request and forwards the resolved user id in the
-   * `X-BP-User` header. Self-hosted `bp --up` has no gateway, so the header is
-   * absent and we fall back to the single `local` identity — keeping the
-   * single-user path (and its /auth/me contract) unchanged. The value is used
-   * only as an opaque routing key, so we defensively sanitize it.
-   */
   function resolveUserId(c: import("hono").Context): string {
-    const raw = c.req.header("x-bp-user")?.trim();
-    if (!raw) return "local";
-    const safe = raw.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 128);
-    return safe.length > 0 ? safe : "local";
+    const id = identities.get(c.req.raw);
+    if (!id && dynamic) throw new Error("Authenticated user required");
+    return id ?? "local";
   }
 
   function forward(

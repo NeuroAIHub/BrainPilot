@@ -1,6 +1,7 @@
 ---
 name: "cogsci-visualization"
-description: "Domain-specific visualization best practices for cognitive and neuroscience data, encoding plot type selection, color standards, and publication formatting"
+description: "Domain-specific visualization best practices for cognitive and neuroscience data, encoding plot type selection, color standards, and publication formatting. Plot individual changes or grouped observations from CSV with a matching summary table."
+aliases: [paired plot, paired change, before and after, grouped scatter, individual points, 配对图, 配对变化, 基线到随访, 每只鼠, 分组散点图, 组间散点图, 组会图]
 domain: "research-methods"
 version: "1.0.0"
 papers:
@@ -17,6 +18,18 @@ review_status: "ai-generated"
 ---
 
 # Cognitive Science Visualization
+
+## One CSV figure / 配对图与分组散点图
+
+For text only, use existing evidence without generating files. Otherwise use the requested stack or existing workflow. Otherwise use an available authorized runtime directly, without asking for a language. For Python with Matplotlib and the standard csv module, load the bundled example via `skill_search(mode="browse", relative_path="02_Cross-Domain_Foundation/cogsci-visualization/scripts/plot_individuals.py")`. Inspect the source before saving a new, non-conflicting copy in this conversation. Never execute a same-named workspace file on trust. If the required stack is unavailable, explain what is missing and that no figure was generated.
+
+Check column names, IDs, time labels and units against the input. Adapt this example to the saved script and choose a new output prefix on each run:
+
+```bash
+python scripts/plot_individuals.py INPUT.csv --kind paired --id mouse --group group --time time --before baseline --after followup --value theta --lang zh --out theta_v1
+```
+
+For grouped scatter use `--kind grouped`, one row per individual, and omit the three time options. Keep all observed points, leave missing visits unfilled and connect only complete pairs. Use the requested language and supplied units. Use `--slides` for projection and `--label-ids` only for short, shareable IDs in sparse pairs. Check label legibility. Rerun the saved script, open the PNG and check its matching CSV. Pass their verified paths and the script to the final responder. In chat, embed the checked PNG once, e.g. `![配对变化](/workspace/plots/theta_v1.png)`, using the actual path. Link the table and script normally. Omit unverified paths. For a style edit compare the summaries for equality. For new data preserve the style and refresh the caption and results from the new CSV.
 
 ## Purpose
 

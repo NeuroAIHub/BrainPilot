@@ -3,6 +3,14 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionResources, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
 import type { TaskRecord } from "@brainpilot/protocol";
 import { ApiResponseError, api, type AgentDirErrorDetails } from "../utils/api";
+import {
+  bindWrapUpTask,
+  isWrapUpTargetCurrent,
+  selectWrapUpTarget,
+  wrapUpAcceptedKey,
+  type WrapUpNotice,
+  type WrapUpTarget,
+} from "./wrapUpState";
 import { consumeHistoryPages, HistoryPaginationUnavailableError } from "../utils/historyPages";
 import { tg } from "../i18n/translate";
 import { useAuth } from "./AuthContext";
@@ -31,6 +39,15 @@ import {
 import { reduceAgentsForEvent } from "./agentsReducer";
 import { isNewTraceActivity, reduceTraceForEvent } from "./traceReducer";
 import { deriveSessionTitle } from "./sessionTitle";
+import {
+  recordPending,
+  getPending,
+  matchesPending,
+  acknowledgePending,
+  clearPending,
+  clearAllPending,
+  clearRecoveryDraftIfAcknowledged,
+} from "./deliveryReceipt";
 
 /**
  * SSE envelopes are deep-camelized by `normalizeAgUiEvent`, while the protocol
@@ -189,8 +206,25 @@ interface SessionContextValue {
   interruptingToolIds: ReadonlySet<string>;
   /** Flat task ledger for the current session (budgets, partial handoffs). */
   tasks: TaskRecord[];
-  /** Ask the running expert(s) to hand back their best current result next step. */
+  /**
+   * The ONE expert task the "先交付" action may target right now, or null.
+   * Present only while this session's SSE stream is open, its task snapshot is
+   * trustworthy, and an unasked / uninterrupted specialist task is pending.
+   * There is never a principal fallback. Optional so external mocks written
+   * before this field existed stay type-compatible (the provider always sets
+   * it, to null when unavailable).
+   */
+  wrapUpTarget?: WrapUpTarget | null;
+  /**
+   * Short, session-scoped result of the most recent wrap-up attempt: sent /
+   * task changed / unconfirmed. Transient — withdrawn on a session switch, when
+   * the task it describes completes or resumes, and on a short timer. Never
+   * carries another session's outcome. Optional for older mocks.
+   */
+  wrapUpNotice?: string | null;
+  /** Ask the bound expert task to hand back its best current result next step. */
   wrapUpCurrent: (taskId?: string) => Promise<void>;
+  /** True while a wrap-up request for the ACTIVE session is in flight. */
   isWrappingUp: boolean;
   /**
    * 修正6 — answer an ask_user (user_input_request) card. Optimistically
@@ -412,6 +446,26 @@ export function reconcileActiveTools(
   return changed ? next : messages;
 }
 
+/**
+ * 遍历服务端返回的消息列表，确认所有真实 user 消息的 UUID 已送达。
+ * 仅检查服务端数据，不依赖 React updater 内部状态。
+ * @returns 是否有任何 UUID 被首次确认
+ */
+function acknowledgeIncomingUserMessages(
+  sessionId: string,
+  messages: readonly ChatMessage[],
+): boolean {
+  let acknowledged = false;
+  for (const msg of messages) {
+    if (msg.role === "user" && msg.id) {
+      if (acknowledgePending(sessionId, msg.id)) {
+        acknowledged = true;
+      }
+    }
+  }
+  return acknowledged;
+}
+
 interface FoldedSessionHistory {
   messages: ChatMessage[];
   trace: TraceGraph | null;
@@ -507,6 +561,27 @@ function defaultAgentFilter(agentName: string): AgentMessageFilter {
   };
 }
 
+const EMPTY_TASKS: TaskRecord[] = [];
+
+/**
+ * Short, non-technical outcome for a wrap-up request that rejected. A timeout,
+ * a dropped connection or a 5xx leaves delivery unknown — say so instead of
+ * claiming failure; anything else (a 4xx, a malformed reply) is a real
+ * failure. The raw error is never rendered.
+ */
+function wrapUpFailureNoticeKey(err: unknown): string {
+  const timedOut =
+    err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+  const network = err instanceof TypeError;
+  const server = err instanceof ApiResponseError && err.status >= 500;
+  return timedOut || network || server
+    ? "ctx.session.wrapUpUnconfirmed"
+    : "ctx.session.wrapUpFailed";
+}
+
+/** How long a transient wrap-up outcome stays on screen. */
+const WRAP_UP_NOTICE_TTL_MS = 6000;
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const { isAuthReady } = useAuth();
   const { currentSandbox } = useSandbox();
@@ -539,9 +614,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const interruptingRef = useRef(false);
   const interruptingToolsRef = useRef<Set<string>>(new Set());
   const [interruptingToolIds, setInterruptingToolIds] = useState<ReadonlySet<string>>(new Set());
-  const wrappingUpRef = useRef(false);
-  const [isWrappingUp, setIsWrappingUp] = useState(false);
+  // Wrap-up ("先交付") is bound per session: the in-flight gate, the accepted
+  // generations and the last outcome all live under a session id, so a late
+  // reply after a switch can never block, re-submit or surface itself in the
+  // conversation now on screen.
+  const wrappingUpSessionsRef = useRef<Set<string>>(new Set());
+  const [wrappingUpSessions, setWrappingUpSessions] = useState<ReadonlySet<string>>(new Set());
+  // Exactly what the last committed render offered (session + task + assignee
+  // + generation). A click is only honoured when it still matches this pin.
+  const renderedWrapUpRef = useRef<{ sessionId: string; target: WrapUpTarget } | null>(null);
+  const acceptedWrapUpsRef = useRef<Record<string, number>>({});
+  const [acceptedWrapUps, setAcceptedWrapUps] = useState<Record<string, number>>({});
+  // Transient feedback, at most one per session, each pinned to the target it
+  // describes. Tokens let a scheduled auto-clear run without erasing a notice
+  // that replaced it; timers are per session so a newer notice always wins.
+  const [wrapUpNoticeBySession, setWrapUpNoticeBySession] = useState<Record<string, WrapUpNotice>>({});
+  const wrapUpNoticeTokenRef = useRef(0);
+  const wrapUpNoticeTimersRef = useRef<Map<string, { token: number; timer: ReturnType<typeof setTimeout> }>>(new Map());
   const [tasksBySession, setTasksBySession] = useState<Record<string, TaskRecord[]>>({});
+  // Latest committed ledger, readable from async continuations that must judge
+  // the CURRENT generation rather than the snapshot rendered at click time.
+  const tasksBySessionRef = useRef<Record<string, TaskRecord[]>>({});
+  useEffect(() => {
+    tasksBySessionRef.current = tasksBySession;
+  }, [tasksBySession]);
+  // 记录因超时/网络错误显示但可能已送达的错误消息，用于迟到回执清理
+  const pendingErrorsRef = useRef<Map<string, { sessionId: string; uuid: string; message: string }>>(new Map());
   // History loading is owned per session, not globally: the sequence number of
   // the newest in-flight history request for each session that has one (initial
   // hydration and manual refresh share the counter). The public
@@ -692,6 +790,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => {
     for (const owner of historyRequestsRef.current.values()) owner.controller.abort();
     historyRequestsRef.current.clear();
+    // 页面卸载时清理所有未确认记录
+    clearAllPending();
   }, []);
 
   const refreshSessions = useCallback(async () => {
@@ -761,9 +861,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const sessionId = currentSessionId;
-    if (hydratedSessionsRef.current.has(sessionId)) {
-      return;
-    }
     let cancelled = false;
 
     async function loadHistory() {
@@ -800,10 +897,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // history is the complete log, so use it as the base and append only the
         // messages SSE already showed that the history doesn't contain (by id) —
         // in-flight optimistic sends, or events newer than the persisted file.
-        setMessagesBySession((current) => ({
-          ...current,
-          [sessionId]: mergeRehydratedMessages(current[sessionId] ?? [], nextMessages),
-        }));
+
+        // 在 setMessagesBySession 外确认服务端消息 UUID
+        const wasAcknowledged = acknowledgeIncomingUserMessages(sessionId, nextMessages);
+
+        setMessagesBySession((current) => {
+          const merged = mergeRehydratedMessages(current[sessionId] ?? [], nextMessages);
+          return { ...current, [sessionId]: merged };
+        });
+
+        // 在 updater 外清理失败回填的草稿和错误状态
+        if (wasAcknowledged) {
+          clearAcknowledgedError(sessionId);
+          if (clearRecoveryDraftIfAcknowledged(sessionId, draftStore.get(sessionId), attachmentStore.get(sessionId).length > 0)) {
+            draftStore.set(sessionId, "");
+            attachmentStore.delete(sessionId);
+          }
+        }
         if (nextTrace) {
           setTraceBySession((current) => {
             const live = current[sessionId];
@@ -858,25 +968,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const selectSession = useCallback((sessionId: string) => {
     console.log(`[SessionContext] selectSession: ${sessionId}`);
+    const changed = currentSessionIdRef.current !== sessionId;
     setIsDraft(false);
     setCurrentSessionId(sessionId);
     saveLastSessionId(sessionId);
     setCurrentView("chat");
-    setRunActive(null); // #99: drop the previous session's turn-active signal
-    setWorkActive(null);
-    setTokenUsage(null); // drop the previous session's token totals
-    setAgentDirError(null);
+    if (changed) {
+      setRunActive(null); // #99: drop the previous session's turn-active signal
+      setWorkActive(null);
+      setTokenUsage(null); // drop the previous session's token totals
+      setAgentDirError(null);
+    }
     connectSession(sessionId);
   }, [connectSession]);
 
   // Open a fresh, unpersisted conversation. Idempotent: if a draft is already
   // open, this just keeps it. The real session is created on first send.
   const startDraftSession = useCallback(() => {
+    // 切草稿时关闭之前会话的 SSE 流，避免后台迟到响应抢回实时订阅
+    const previousSessionId = currentSessionIdRef.current;
+    if (previousSessionId) {
+      disconnectSession(previousSessionId);
+    }
     setIsDraft(true);
     setCurrentSessionId(null);
     setCurrentView("chat");
     setAgentDirError(null);
-  }, []);
+  }, [disconnectSession]);
 
   const updateSessionTitle = useCallback(async (sessionId: string, title: string) => {
     setError(null);
@@ -920,6 +1038,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await api.sessions.remove(sessionId);
       disconnectSession(sessionId);
+      // 清理该会话的未确认发送记录
+      clearPending(sessionId);
       setSessions((current) => {
         const next = current.filter((session) => session.id !== sessionId);
         setCurrentSessionId((currentId) => {
@@ -1007,7 +1127,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (content: string, opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
       const trimmed = content.trim();
       let targetSessionId = currentSession?.id;
-      console.log(`[SessionContext] sendPrompt: "${trimmed.slice(0, 40)}...", isConnected=${isConnected}, isDraft=${isDraft}`);
+      let attempt: { uuid: string; timestamp: string; content: string; recordedAt: number; delivered?: boolean } | undefined;
+
       if (!trimmed) {
         return { ok: false };
       }
@@ -1043,8 +1164,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           attachmentStore.delete(DRAFT_SESSION_ID);
         }
 
-        const timestamp = new Date().toISOString();
-        const uuid = generateUUID();
+        // 检查是否有未确认的发送记录，内容完全一致则复用 UUID 和时间
+        const pending = getPending(session.id);
+        const reuseExisting = pending && pending.content === trimmed;
+        // 若已收到 SSE 回执，直接消费这次确认并返回成功，不发第二次 POST
+        if (reuseExisting && pending.delivered) {
+          clearPending(session.id);
+          return { ok: true, queued: false, messageId: pending.uuid, sessionId: session.id };
+        }
+        const timestamp = reuseExisting ? pending.timestamp : new Date().toISOString();
+        const uuid = reuseExisting ? pending.uuid : generateUUID();
+
+        // 准备 attempt 并在发送前记录，保存同一引用
+        attempt = { uuid, timestamp, content: trimmed, recordedAt: Date.now() };
+        recordPending(session.id, attempt);
+
         const userMessage: ChatMessage = {
           id: uuid,
           role: "user",
@@ -1056,9 +1190,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // whether it belongs in the Pi queue above the composer or in the
         // transcript. Runtime's SSE event may also arrive first; stable UUID
         // dedupe keeps either ordering safe.
-        console.log(`[SessionContext] posting message to ${session.id}`);
         const result = await api.sessions.postMessage(session.id, { content: trimmed, uuid, timestamp });
-        if (!result.accepted) throw new Error(tg("ctx.session.sendFailed"));
+        if (!result.accepted) {
+          throw new Error(tg("ctx.session.sendFailed"));
+        }
+        // 发送成功：若仍是该 UUID 才清理记录
+        if (targetSessionId && getPending(targetSessionId)?.uuid === uuid) {
+          clearPending(targetSessionId);
+        }
         if (!result.queued) {
           // Normal/idle send: surface it after acceptance unless SSE already
           // delivered the same stable user-message id.
@@ -1069,10 +1208,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               : { ...current, [session.id]: [...messages, userMessage] };
           });
         }
-        console.log(`[SessionContext] postMessage success`);
         return { ok: true, queued: result.queued === true, messageId: uuid, sessionId: session.id };
       } catch (err) {
-        console.error(`[SessionContext] sendPrompt error:`, err);
         // AbortSignal.timeout() rejects with a TimeoutError (and a hard abort
         // with AbortError). Surface a clear, retryable message instead of the
         // raw DOMException text, and let `finally` release isSending so the
@@ -1080,17 +1217,54 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const isTimeout =
           err instanceof DOMException &&
           (err.name === "TimeoutError" || err.name === "AbortError");
+        const isNetworkError =
+          err instanceof TypeError && err.message.includes("fetch");
+        // 409 且特定 reason 表示幂等冲突或送达状态未知
+        const is409Unknown =
+          err instanceof ApiResponseError &&
+          err.status === 409 &&
+          err.reason === "message_delivery_unknown";
+        const is5xx =
+          err instanceof ApiResponseError &&
+          err.status >= 500 && err.status < 600;
         const agentDir = agentDirFailure(err);
         setAgentDirError(agentDir);
-        setError(
-          agentDir
-            ? null
+
+        // 若在 POST 失败前/期间已收到 SSE 回执，视为成功送达
+        if (targetSessionId && attempt?.delivered && getPending(targetSessionId)?.uuid === attempt.uuid) {
+          clearPending(targetSessionId);
+          return { ok: true, queued: false, messageId: attempt.uuid, sessionId: targetSessionId };
+        }
+
+        // timeout/AbortError/TypeError/5xx 与 409 message_delivery_unknown 保留原记录供重试复用
+        // attempt 已在 try 开头记录，catch 中绝不重新生成 UUID
+        // 明确客户端拒绝（4xx 除 409 未知）可清记录
+        const shouldKeepPending = isTimeout || isNetworkError || is5xx || is409Unknown;
+        if (!shouldKeepPending && targetSessionId && attempt) {
+          clearPending(targetSessionId);
+        }
+
+        const sendError = agentDir
+          ? null
+          : is409Unknown
+            ? tg("ctx.session.sendConflict")
             : isTimeout
               ? tg("ctx.session.sendTimeout")
               : err instanceof Error
                 ? err.message
-                : tg("ctx.session.sendFailed"),
-        );
+                : tg("ctx.session.sendFailed");
+
+        // 记录可能已送达的错误，供迟到回执清理
+        if (shouldKeepPending && attempt && targetSessionId && sendError) {
+          const errorKey = `${targetSessionId}:${attempt.uuid}`;
+          pendingErrorsRef.current.set(errorKey, {
+            sessionId: targetSessionId,
+            uuid: attempt.uuid,
+            message: sendError,
+          });
+        }
+
+        setError(sendError);
         return { ok: false, sessionId: targetSessionId };
       } finally {
         setIsSending(false);
@@ -1142,47 +1316,180 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * Soft "先交付": ask the running expert(s) to return their best current
+   * Remember that this exact generation is settled — accepted, or definitively
+   * closed by the runtime — so neither a lagging SSE snapshot nor a stale click
+   * can offer or send it again. A newer generation has a different resume_count
+   * and is unaffected.
+   */
+  const settleWrapUpGeneration = useCallback((key: string, generation: number) => {
+    acceptedWrapUpsRef.current = { ...acceptedWrapUpsRef.current, [key]: generation };
+    setAcceptedWrapUps(acceptedWrapUpsRef.current);
+  }, []);
+
+  /**
+   * Withdraw the scheduled auto-clear for a session. When `token` is given,
+   * only the timer that belongs to that exact notice is withdrawn — a stale
+   * cleanup must never disarm the timer of a notice that replaced it.
+   */
+  const clearWrapUpNoticeTimer = useCallback((sessionId: string, token?: number) => {
+    const entry = wrapUpNoticeTimersRef.current.get(sessionId);
+    if (!entry) return;
+    if (token !== undefined && entry.token !== token) return;
+    clearTimeout(entry.timer);
+    wrapUpNoticeTimersRef.current.delete(sessionId);
+  }, []);
+
+  /**
+   * Set (or withdraw) the one transient wrap-up outcome for a session. A
+   * notice may pin the target it describes; its scheduled withdrawal is
+   * token-guarded, so cleanup can never erase a notice that replaced it.
+   */
+  const setWrapUpNotice = useCallback(
+    (sessionId: string, message: string | null, target: WrapUpTarget | null = null) => {
+      clearWrapUpNoticeTimer(sessionId);
+      if (message === null) {
+        setWrapUpNoticeBySession((current) => {
+          if (!(sessionId in current)) return current;
+          const next = { ...current };
+          delete next[sessionId];
+          return next;
+        });
+        return;
+      }
+      const token = ++wrapUpNoticeTokenRef.current;
+      setWrapUpNoticeBySession((current) => ({
+        ...current,
+        [sessionId]: { token, message, target },
+      }));
+      wrapUpNoticeTimersRef.current.set(sessionId, {
+        token,
+        timer: setTimeout(() => {
+          // Only the owner of the slot may release it.
+          if (wrapUpNoticeTimersRef.current.get(sessionId)?.token === token) {
+            wrapUpNoticeTimersRef.current.delete(sessionId);
+          }
+          setWrapUpNoticeBySession((current) => {
+            // A newer notice took the slot: this timer is obsolete.
+            if (current[sessionId]?.token !== token) return current;
+            const next = { ...current };
+            delete next[sessionId];
+            return next;
+          });
+        }, WRAP_UP_NOTICE_TTL_MS),
+      });
+    },
+    [clearWrapUpNoticeTimer],
+  );
+
+  // Feedback is withdrawn when the conversation changes: coming back must not
+  // resurrect an outcome from the conversation you already left.
+  useEffect(() => {
+    wrapUpNoticeTimersRef.current.forEach((entry) => clearTimeout(entry.timer));
+    wrapUpNoticeTimersRef.current.clear();
+    setWrapUpNoticeBySession((current) => (Object.keys(current).length === 0 ? current : {}));
+  }, [currentSessionId]);
+
+  // A notice pinned to a task generation is withdrawn the moment that task
+  // completes or resumes into a newer generation — it must not outlive what it
+  // describes. Unpinned situational notices rely on their timer alone.
+  useEffect(() => {
+    if (!currentSessionId) return;
+    const notice = wrapUpNoticeBySession[currentSessionId];
+    if (!notice || !notice.target) return;
+    const ledger = tasksBySession[currentSessionId] ?? EMPTY_TASKS;
+    if (isWrapUpTargetCurrent(ledger, notice.target)) return;
+    clearWrapUpNoticeTimer(currentSessionId, notice.token);
+    setWrapUpNoticeBySession((current) => {
+      if (current[currentSessionId]?.token !== notice.token) return current;
+      const next = { ...current };
+      delete next[currentSessionId];
+      return next;
+    });
+  }, [currentSessionId, tasksBySession, wrapUpNoticeBySession, clearWrapUpNoticeTimer]);
+
+  useEffect(() => {
+    const timers = wrapUpNoticeTimersRef.current;
+    return () => {
+      timers.forEach((entry) => clearTimeout(entry.timer));
+      timers.clear();
+    };
+  }, []);
+
+  /**
+   * Soft "先交付": ask the ONE bound expert task to return its best current
    * result on the next step. Unlike interruptCurrent this never aborts a turn;
    * the runtime emits the partial handoff through the normal task channel.
+   *
+   * The click is pinned to the session / task / assignee / generation that
+   * were on screen: a late reply is only surfaced while that exact generation
+   * is still the pending one in THIS conversation, so it can never paint a
+   * notice onto a finished task, a newer generation, or another session. The
+   * runtime answers a same-turn repeat after an accepted request with 409
+   * no_pending_task, and a closed generation (already_completed /
+   * no_pending_task / not_running) is retired immediately so a lagging
+   * snapshot cannot put the button back. Only 5xx / timeout / network
+   * failures leave the generation retryable.
    */
   const wrapUpCurrent = useCallback(
     async (taskId?: string) => {
-      const sid = currentSession?.id;
-      if (!sid || wrappingUpRef.current) return;
-      const ledger = tasksBySession[sid] ?? [];
-      const targetTask = taskId
-        ? ledger.find((task) => task.id === taskId)
-        : [...ledger].reverse().find((task) => task.status === "pending");
-      const targetAssigned = typeof targetTask?.assigned_to === "string"
-        ? targetTask.assigned_to.trim()
-        : "";
-      const names = targetAssigned
-        ? [targetAssigned]
-        : agents
-          .filter((agent) => agent.status === "running" && agent.name !== "trace" && agent.name !== "principal")
-          .map((agent) => agent.name)
-          .filter((name): name is string => typeof name === "string" && name.length > 0);
-      // Never guess "principal" when a specialist task exists: the runtime only
-      // wraps an agent that actually has a pending assignment.
-      const targets = names.length > 0 ? names : ["principal"];
+      const sid = currentSessionIdRef.current;
+      const rendered = renderedWrapUpRef.current;
+      if (!sid || !rendered || rendered.sessionId !== sid) return;
+      const target = rendered.target;
+      if (taskId && taskId !== target.id) {
+        setWrapUpNotice(sid, tg("ctx.session.wrapUpChanged"));
+        return;
+      }
+      // Re-check the live ledger: the task must still be the exact pending
+      // generation that was rendered.
+      const live = bindWrapUpTask(tasksBySession[sid] ?? EMPTY_TASKS, target.id);
+      if (!live || live.resumeCount !== target.resumeCount || live.name !== target.name) {
+        setWrapUpNotice(sid, tg("ctx.session.wrapUpChanged"));
+        return;
+      }
+      const key = wrapUpAcceptedKey(sid, target.id);
+      const generation = target.resumeCount;
+      if (acceptedWrapUpsRef.current[key] === generation) return;
+      // Synchronous guard: a second click before the first render batch lands
+      // (or a retry while the request is still open) must not send again.
+      if (wrappingUpSessionsRef.current.has(sid)) return;
+
+      // The captured target is the only thing this attempt may speak about,
+      // and only while it is still current.
+      const stillCurrent = (): boolean =>
+        currentSessionIdRef.current === sid &&
+        isWrapUpTargetCurrent(tasksBySessionRef.current[sid] ?? EMPTY_TASKS, target);
+
+      wrappingUpSessionsRef.current.add(sid);
+      setWrappingUpSessions(new Set(wrappingUpSessionsRef.current));
+      setWrapUpNotice(sid, null);
       try {
-        wrappingUpRef.current = true;
-        setIsWrappingUp(true);
-        const results = await Promise.all(
-          targets.map((name) => api.sessions.wrapUp(sid, name, taskId)),
-        );
-        if (results.every((result) => !result.wrapped)) {
-          setError(tg("ctx.session.wrapUpUnavailable"));
+        const result = await api.sessions.wrapUp(sid, target.name, target.id, generation);
+        if (result.wrapped) {
+          if (typeof result.task_id === "string" && result.task_id !== target.id) {
+            if (stillCurrent()) setWrapUpNotice(sid, tg("ctx.session.wrapUpChanged"));
+            return;
+          }
+          settleWrapUpGeneration(key, generation);
+          if (stillCurrent()) setWrapUpNotice(sid, tg("ctx.session.wrapUpSent"), target);
+          return;
         }
+        // A typed 409 is the runtime closing this generation (already
+        // completed / no pending task / not running). Retire it now: the SSE
+        // snapshot may still say "pending", and it must not re-offer the
+        // button for a generation that can never be delivered.
+        settleWrapUpGeneration(key, generation);
+        if (stillCurrent()) setWrapUpNotice(sid, tg("ctx.session.wrapUpChanged"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : tg("ctx.session.wrapUpFailed"));
+        // 5xx / timeout / network: delivery is unknown, the generation stays
+        // open, and the button remains for a safe retry.
+        if (stillCurrent()) setWrapUpNotice(sid, tg(wrapUpFailureNoticeKey(err)));
       } finally {
-        wrappingUpRef.current = false;
-        setIsWrappingUp(false);
+        wrappingUpSessionsRef.current.delete(sid);
+        setWrappingUpSessions(new Set(wrappingUpSessionsRef.current));
       }
     },
-    [agents, currentSession, tasksBySession],
+    [settleWrapUpGeneration, setWrapUpNotice, tasksBySession],
   );
 
   const interruptSubagent = useCallback(async (childId: string): Promise<boolean> => {
@@ -1304,6 +1611,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [currentSession],
   );
 
+  /**
+   * 精确清理已确认送达的错误：仅当 pending UUID 匹配且错误消息精确匹配时清理。
+   * 不清理用户新输入产生的其他错误，不清理已被其他错误覆盖的状态。
+   */
+  const clearAcknowledgedError = useCallback((sessionId: string) => {
+    const pending = getPending(sessionId);
+    if (!pending || !pending.delivered) return;
+    const errorKey = `${sessionId}:${pending.uuid}`;
+    const recorded = pendingErrorsRef.current.get(errorKey);
+    if (!recorded) return;
+    // 仅当错误消息精确匹配时清理（防止清除新输入产生的其他错误）
+    setError((prev) => (prev === recorded.message ? null : prev));
+    pendingErrorsRef.current.delete(errorKey);
+  }, []);
+
   const refreshMessages = useCallback(async () => {
     if (!currentSession || currentSessionIdRef.current !== currentSession.id) return;
     const sessionId = currentSession.id;
@@ -1335,10 +1657,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (nextUsage) setTokenUsage((current) =>
           current && current.total.total >= nextUsage.total.total ? current : nextUsage,
         );
-        setMessagesBySession((current) => ({
-          ...current,
-          [sessionId]: mergeRehydratedMessages(current[sessionId] ?? [], nextMessages),
-        }));
+
+        // 在 setMessagesBySession 外确认服务端消息 UUID
+        const wasAcknowledged = acknowledgeIncomingUserMessages(sessionId, nextMessages);
+
+        setMessagesBySession((current) => {
+          const merged = mergeRehydratedMessages(current[sessionId] ?? [], nextMessages);
+          return { ...current, [sessionId]: merged };
+        });
+
+        // 在 updater 外清理失败回填的草稿和错误状态
+        if (wasAcknowledged) {
+          clearAcknowledgedError(sessionId);
+          if (clearRecoveryDraftIfAcknowledged(sessionId, draftStore.get(sessionId), attachmentStore.get(sessionId).length > 0)) {
+            draftStore.set(sessionId, "");
+            attachmentStore.delete(sessionId);
+          }
+        }
         if (nextTrace) {
           setTraceBySession((current) => {
             const live = current[sessionId];
@@ -1640,7 +1975,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (graph && graph !== start) {
         // The SSE stream now also seeds a current snapshot on reconnect. Only
         // new activity should raise a dot, not that initial authoritative seed.
-        if (newActivity && currentViewRef.current !== "trace") {
+        // trace and agents views are both part of the joint research page, so
+        // neither should raise an unread badge when visible.
+        if (newActivity && currentViewRef.current !== "trace" && currentViewRef.current !== "agents") {
           setTraceUnreadBySession((u) => (u[sid] ? u : { ...u, [sid]: true }));
         }
         return { ...current, [sid]: graph };
@@ -1654,37 +1991,75 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // stream folded them out. We diff by id so coalesced updates to an
     // existing bubble don't double-count.
     const hiddenAdds = new Map<string, number>();
+
+    // 在 setMessagesBySession 外遍历 queue 确认真实 incoming user UUID
+    const acknowledgedSessions = new Map<string, boolean>();
+    for (const event of queue) {
+      if (event.type === "TEXT_MESSAGE_START" || event.type === "TEXT_MESSAGE_CHUNK") {
+        const msgId = (event as any).messageId;
+        const role = (event as any).role;
+        const eventSid = eventSessionId(event) ?? sid;
+        if (msgId && typeof msgId === "string" && role === "user") {
+          if (acknowledgePending(eventSid, msgId)) {
+            acknowledgedSessions.set(eventSid, true);
+          }
+        }
+      }
+    }
+
     const foldRuleEnabled = messageFiltersRef.current.some(
       (r) => r.id === HIDE_NON_FATAL_AGENT_ERRORS && r.enabled,
     );
-    setMessagesBySession((current) => {
-      let messages = current[sid] ?? [];
-      const countHiddenAdds = (from: ChatMessage[], to: ChatMessage[], sessionId: string) => {
-        if (!foldRuleEnabled) return;
+
+    // 在 updater 外预计算 hiddenAdds：仅当折叠开启且 queue 含 system_message 时，
+    // 对受影响会话取当前快照、仅归并 system_message、按 id 差集计算新增隐藏数。
+    if (foldRuleEnabled && queue.some((e) => e.type === "system_message")) {
+      const affectedSessions = new Set([sid]);
+      for (const event of queue) {
+        const eventSid = eventSessionId(event);
+        if (eventSid && eventSid !== sid) affectedSessions.add(eventSid);
+      }
+
+      for (const sessionId of affectedSessions) {
+        const beforeSnapshot = messagesBySession[sessionId] ?? [];
+        let afterSnapshot = [...beforeSnapshot];
+
+        for (const event of queue) {
+          if (event.type !== "system_message") continue;
+          const eventSid = eventSessionId(event);
+          if (eventSid && eventSid !== sessionId) continue;
+          if (!eventSid && sessionId !== sid) continue;
+
+          afterSnapshot = reduceMessagesForEvent(afterSnapshot, event);
+        }
+
         const beforeIds = new Set(
-          from.filter(isNonFatalAgentErrorMessage).map((m) => m.id),
+          beforeSnapshot.filter(isNonFatalAgentErrorMessage).map((m) => m.id),
         );
         let added = 0;
-        for (const m of to) {
-          if (!isNonFatalAgentErrorMessage(m)) continue;
-          if (!beforeIds.has(m.id)) added += 1;
+        for (const m of afterSnapshot) {
+          if (isNonFatalAgentErrorMessage(m) && !beforeIds.has(m.id)) {
+            added += 1;
+          }
         }
         if (added > 0) {
           hiddenAdds.set(sessionId, (hiddenAdds.get(sessionId) ?? 0) + added);
         }
-      };
+      }
+    }
+
+    setMessagesBySession((current) => {
+      let messages = current[sid] ?? [];
+
       for (const event of queue) {
         const eventSid = eventSessionId(event);
         if (eventSid && eventSid !== sid) {
           // Background session event — also update its message list.
           const before = current[eventSid] ?? [];
           const next = reduceMessagesForEvent(before, event);
-          countHiddenAdds(before, next, eventSid);
           current = { ...current, [eventSid]: next };
-          messages = current[sid] ?? [];
           continue;
         }
-        const before = messages;
         messages = reduceMessagesForEvent(messages, event);
         if (event.type === "CUSTOM" && event.name === "session_state") {
           const value = (event.value ?? {}) as Record<string, unknown>;
@@ -1696,18 +2071,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             : new Date().toISOString();
           messages = reconcileActiveTools(messages, agentsRaw, at);
         }
-        countHiddenAdds(before, messages, sid);
       }
+
       return { ...current, [sid]: messages };
     });
+
+    // 在 updater 外清理失败回填的草稿和错误状态
+    for (const [sessionId] of acknowledgedSessions) {
+      clearAcknowledgedError(sessionId);
+      if (clearRecoveryDraftIfAcknowledged(sessionId, draftStore.get(sessionId), attachmentStore.get(sessionId).length > 0)) {
+        draftStore.set(sessionId, "");
+        attachmentStore.delete(sessionId);
+      }
+    }
     if (hiddenAdds.size > 0) {
       setHiddenErrorsBySession((cur) => {
         const next = { ...cur };
         for (const [sessionId, added] of hiddenAdds.entries()) {
           const prev = cur[sessionId] ?? { count: 0, seen: true };
           // Landing new hidden errors flips `seen` back to false so the dot
-          // re-appears even if the user cleared it earlier this session.
-          next[sessionId] = { count: prev.count + added, seen: false };
+          // re-appears, except when the user is already on the research page
+          // (trace or agents view) for this session—then mark as seen immediately.
+          const isViewingResearch = sessionId === sid &&
+            (currentViewRef.current === "trace" || currentViewRef.current === "agents");
+          next[sessionId] = { count: prev.count + added, seen: isViewingResearch };
         }
         return next;
       });
@@ -1760,18 +2147,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [currentSessionId, traceBySession],
   );
 
-  // #134 — opening the Trace view for a session marks its trace as seen, so the
-  // tab dot clears. Keyed on (session, view) so it also clears when a trace
-  // update arrives while already on the view (the drain guards that case too).
+  // #134 & #278 — trace and agents views form a unified research page. Entering
+  // either view clears both the trace unread dot and the hidden-errors badge,
+  // since the user can see both signals from either entry point.
   useEffect(() => {
-    if (currentView !== "trace" || !currentSessionId) return;
+    if ((currentView !== "trace" && currentView !== "agents") || !currentSessionId) return;
     setTraceUnreadBySession((u) => (u[currentSessionId] ? { ...u, [currentSessionId]: false } : u));
-  }, [currentView, currentSessionId]);
-
-  // Issue #278 — opening the Agents view marks any hidden-error badge for the
-  // current session as seen. Mirrors the traceUnread clear above.
-  useEffect(() => {
-    if (currentView !== "agents" || !currentSessionId) return;
     setHiddenErrorsBySession((cur) => {
       const entry = cur[currentSessionId];
       if (!entry || entry.seen) return cur;
@@ -1794,7 +2175,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ? pendingHistoryBySession[currentSessionId] !== undefined
     : false;
 
-  const tasks = currentSessionId ? (tasksBySession[currentSessionId] ?? []) : [];
+  const tasks = currentSessionId ? (tasksBySession[currentSessionId] ?? EMPTY_TASKS) : EMPTY_TASKS;
+
+  // One explicit deliver-now target for THIS session, or none. Requires an
+  // open stream and a trusted (not mid-refresh) task snapshot; a disconnected
+  // or abandoned session never keeps offering the previous target.
+  const wrapUpTarget = useMemo(
+    () => selectWrapUpTarget({
+      sessionId: currentSessionId,
+      isConnected,
+      isRefreshing: isRefreshingMessages,
+      tasks,
+      agents,
+      accepted: acceptedWrapUps,
+    }),
+    [currentSessionId, isConnected, isRefreshingMessages, tasks, agents, acceptedWrapUps],
+  );
+
+  // Pin exactly what this committed render offered. A click reads this ref, so
+  // a target computed for an older session or generation cannot be submitted.
+  useEffect(() => {
+    renderedWrapUpRef.current = wrapUpTarget && currentSessionId
+      ? { sessionId: currentSessionId, target: wrapUpTarget }
+      : null;
+  }, [currentSessionId, wrapUpTarget]);
+
+  const wrapUpNotice = currentSessionId
+    ? (wrapUpNoticeBySession[currentSessionId]?.message ?? null)
+    : null;
+  const isWrappingUp = currentSessionId ? wrappingUpSessions.has(currentSessionId) : false;
 
   const value = useMemo(
     () => ({
@@ -1836,6 +2245,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isInterrupting,
       interruptingToolIds,
       tasks,
+      wrapUpTarget,
+      wrapUpNotice,
       wrapUpCurrent,
       isWrappingUp,
       respondToInput,
@@ -1887,6 +2298,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isInterrupting,
       interruptingToolIds,
       tasks,
+      wrapUpTarget,
+      wrapUpNotice,
       wrapUpCurrent,
       isWrappingUp,
       respondToInput,

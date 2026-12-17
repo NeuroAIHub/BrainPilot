@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, MessageCircle, PenLine, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, PenLine, RefreshCw, Trash2, X } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Session } from "../../contracts/backend";
 import type { SessionsListStatus } from "../../contexts/sessionSelection";
@@ -57,7 +57,6 @@ export function SessionList({
   onSelect,
   onRename,
   onDelete,
-  onOpenSearch,
 }: SessionListProps) {
   const t = useT();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -187,19 +186,15 @@ export function SessionList({
 
   return (
     <div className="conversation-stack">
-      <button className="conversation-search-trigger" onClick={onOpenSearch} type="button">
-        <Search size={14} />
-        <span>{t("sidebar.search")}</span>
-      </button>
       {countLabel ? (
-        <p className="muted-label" data-testid="session-list-status">
+        <p className={`muted-label${hasRows ? " muted-label--sr" : ""}`} data-testid="session-list-status">
           {countLabel}
         </p>
       ) : null}
       {hasLoadError ? (
         <div className="composer-notice sidebar-list-error" role="alert" data-testid="session-list-error">
           <span className="composer-notice__text">
-            <AlertTriangle size={16} aria-hidden="true" />
+            <AlertTriangle size={16} strokeWidth={1.75} aria-hidden="true" />
             {t(hasRows ? "sidebar.list.refreshFailed" : "sidebar.list.unavailable")}
             {loadError ? (
               <details>
@@ -218,7 +213,7 @@ export function SessionList({
               data-testid="session-list-retry"
               onClick={() => { if (!isPending) onRetry(); }}
             >
-              <RefreshCw size={16} aria-hidden="true" />
+              <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               {t(isPending ? "sidebar.list.retrying" : "sidebar.list.retry")}
             </button>
           ) : null}
@@ -264,14 +259,14 @@ export function SessionList({
                   type="submit"
                   disabled={!canSave}
                 >
-                  <Check size={14} />
+                  <Check size={14} strokeWidth={1.75} />
                 </IconButton>
                 <IconButton
                   label={t("sidebar.aria.cancelRename")}
                   type="button"
                   onClick={() => cancelRename(session.id)}
                 >
-                  <X size={14} />
+                  <X size={14} strokeWidth={1.75} />
                 </IconButton>
                 {showRenameHint && validationMsgKey ? (
                   <p
@@ -297,7 +292,6 @@ export function SessionList({
                   title={rowLabel(session)}
                   type="button"
                 >
-                  <MessageCircle size={16} />
                   <span className="conversation-row__title">{displaySessionTitle(session.title, t)}</span>
                 </button>
                 <div className="conversation-actions">
@@ -317,7 +311,7 @@ export function SessionList({
                           className="conversation-delete-confirm__btn conversation-delete-confirm__btn--danger"
                           onClick={() => void confirmDelete(session.id)}
                         >
-                          <Check size={14} aria-hidden />
+                          <Check size={14} strokeWidth={1.75} aria-hidden />
                           <span>{t("sidebar.delete.confirm")}</span>
                         </button>
                         <button
@@ -326,7 +320,7 @@ export function SessionList({
                           ref={deleteCancelRef}
                           onClick={() => cancelDeleteConfirm(session.id)}
                         >
-                          <X size={14} aria-hidden />
+                          <X size={14} strokeWidth={1.75} aria-hidden />
                           <span>{t("sidebar.delete.cancel")}</span>
                         </button>
                       </div>
@@ -340,7 +334,7 @@ export function SessionList({
                         }}
                         onClick={() => beginRename(session)}
                       >
-                        <PenLine size={14} />
+                        <PenLine size={14} strokeWidth={1.75} />
                       </IconButton>
                       <IconButton
                         label={t("sidebar.aria.delete")}
@@ -349,7 +343,7 @@ export function SessionList({
                         }}
                         onClick={() => beginDeleteConfirm(session.id)}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} strokeWidth={1.75} />
                       </IconButton>
                     </>
                   )}

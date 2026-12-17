@@ -5,6 +5,7 @@ import { AgentStatus, ChatMessage } from "../../contracts/backend";
 import { useT } from "../../i18n/useT";
 import { AgentEdge, relativeTime } from "./agentNetworkShared";
 import { workspaceAgentName } from "../chat/agentName";
+import { getTaskPreview, isChineseUI } from "./taskPreview";
 
 interface GlobalOverviewProps {
   agents: AgentStatus[];
@@ -52,6 +53,8 @@ export function GlobalOverview({
         ? t("overview.activeSummary", { count: runningCount })
         : t(hasActivity ? "overview.finishedSummary" : "overview.idleSummary");
 
+  const isChinese = isChineseUI(t("overview.title"));
+
   // Find agents with meaningful tasks to show what's actually happening
   const activeAgents = agents
     .filter((a) => {
@@ -59,7 +62,7 @@ export function GlobalOverview({
       const task = (a.task ?? "").trim();
       if (!task) return false;
       const idle = task.toLowerCase();
-      return !(idle === "ready" || idle === "idle" || idle.includes("waiting for instructions"));
+      return !(idle === "ready" || idle === "idle" || idle.includes("waiting for instructions") || idle.includes("空闲") || idle.includes("等待指令"));
     })
     .slice(0, 3);
 
@@ -67,9 +70,9 @@ export function GlobalOverview({
 
   return (
     <div className="agent-network__overview">
-      <header className={replies.length ? "sr-only" : "agent-network__overview-head"}>
+      <header className="agent-network__overview-head">
         <span className={`agent-network__overview-icon ${failedCount > 0 ? "agent-network__overview-icon--error" : ""}`}>
-          <StatusIcon size={16} />
+          <StatusIcon size={18} strokeWidth={1.75} />
         </span>
         <h3>{t("overview.title")}</h3>
       </header>
@@ -80,27 +83,40 @@ export function GlobalOverview({
 
       {activeAgents.length > 0 && (
         <div className="agent-network__overview-tasks">
-          <h4>{t("overview.currentWork")}</h4>
           <ul>
-            {activeAgents.map((agent) => (
-              <li key={agent.name}>
-                <strong>{workspaceAgentName(agent.name, t)}</strong>
-                <span>{agent.task}</span>
-              </li>
-            ))}
+            {activeAgents.map((agent) => {
+              const preview = getTaskPreview(agent.task ?? "", agent.name, isChinese, false);
+              return (
+                <li key={agent.name}>
+                  <strong>{workspaceAgentName(agent.name, t)}</strong>
+                  <span>{preview.summary}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
       {replies.length > 0 && (
         <section className="agent-network__overview-tasks">
-          <h4>{t("network.legend.result")}</h4>
+          <h4>{t("overview.deliverables")}</h4>
           <ul>
-            {replies.map((task) => (
-              <li key={task.id}>
-                <strong>{workspaceAgentName(task.assigned_to, t)}</strong>
-                <span>{task.reply || task.partial_reply}</span>
-              </li>
-            ))}
+            {replies.map((task) => {
+              const deliverable = task.reply || task.partial_reply || "";
+              const preview = getTaskPreview(deliverable, task.assigned_to, isChinese, true);
+              return (
+                <li key={task.id}>
+                  <strong>{workspaceAgentName(task.assigned_to, t)}</strong>
+                  {preview.needsExpansion ? (
+                    <details>
+                      <summary>{preview.summary}</summary>
+                      <div className="agent-network__overview-full">{preview.full}</div>
+                    </details>
+                  ) : (
+                    <span>{preview.summary}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

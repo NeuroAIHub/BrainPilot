@@ -57,7 +57,7 @@ export function OnboardingCard({
           title={t("chat.onboarding.dismiss")}
           onClick={onDismiss}
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={14} strokeWidth={1.75} />
         </button>
       </div>
       <ol className="onboarding-card__steps">
@@ -66,7 +66,7 @@ export function OnboardingCard({
           const body = (
             <>
               <span className="onboarding-card__icon">
-                <Icon aria-hidden="true" size={16} />
+                <Icon aria-hidden="true" size={16} strokeWidth={1.75} />
               </span>
               <span className="onboarding-card__label">{t(step.labelKey)}</span>
             </>

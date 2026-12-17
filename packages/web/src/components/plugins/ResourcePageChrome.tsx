@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, RefreshCw, Search } from "lucide-react";
 import type { TranslateVars } from "../../i18n/translate";
 import {
   PLUGIN_CAPABILITY_FILTERS,
@@ -7,6 +7,8 @@ import {
   type PluginCapabilityFilter,
 } from "./pluginCatalog";
 import { pluginCapabilityIcon } from "./pluginIcons";
+
+export { PLUGIN_CAPABILITY_FILTERS, capabilityLabelKey } from "./pluginCatalog";
 
 type Translator = (key: string, vars?: TranslateVars) => string;
 
@@ -41,6 +43,7 @@ export function summaryCountText(value: number | null, failed: boolean): string 
   return value === null ? "…" : String(value);
 }
 
+/** Quiet inventory readout next to the page title. No boxes, no badges. */
 export function ResourceSummaryBand({
   installed,
   enabled,
@@ -53,17 +56,61 @@ export function ResourceSummaryBand({
   t: Translator;
 }) {
   return (
-    <p className="plugin-market__info" aria-live="polite">
+    <p className="plugin-market__summary" aria-live="polite">
       <span>
-        {t("marketplace.summary.installed")}{" "}
-        <strong>{summaryCountText(installed, failed)}</strong>
+        {summaryCountText(installed, failed)} {t("marketplace.summary.installed")}
       </span>
       <span aria-hidden="true">·</span>
       <span>
-        {t("marketplace.summary.enabled")}{" "}
-        <strong>{summaryCountText(enabled, failed)}</strong>
+        {summaryCountText(enabled, failed)} {t("marketplace.summary.enabled")}
       </span>
     </p>
+  );
+}
+
+/** Page-level title row: restrained heading, quiet summary, search and refresh. */
+export function ResourcePageHeader({
+  titleId,
+  title,
+  summary,
+  search,
+  loading,
+  refreshLabel,
+  onRefresh,
+}: {
+  titleId: string;
+  title: string;
+  summary?: ReactNode;
+  search?: ReactNode;
+  loading: boolean;
+  refreshLabel: string;
+  onRefresh: () => void;
+}) {
+  return (
+    <header className="plugin-market__header">
+      <div className="plugin-market__header-title">
+        <h1 id={titleId}>{title}</h1>
+        {summary}
+      </div>
+      <div className="plugin-market__header-tools">
+        {search}
+        <button
+          aria-label={refreshLabel}
+          className="plugin-market__refresh"
+          disabled={loading}
+          onClick={onRefresh}
+          title={refreshLabel}
+          type="button"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={loading ? "is-spinning" : undefined}
+            size={16}
+            strokeWidth={1.75}
+          />
+        </button>
+      </div>
+    </header>
   );
 }
 
@@ -87,15 +134,32 @@ export function ResourceSelect({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerPointerRef = useRef(false);
+  const optionsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const current = options.find((option) => option.value === value) ?? options[0];
+  const currentIndex = options.findIndex((option) => option.value === value);
 
+  // Focus management when opening
+  useEffect(() => {
+    if (!open) return;
+    const targetIndex = currentIndex >= 0 ? currentIndex : 0;
+    optionsRef.current[targetIndex]?.focus();
+  }, [open, currentIndex]);
+
+  // Outside click and escape handling
   useEffect(() => {
     if (!open) return;
     const closeOnOutside = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" || event.key === "Esc") setOpen(false);
+      if (event.key === "Escape" || event.key === "Esc") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", closeOnOutside);
     document.addEventListener("keydown", closeOnEscape);
@@ -105,36 +169,101 @@ export function ResourceSelect({
     };
   }, [open]);
 
+  // Close on focus leaving the component, or returning to the trigger via Shift+Tab.
+  // Do not intercept Tab: the browser moves focus first, focusout fires afterwards.
+  useEffect(() => {
+    if (!open) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const handleFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget as Node | null;
+      const movedOutside = !root.contains(next);
+      const movedToTrigger = next === triggerRef.current && !triggerPointerRef.current;
+      if (movedOutside || movedToTrigger) {
+        setOpen(false);
+      }
+    };
+    root.addEventListener("focusout", handleFocusOut);
+    return () => {
+      root.removeEventListener("focusout", handleFocusOut);
+    };
+  }, [open]);
+
+  const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
+    let handled = false;
+    if (event.key === "ArrowDown") {
+      const nextIndex = Math.min(index + 1, options.length - 1);
+      optionsRef.current[nextIndex]?.focus();
+      handled = true;
+    } else if (event.key === "ArrowUp") {
+      const prevIndex = Math.max(index - 1, 0);
+      optionsRef.current[prevIndex]?.focus();
+      handled = true;
+    } else if (event.key === "Home") {
+      optionsRef.current[0]?.focus();
+      handled = true;
+    } else if (event.key === "End") {
+      optionsRef.current[options.length - 1]?.focus();
+      handled = true;
+    }
+    if (handled) {
+      event.preventDefault();
+    }
+  };
+
+  const handleSelect = (optionValue: string) => {
+    onChange(optionValue);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
   return (
     <div className="resource-select" ref={rootRef}>
       <button
+        ref={triggerRef}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={label}
         className="resource-select__trigger"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          triggerPointerRef.current = false;
+          setOpen((value) => !value);
+        }}
+        onPointerDown={() => {
+          triggerPointerRef.current = true;
+        }}
+        onPointerCancel={() => {
+          triggerPointerRef.current = false;
+        }}
+        onPointerUp={() => {
+          triggerPointerRef.current = false;
+        }}
         type="button"
       >
         <span>{current?.label ?? label}</span>
-        <ChevronDown aria-hidden="true" size={14} />
+        <ChevronDown aria-hidden="true" size={14} strokeWidth={1.75} />
       </button>
       {open ? (
         <div className="resource-select__menu" role="listbox" aria-label={label}>
-          {options.map((option) => (
+          {options.map((option, index) => (
             <button
+              ref={(el) => {
+                optionsRef.current[index] = el;
+              }}
               aria-selected={option.value === value}
               className={option.value === value ? "is-active" : ""}
               key={option.value}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
+              onClick={() => handleSelect(option.value)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
               role="option"
+              tabIndex={-1}
               type="button"
             >
               {option.icon}
               <span>{option.label}</span>
-              {option.value === value ? <Check aria-hidden="true" size={13} /> : null}
+              {option.value === value ? (
+                <Check aria-hidden="true" size={13} strokeWidth={1.75} />
+              ) : null}
             </button>
           ))}
         </div>
@@ -206,7 +335,7 @@ export function ResourceSearch({
 }) {
   return (
     <label className="plugin-market__search">
-      <Search size={16} />
+      <Search aria-hidden="true" size={15} strokeWidth={1.75} />
       <input
         aria-label={ariaLabel}
         onChange={(event) => onChange(event.target.value)}
@@ -240,7 +369,7 @@ export function PluginFilterBar({
     return {
       value: item,
       label: t(capabilityLabelKey(item)),
-      icon: Icon ? <Icon aria-hidden="true" size={13} /> : undefined,
+      icon: Icon ? <Icon aria-hidden="true" size={14} strokeWidth={1.75} /> : undefined,
     };
   });
   return (

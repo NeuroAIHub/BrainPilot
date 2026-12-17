@@ -137,12 +137,12 @@ export function QuotaFileManager({ sandboxId }: QuotaFileManagerProps) {
             type="button"
           >
             <span className={`file-row__chevron ${isFolder && isExpanded ? "is-expanded" : ""}`}>
-              {isFolder ? <ChevronRight size={14} /> : null}
+              {isFolder ? <ChevronRight size={14} strokeWidth={1.75} /> : null}
             </span>
             {isFolder ? (
-              <Folder size={14} />
+              <Folder size={14} strokeWidth={1.75} />
             ) : (
-              <File size={14} />
+              <File size={14} strokeWidth={1.75} />
             )}
             <span className="file-row__name">{node.name}</span>
             <span className="file-row__size">{formatBytes(node.size)}</span>
@@ -154,7 +154,7 @@ export function QuotaFileManager({ sandboxId }: QuotaFileManagerProps) {
             title={t("quota.fm.delete")}
             type="button"
           >
-            <Trash2 size={14} />
+            <Trash2 size={14} strokeWidth={1.75} />
           </button>
         </div>
         {isFolder && isExpanded

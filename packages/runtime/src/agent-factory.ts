@@ -461,6 +461,7 @@ function adaptTool(defineTool: PiSdk["defineTool"], tool: SystemTool): unknown {
     label: tool.name,
     description: tool.description,
     parameters: tool.parameters,
+    ...(tool.prepareArguments ? { prepareArguments: tool.prepareArguments } : {}),
     execute: async (_toolCallId: string, params: Record<string, unknown>) => {
       const res = await tool.execute(params ?? {});
       // Pi's AgentToolResult has NO `isError`; failures are signalled by
@@ -765,6 +766,7 @@ interface PiSdk {
     label: string;
     description: string;
     parameters: Record<string, unknown>;
+    prepareArguments?: (input: unknown) => unknown;
     execute: (toolCallId: string, params: Record<string, unknown>) => Promise<unknown>;
   }): unknown;
   SessionManager: {

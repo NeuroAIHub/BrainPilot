@@ -46,7 +46,7 @@ export function PluginTrustDialog({
         role="dialog"
       >
         <header className="plugin-detail__header">
-          <div className="plugin-restart-dialog__icon"><ShieldCheck size={20} /></div>
+          <div className="plugin-restart-dialog__icon"><ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" /></div>
           <div>
             <h2 id="plugin-trust-title">{t("marketplace.trust.title")}</h2>
             <span>{name} · {entry.publisher}</span>
@@ -54,7 +54,7 @@ export function PluginTrustDialog({
         </header>
         <div className="plugin-detail__body">
           <div className="plugin-detail__warning">
-            <AlertTriangle size={16} />
+            <AlertTriangle size={15} strokeWidth={1.75} aria-hidden="true" />
             <span id="plugin-trust-description">{t("marketplace.executionTrustConfirm")}</span>
           </div>
           {permissions.length ? (
@@ -69,10 +69,10 @@ export function PluginTrustDialog({
         </div>
         <footer className="plugin-detail__actions">
           <button ref={cancelRef} className="plugin-card__button plugin-card__button--ghost" onClick={onCancel} type="button">
-            <X size={16} aria-hidden="true" />{t("marketplace.trust.cancel")}
+            <X size={15} strokeWidth={1.75} aria-hidden="true" />{t("marketplace.trust.cancel")}
           </button>
           <button className="plugin-card__button" onClick={onConfirm} type="button">
-            <ShieldCheck size={16} aria-hidden="true" />{t("marketplace.trust.confirm")}
+            <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />{t("marketplace.trust.confirm")}
           </button>
         </footer>
       </section>

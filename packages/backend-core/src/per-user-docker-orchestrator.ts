@@ -7,14 +7,17 @@
  * `userId`, hands each a distinct host port (from a pool) and a per-user data
  * dir, and reaps idle users' containers.
  *
- * Routing key is `EnsureRuntimeOptions.userId`. When no `userId` is supplied
- * (self-hosted / no gateway) it degrades to a single shared instance keyed by a
- * sentinel id, so the behaviour matches the single-user DockerOrchestrator.
+ * A tenant request always has a validated routing key. The legacy internal
+ * no-argument call is a separate, reserved singleton and cannot be named
+ * by a request.
  *
  * The per-user runtime logic that #301 asked for lives here (in the public
  * `@brainpilot/backend-core` package) so downstream multi-user repos only need
  * to wire the gateway/auth + storage, not fork the orchestrator.
  */
+import { lstatSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { validTenant } from "./request-policy.js";
 import type {
   EnsureRuntimeOptions,
   Orchestrator,
@@ -94,6 +97,7 @@ async function defaultMetricsProbe(
 }
 
 export class PerUserDockerOrchestrator implements Orchestrator {
+  readonly perUser = true;
   private readonly base: Omit<DockerOrchestratorOptions, "hostPort" | "dataDir">;
   private readonly dataRoot?: string;
   private readonly containerDataDir: string;
@@ -133,7 +137,10 @@ export class PerUserDockerOrchestrator implements Orchestrator {
       ...dockerOpts
     } = options;
     this.base = dockerOpts;
-    this.dataRoot = dataRoot;
+    if (dataRoot !== undefined && (!isAbsolute(dataRoot) || dataRoot.includes("\0"))) {
+      throw new Error("An absolute tenant data root is required");
+    }
+    this.dataRoot = dataRoot === undefined ? undefined : resolve(dataRoot);
     this.containerDataDir = dockerOpts.containerDataDir ?? "/root/.bp-root";
     this.portMin = portMin ?? 8100;
     this.portMax = portMax ?? 8199;
@@ -154,7 +161,11 @@ export class PerUserDockerOrchestrator implements Orchestrator {
   }
 
   async ensureRuntime(opts?: EnsureRuntimeOptions): Promise<RuntimeHandle> {
-    const userId = opts?.userId ?? DEFAULT_USER;
+    const userId = opts === undefined ? DEFAULT_USER : requireTenant(opts.userId);
+    const dataDir = this.dataRoot ? tenantDirectory(this.dataRoot, userId) : undefined;
+    if (opts?.dataDir !== undefined && opts.dataDir !== dataDir) {
+      throw new Error("Tenant data directory is fixed by the server");
+    }
 
     const existing = this.users.get(userId);
     if (existing) {
@@ -174,7 +185,7 @@ export class PerUserDockerOrchestrator implements Orchestrator {
     const inFlight = this.starting.get(userId);
     if (inFlight) return inFlight;
 
-    const launch = this.launchUser(userId, opts).finally(() => {
+    const launch = this.launchUser(userId, dataDir, opts).finally(() => {
       this.starting.delete(userId);
     });
     this.starting.set(userId, launch);
@@ -183,21 +194,16 @@ export class PerUserDockerOrchestrator implements Orchestrator {
 
   private async launchUser(
     userId: string,
+    dataDir: string | undefined,
     opts?: EnsureRuntimeOptions,
   ): Promise<RuntimeHandle> {
     const hostPort = this.allocatePort();
-    const dataDir =
-      opts?.dataDir ??
-      (this.dataRoot ? joinPath(this.dataRoot, userId) : undefined);
-
-    const orch = this.makeOrchestrator({
-      ...this.base,
-      hostPort,
-      ...(dataDir ? { dataDir } : {}),
-    });
-
+    let orch: Orchestrator | undefined;
     let handle: RuntimeHandle;
     try {
+      // Recheck after any asynchronous health/reclaim work.
+      if (this.dataRoot) tenantDirectory(this.dataRoot, userId);
+      orch = this.makeOrchestrator({ ...this.base, hostPort, ...(dataDir ? { dataDir } : {}) });
       handle = await orch.ensureRuntime({
         ...(dataDir ? { dataDir } : {}),
         ...(opts?.sharedDir ? { sharedDir: opts.sharedDir } : {}),
@@ -205,7 +211,7 @@ export class PerUserDockerOrchestrator implements Orchestrator {
       });
     } catch (err) {
       this.usedPorts.delete(hostPort);
-      await orch.stopRuntime().catch(() => {});
+      await orch?.stopRuntime().catch(() => {});
       throw err;
     }
 
@@ -230,6 +236,7 @@ export class PerUserDockerOrchestrator implements Orchestrator {
 
   /** Health of a specific user's runtime. */
   async healthOf(userId: string): Promise<boolean> {
+    requireTenant(userId);
     const entry = this.users.get(userId);
     if (!entry) return false;
     const orch = entry.orch as Orchestrator & { health?: () => Promise<boolean> };
@@ -239,7 +246,7 @@ export class PerUserDockerOrchestrator implements Orchestrator {
   /** Stop one user's runtime, or all of them when `userId` is omitted. */
   async stopRuntime(userId?: string): Promise<void> {
     if (userId !== undefined) {
-      await this.disposeUser(userId);
+      await this.disposeUser(requireTenant(userId));
       if (this.users.size === 0) this.stopReaper();
       return;
     }
@@ -312,8 +319,22 @@ export class PerUserDockerOrchestrator implements Orchestrator {
   }
 }
 
-/** Join a data root and user id with a single separator, POSIX-style. */
-function joinPath(root: string, userId: string): string {
-  const trimmed = root.replace(/\/+$/, "");
-  return `${trimmed}/${userId}`;
+function requireTenant(id: unknown): string {
+  if (!validTenant(id)) throw new Error("Invalid tenant identifier");
+  return id;
+}
+
+/** The host owns the root and all its parents. Never follow a substituted
+ * directory or let a case-insensitive filesystem map two users to one slot.
+ * Provisioning the host directories remains the operator's responsibility. */
+function tenantDirectory(root: string, userId: string): string {
+  const child = resolve(root, userId);
+  if (dirname(child) !== root) throw new Error("Invalid tenant directory");
+  for (let path = child; ; path = dirname(path)) {
+    const entry = lstatSync(path, { throwIfNoEntry: false });
+    if (entry && (!entry.isDirectory() || entry.isSymbolicLink() || realpathSync.native(path) !== path)) {
+      throw new Error("Invalid tenant directory");
+    }
+    if (dirname(path) === path) return child;
+  }
 }

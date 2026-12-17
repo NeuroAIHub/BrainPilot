@@ -43,7 +43,7 @@ export function AutoRetryIndicator({ view, onCancel }: AutoRetryIndicatorProps) 
       role="status"
       data-testid="auto-retry"
     >
-      <RotateCw size={14} className="auto-retry__icon" aria-hidden="true" />
+      <RotateCw size={16} strokeWidth={1.75} className="auto-retry__icon" aria-hidden="true" />
       <div className="auto-retry__body">
         <span className="auto-retry__title">{t("chat.retry.title")}</span>
         <span className="auto-retry__attempt">
@@ -62,7 +62,7 @@ export function AutoRetryIndicator({ view, onCancel }: AutoRetryIndicatorProps) 
           onClick={onCancel}
           aria-label={t("chat.retry.cancel")}
         >
-          <X size={13} aria-hidden="true" />
+          <X size={16} strokeWidth={1.75} aria-hidden="true" />
           {t("chat.retry.cancel")}
         </button>
       ) : null}

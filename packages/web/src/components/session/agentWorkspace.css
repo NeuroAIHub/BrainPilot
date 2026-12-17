@@ -1,8 +1,20 @@
 /* The existing graph, analytics and timeline rules supply the shared visuals. */
+.research-process__view {
+  container: agent-panel / inline-size;
+}
+
 .agent-network.agent-network--workspace {
   grid-template-columns: clamp(248px, 30%, 360px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+
+@container agent-panel (max-width: 620px) {
+  .agent-network.agent-network--workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 
 .agent-network__nav {
@@ -59,7 +71,7 @@
 .agent-network__subagents-list ul,
 .agent-network__overview-tasks ul {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   padding: 0;
 }
 
@@ -93,22 +105,32 @@
 
 .agent-network__overview-tasks h4,
 .agent-network__tech-group h4 {
-  margin: 0 0 8px;
-  font-weight: 550;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
 }
 
 .agent-network__overview-tasks li {
   display: grid;
-  grid-template-columns: minmax(80px, 0.25fr) minmax(0, 1fr);
-  gap: 12px;
-  padding: 8px 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 12px 0;
   border-top: 1px solid var(--color-border);
 }
 
 .agent-network__overview-tasks li span,
 .agent-network__work .agent-network__detail-text {
   white-space: pre-wrap;
-  line-height: 1.65;
+  line-height: 1.6;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.agent-network__overview-tasks li strong {
+  color: var(--color-text);
+  font-weight: 600;
+  font-size: 13px;
 }
 
 .agent-network__chat-link {
@@ -181,4 +203,72 @@
   min-height: 30px;
   line-height: 30px;
   padding-inline-end: 36px;
+}
+
+.agent-network__overview-tasks details {
+  margin-top: 4px;
+}
+
+.agent-network__overview-tasks summary {
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.agent-network__overview-tasks summary:hover {
+  color: var(--color-accent);
+}
+
+.agent-network__overview-full {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Workspace-scoped refinements for the overview panel (base rules live in global.css). */
+.agent-network--workspace .agent-network__overview {
+  padding: 20px;
+  background: var(--color-surface-soft);
+  border-radius: var(--radius-md);
+  gap: 16px;
+}
+
+.agent-network--workspace .agent-network__overview-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-network--workspace .agent-network__overview-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-network--workspace .agent-network__overview-icon {
+  color: var(--color-accent);
+}
+
+.agent-network--workspace .overview-primary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.agent-network--workspace .agent-network__overview-tasks {
+  margin-top: 0;
+}
+
+.agent-network--workspace .agent-network__overview-tasks h4 {
+  min-height: 0;
+  line-height: 1.5;
+  padding-inline-end: 36px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
 }

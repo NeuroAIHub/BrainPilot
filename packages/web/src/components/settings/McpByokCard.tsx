@@ -79,9 +79,14 @@ export function McpByokCard({ kind, configured, onChanged }: McpByokCardProps) {
   return (
     <form className="mcp-byok" onSubmit={save}>
       <div className="mcp-byok__head">
-        <KeyRound size={14} />
+        <KeyRound size={16} strokeWidth={1.75} />
         <strong>{t("settings.mcp.byok.title")}</strong>
-        {configured ? <span className="mcp-byok__badge">{t("settings.mcp.byok.configured")}</span> : null}
+        {configured ? (
+          <span className="mcp-byok__badge">
+            <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+            {t("settings.mcp.byok.configured")}
+          </span>
+        ) : null}
       </div>
       <p className="mcp-byok__desc">
         {configured ? t("settings.mcp.byok.descConfigured") : t("settings.mcp.byok.desc")}

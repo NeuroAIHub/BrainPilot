@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SandboxOperation } from "../../contexts/SandboxContext";
 import { useT } from "../../i18n/useT";
+import "../files/workspace-panels.css";
 
 interface SandboxBuildingOverlayProps {
   operation: SandboxOperation;
@@ -56,11 +57,7 @@ export function SandboxBuildingOverlay({ operation, error, onDismiss }: SandboxB
     >
       <div className="sandbox-building-panel">
         {!timedOut ? (
-          <div className="sandbox-building__spinner" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
+          <div className="sandbox-building__spinner" aria-hidden="true" />
         ) : null}
         <h2 className="sandbox-building__title">{t("sandbox.overlay.title")}</h2>
         <p className={`sandbox-building__status ${timedOut ? "is-timeout" : ""}`}>
