@@ -1,0 +1,82 @@
+/* Workspace file reference chips displayed above the composer textarea */
+.workspace-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 4px;
+}
+
+.workspace-reference-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 8px;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  max-width: 280px;
+}
+
+.workspace-reference-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-reference-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--ease-standard), color var(--ease-standard);
+}
+
+.workspace-reference-chip__remove:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.workspace-reference-chip__remove:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.workspace-references__hint {
+  font-size: 12px;
+  color: var(--color-text-subtle);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .workspace-references {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  .workspace-reference-chip {
+    font-size: 12px;
+    max-width: 200px;
+  }
+
+  .workspace-references__hint {
+    display: none;
+  }
+}

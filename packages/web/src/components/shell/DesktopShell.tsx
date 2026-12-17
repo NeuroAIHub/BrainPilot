@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Bot, CloudOff, FolderOpen, GitBranch, MessageSquare, RefreshCw } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CloudOff, FolderOpen, GitBranch, MessageSquare, RefreshCw } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { DRAFT_SESSION_ID, useSessions } from "../../contexts/SessionContext";
@@ -14,7 +14,7 @@ import { IconButton } from "../primitives/IconButton";
 import { pluginMarketplaceSurface } from "../plugins/pluginMarketplaceAvailability";
 import { SearchDialog } from "../search/SearchDialog";
 import { SettingsDialog, type SettingsTab } from "../settings/SettingsDialog";
-import { AgentsPanel, TracePanel } from "../session/AgentTraceViews";
+import { ResearchProcess } from "../session/ResearchProcess";
 import { SandboxBuildingOverlay } from "./SandboxBuildingOverlay";
 import { SandboxStatus } from "./SandboxStatus";
 import { formatSessionCreatedAt, isUntitledSessionTitle } from "./sessionDisplay";
@@ -31,6 +31,8 @@ import {
   shouldResetWorkspaceFileLocation,
   type WorkspaceFileTarget,
 } from "../chat/workspaceFileLink";
+import { TraceBookmarks } from "../session/tracePosition";
+import { workspaceReferenceStore, composeDraftPayload, extractDisplayName, splitDraftPayload } from "../chat/workspaceReferences";
 
 const DemoView = lazy(() => import("../demo/DemoView").then((module) => ({ default: module.DemoView })));
 const PluginMarketplace = lazy(() => import("../plugins/PluginMarketplace").then((module) => ({ default: module.PluginMarketplace })));
@@ -53,6 +55,10 @@ export function DesktopShell() {
     hiddenErrorsUnread,
   } = useSessions();
   const t = useT();
+  const traceBookmarks = useMemo(
+    () => new TraceBookmarks(),
+    [isAuthReady, currentSandbox?.id]
+  );
   // #131 — the sidebar collapses to an icon rail either manually (user toggle)
   // or automatically at narrow widths. Both feed the same `isCollapsed` state so
   // the collapsed rail's session popover trigger is available in both cases. A
@@ -94,6 +100,7 @@ export function DesktopShell() {
   const [sandboxOverlayDismissed, setSandboxOverlayDismissed] = useState(false);
   const [isWarningOpen, setIsWarningOpen] = useState(false);
   const hasWarnedRef = useRef(false);
+  const searchShortcutTriggerRef = useRef<HTMLElement | null>(null);
   const initialWorkspaceFileTargetRef = useRef(
     typeof window === "undefined" || activePage !== "workspace" ? null : parseWorkspaceFileLocation(window.location),
   );
@@ -172,10 +179,20 @@ export function DesktopShell() {
   const useFileInConversation = useCallback((path: string) => {
     const composerScope = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
     if (!composerScope) return;
-    draftStore.set(
-      composerScope,
-      appendFileReference(draftStore.get(composerScope), path),
-    );
+    const storedRefs = workspaceReferenceStore.get(composerScope);
+    const { body, matched } = splitDraftPayload(draftStore.get(composerScope), storedRefs);
+    // The payload is rebuilt from its body, never by string removal: a payload
+    // without the exact suffix keeps all of its text as body and restarts the
+    // reference list, so no user text is dropped.
+    const refs = matched ? storedRefs : [];
+    // Picking the same file twice must not append a second copy of its path.
+    if (!refs.some((ref) => ref.path === path)) {
+      draftStore.set(
+        composerScope,
+        composeDraftPayload(body, [...refs, { path, displayName: extractDisplayName(path) }]),
+      );
+      workspaceReferenceStore.add(composerScope, path);
+    }
     setCurrentView("chat");
     clearWorkspaceFileLocation();
     setIsFilesOpen(false);
@@ -189,7 +206,14 @@ export function DesktopShell() {
 
   const useDataset = (path: string) => {
     if (!confirmFileNavigation()) return;
-    draftStore.set(DRAFT_SESSION_ID, appendFileReference(draftStore.get(DRAFT_SESSION_ID), path));
+    const storedRefs = workspaceReferenceStore.get(DRAFT_SESSION_ID);
+    const { body, matched } = splitDraftPayload(draftStore.get(DRAFT_SESSION_ID), storedRefs);
+    // A dataset path is ordinary body text (it has no workspace chip), so it is
+    // appended to the body and the reference suffix stays last.
+    draftStore.set(
+      DRAFT_SESSION_ID,
+      composeDraftPayload(appendFileReference(body, path), matched ? storedRefs : []),
+    );
     startDraftSession();
     setIsFilesOpen(false);
     setOpenFileRequest(null);
@@ -272,6 +296,43 @@ export function DesktopShell() {
   }, [stats]);
 
   const isCriticalOpen = stats ? stats.disk.percentOfQuota >= 100 : false;
+
+  // Ctrl+K / Cmd+K opens the session search when nothing else owns the keyboard:
+  // no open dialog/modal, no IME composition, no terminal/editor/input target,
+  // and no already-handled inner event. The shortcut only supplements the
+  // sidebar button; Escape and the button's own click behavior are untouched.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "k") return;
+      if (isSearchOpen || isSettingsOpen || isWarningOpen || isCriticalOpen) return;
+      if (!sandboxOverlayDismissed && (operation === "creating" || operation === "rebuilding")) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      const active = document.activeElement instanceof Element ? document.activeElement : null;
+      const target = event.target instanceof Element ? event.target : active;
+      const blockedSelector =
+        'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="dialog"], .xterm, .cm-editor, .monaco-editor';
+      if (target?.closest(blockedSelector) || active?.closest(blockedSelector)) return;
+      event.preventDefault();
+      searchShortcutTriggerRef.current = document.querySelector<HTMLElement>("[data-search-trigger]");
+      setIsSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSearchOpen, isSettingsOpen, isWarningOpen, isCriticalOpen, sandboxOverlayDismissed, operation]);
+
+  // Opened via shortcut with no prior focus owner: return focus to the search trigger.
+  useEffect(() => {
+    if (isSearchOpen) return;
+    const trigger = searchShortcutTriggerRef.current;
+    if (!trigger) return;
+    searchShortcutTriggerRef.current = null;
+    window.setTimeout(() => {
+      if (!trigger.isConnected) return;
+      if (document.activeElement === document.body || document.activeElement === null) trigger.focus();
+    }, 0);
+  }, [isSearchOpen]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -417,7 +478,7 @@ export function DesktopShell() {
               className="session-title__name"
               title={currentSession?.id ?? undefined}
             >
-              {sessionTitle}
+              {currentSession ? sessionTitle : null}
             </span>
           </div>
           <div className="workspace-toolbar__actions">
@@ -437,7 +498,7 @@ export function DesktopShell() {
                 label={t("shell.aria.refreshMessages")}
                 onClick={() => void refreshMessages()}
               >
-                <RefreshCw size={14} />
+                <RefreshCw size={16} strokeWidth={1.75} />
               </IconButton>
             ) : null}
             {/* #100: in local single-user mode there is no Docker sandbox to
@@ -445,7 +506,6 @@ export function DesktopShell() {
                 popover would only show empty container metrics and read like a
                 fault. Hide it here; downstream multi-user Docker builds set
                 VITE_LOCAL_MODE=0 and keep the real container UI. */}
-            {runtimeConfig.localMode ? null : <SandboxStatus />}
             <IconButton
               aria-pressed={isFilesOpen}
               className={isFilesOpen ? "is-active" : ""}
@@ -458,8 +518,9 @@ export function DesktopShell() {
                 setIsFilesOpen((current) => !current);
               }}
             >
-              <FolderOpen size={16} />
+              <FolderOpen size={16} strokeWidth={1.75} />
             </IconButton>
+            {runtimeConfig.localMode ? null : <SandboxStatus />}
           </div>
         </header>
 
@@ -470,11 +531,20 @@ export function DesktopShell() {
             onOpenWorkspaceFile={openWorkspaceFile}
           />
         ) : null}
-        {currentView === "agents" ? <AgentsPanel /> : null}
-        {currentView === "trace" ? <TracePanel onSelectArtifact={(path) => {
-          const target = parseWorkspaceFileHref(path);
-          if (target && confirmFileNavigation()) openWorkspaceFile(target);
-        }} /> : null}
+        <ResearchProcess
+          key={"research:" + JSON.stringify([currentSandbox?.id ?? null, currentSession?.id ?? null])}
+          currentView={currentView}
+          onViewChange={setCurrentView}
+          hiddenErrorsUnread={hiddenErrorsUnread}
+          traceUnread={traceUnread}
+          isActive={currentView === "agents" || currentView === "trace"}
+          onSelectArtifact={(path) => {
+            const target = parseWorkspaceFileHref(path);
+            if (target && confirmFileNavigation()) openWorkspaceFile(target);
+          }}
+          traceBookmarks={traceBookmarks}
+          sessionId={isDraft ? undefined : currentSession?.id}
+        />
         <FileSidebar
           // #403: session-owned tree/selection/preview state must never cross
           // chat boundaries. Remounting invalidates late async state writes
@@ -552,7 +622,7 @@ export function ResourcesUnavailablePage({
       </header>
       <section className="plugin-market__catalog">
         <div className="plugin-market__unavailable" role="status">
-          <span className="plugin-market__unavailable-icon" aria-hidden="true"><CloudOff size={20} /></span>
+          <span className="plugin-market__unavailable-icon" aria-hidden="true"><CloudOff size={20} strokeWidth={1.75} /></span>
           <div>
             <h2>{t("marketplace.unavailable.title")}</h2>
             <p>{t("marketplace.unavailable.description")}</p>
@@ -589,6 +659,9 @@ export function WorkspaceViewTabs({
   traceUnread: boolean;
   t: (key: string) => string;
 }) {
+  const isResearchView = currentView === "agents" || currentView === "trace";
+  const hasResearchUnread = hiddenErrorsUnread || traceUnread;
+
   return (
     <div className="workspace-view-tabs" role="tablist" aria-label={t("shell.aria.viewTabs")}>
       <button
@@ -599,48 +672,32 @@ export function WorkspaceViewTabs({
         title={t("shell.view.chat")}
         type="button"
       >
-        <MessageSquare size={14} />
+        <MessageSquare size={15} strokeWidth={1.75} />
         <span className="workspace-view-tab__label">{t("shell.view.chat")}</span>
       </button>
       <button
-        aria-selected={currentView === "agents"}
-        className={`workspace-view-tab--badged ${currentView === "agents" ? "is-active" : ""}`}
-        onClick={() => onSelect("agents")}
+        aria-selected={isResearchView}
+        className={`workspace-view-tab--badged ${isResearchView ? "is-active" : ""}`}
+        onClick={() => onSelect(currentView === "chat" ? "trace" : currentView)}
         role="tab"
-        title={t("shell.view.agents")}
+        title={t("shell.view.research")}
         type="button"
       >
-        <Bot size={14} />
-        <span className="workspace-view-tab__label">{t("shell.view.agents")}</span>
-        {/* Issue #278 — quiet red dot: non-fatal errors were folded out
-            of the chat stream for this session and the user hasn't
-            opened the Agents view since. Cleared on open. */}
-        {hiddenErrorsUnread && currentView !== "agents" ? (
-          <span
-            className="workspace-view-tab__badge"
-            aria-label={t("shell.view.agentsHasErrors")}
-            role="status"
-          />
-        ) : null}
-      </button>
-      <button
-        aria-selected={currentView === "trace"}
-        className={`workspace-view-tab--badged ${currentView === "trace" ? "is-active" : ""}`}
-        onClick={() => onSelect("trace")}
-        role="tab"
-        title={t("shell.view.trace")}
-        type="button"
-      >
-        <GitBranch size={14} />
-        <span className="workspace-view-tab__label">{t("shell.view.trace")}</span>
-        {/* #134 — quiet unread dot: trace changed for this session and
-            the user hasn't opened the Trace view since. Cleared on open. */}
-        {traceUnread && currentView !== "trace" ? (
-          <span
-            className="workspace-view-tab__badge"
-            aria-label={t("shell.view.traceUpdated")}
-            role="status"
-          />
+        <GitBranch size={15} strokeWidth={1.75} />
+        <span className="workspace-view-tab__label">{t("shell.view.research")}</span>
+        {hasResearchUnread && !isResearchView ? (
+          <span className="workspace-view-tab__badge">
+            {hiddenErrorsUnread ? (
+              <span className="sr-only" role="status" aria-label={t("shell.view.agentsHasErrors")}>
+                {t("shell.view.agentsHasErrors")}
+              </span>
+            ) : null}
+            {traceUnread ? (
+              <span className="sr-only" role="status" aria-label={t("shell.view.traceUpdated")}>
+                {t("shell.view.traceUpdated")}
+              </span>
+            ) : null}
+          </span>
         ) : null}
       </button>
     </div>

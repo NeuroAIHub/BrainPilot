@@ -201,9 +201,13 @@ Keep the same directory across upgrades. Back it up while the service is stopped
 ```bash
 # Stop first, then update
 brainpilot down
-npm install -g @brainpilot/app@latest
+npm install -g @brainpilot/app@0.3.1
+brainpilot --version
+```
 
-# Remove the package but keep your data
+To uninstall the package and keep your data, run this command separately.
+
+```bash
 npm uninstall -g @brainpilot/app
 ```
 

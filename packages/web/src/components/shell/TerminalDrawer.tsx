@@ -7,6 +7,7 @@ import { mockInitialTerminalOutput, mockTerminalResponse } from "../../mocks/bac
 import { getTerminalWsUrl } from "../../utils/api";
 import { useT } from "../../i18n/useT";
 import { tg } from "../../i18n/translate";
+import "../files/workspace-panels.css";
 
 export type TerminalTab = {
   id: string;
@@ -327,24 +328,24 @@ export function TerminalDrawer({
                   onClick={() => onCloseTab(tab.id)}
                   type="button"
                 >
-                  <X size={13} />
+                  <X size={13} strokeWidth={1.75} />
                 </button>
               </div>
             );
           })}
           <button aria-label={t("terminal.aria.newTab")} className="terminal-tab-add" onClick={onNewTab} type="button">
-            <Plus size={14} />
+            <Plus size={14} strokeWidth={1.75} />
           </button>
         </div>
         <div className="terminal-drawer__tools">
-          <button aria-label={t("terminal.aria.clear")} onClick={clearTerminal} type="button">
-            <Trash2 size={14} />
+          <button aria-label={t("terminal.aria.clear")} title={t("terminal.aria.clear")} onClick={clearTerminal} type="button">
+            <Trash2 size={14} strokeWidth={1.75} />
           </button>
-          <button aria-label={t("terminal.aria.reconnect")} onClick={reconnectTerminal} type="button">
-            <RefreshCw size={14} />
+          <button aria-label={t("terminal.aria.reconnect")} title={t("terminal.aria.reconnect")} onClick={reconnectTerminal} type="button">
+            <RefreshCw size={14} strokeWidth={1.75} />
           </button>
-          <button aria-label={t("terminal.aria.minimize")} onClick={onMinimize} type="button">
-            <Minus size={15} />
+          <button aria-label={t("terminal.aria.minimize")} title={t("terminal.aria.minimize")} onClick={onMinimize} type="button">
+            <Minus size={15} strokeWidth={1.75} />
           </button>
         </div>
       </div>

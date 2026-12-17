@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
 import { IconButton } from "../primitives/IconButton";
@@ -15,6 +15,7 @@ import {
   searchResultMeta,
   titleCollisionIds,
 } from "./searchResults";
+import "./searchInput.css";
 
 type SearchDialogProps = {
   isOpen: boolean;
@@ -162,6 +163,7 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
         role="dialog"
       >
         <header className="search-dialog__header">
+          <Search size={18} strokeWidth={1.75} className="search-dialog__icon" aria-hidden />
           <label className="sr-only" htmlFor="conversation-search">
             {t("search.placeholder")}
           </label>
@@ -179,8 +181,23 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
             value={query}
             aria-controls="search-results-list"
           />
+          {query.trim() ? (
+            <button
+              type="button"
+              className="search-dialog__clear"
+              onClick={() => {
+                setQuery("");
+                setActiveIndex(0);
+                inputRef.current?.focus();
+              }}
+              aria-label={t("search.clear")}
+              title={t("search.clear")}
+            >
+              {t("search.clear")}
+            </button>
+          ) : null}
           <IconButton label={t("search.close")} onClick={onClose} className="search-dialog__close">
-            <X size={16} />
+            <X size={16} strokeWidth={1.75} />
           </IconButton>
         </header>
 
@@ -244,7 +261,6 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
                       type="button"
                       aria-current={isActive ? "true" : undefined}
                     >
-                      <MessageCircle size={18} aria-hidden />
                       <span className="search-result__text">
                         <span className="search-result__title">{displaySessionTitle(session.title, t)}</span>
                         <span className="search-result__meta">

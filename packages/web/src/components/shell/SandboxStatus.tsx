@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Radio } from "lucide-react";
+import { Hammer, Radio, RefreshCw, RotateCcw, ScrollText, Trash2 } from "lucide-react";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
 import { api } from "../../utils/api";
 import { runtimeConfig } from "../../config";
+import "../files/workspace-panels.css";
 
 type SandboxConnectionState = "disconnected" | "connected" | "connecting" | "creating";
 
@@ -219,7 +220,7 @@ export function SandboxStatus() {
                   nothing to a researcher. One connection light is the only
                   actionable state. */}
               <span className={`sandbox-chip sandbox-chip--${isConnected ? "ok" : "off"}`}>
-                <Radio size={13} />
+                <Radio size={13} strokeWidth={1.75} />
                 {t(isConnected ? "sandbox.conn.connected" : "sandbox.conn.disconnected")}
                 <i className="sandbox-chip__dot" aria-hidden="true" />
               </span>
@@ -284,10 +285,12 @@ export function SandboxStatus() {
         <div className="sandbox-status__actions">
           {hasSandbox ? (
             <>
-              <button disabled={isLoading} onClick={() => void rebuildSandbox()} type="button">
+              <button disabled={isLoading} onClick={() => void rebuildSandbox()} title={t("sandbox.action.rebuild")} type="button">
+                <RotateCcw size={14} strokeWidth={1.75} />
                 {t("sandbox.action.rebuild")}
               </button>
-              <button disabled={isLoading} onClick={() => void refresh()} type="button">
+              <button disabled={isLoading} onClick={() => void refresh()} title={t("sandbox.action.refresh")} type="button">
+                <RefreshCw size={14} strokeWidth={1.75} />
                 {t("sandbox.action.refresh")}
               </button>
               <button
@@ -303,21 +306,26 @@ export function SandboxStatus() {
                     return next;
                   });
                 }}
+                title={t("sandbox.action.logs")}
                 type="button"
               >
+                <ScrollText size={14} strokeWidth={1.75} />
                 {t("sandbox.action.logs")}
               </button>
               <button
                 className="sandbox-status__danger-action"
                 disabled={isLoading}
                 onClick={() => void destroySandbox()}
+                title={t("sandbox.action.delete")}
                 type="button"
               >
+                <Trash2 size={14} strokeWidth={1.75} />
                 {t("sandbox.action.delete")}
               </button>
             </>
           ) : (
-            <button disabled={isLoading} onClick={() => void createSandbox()} type="button">
+            <button disabled={isLoading} onClick={() => void createSandbox()} title={t("sandbox.action.build")} type="button">
+              <Hammer size={14} strokeWidth={1.75} />
               {t("sandbox.action.build")}
             </button>
           )}

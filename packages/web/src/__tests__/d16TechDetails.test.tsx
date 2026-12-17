@@ -2,8 +2,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { translate } from "../i18n/translate";
 
-// D16 — the one necessary protocol name stays available to administrators, but
-// only inside the existing D17 "技术细节" disclosure (no new fold).
+// D16 — researcher-facing labels and real toggle behavior in both languages.
 
 const locale = vi.hoisted(() => ({ current: "zh-CN" as "zh-CN" | "en-US" }));
 const toggles = vi.hoisted(() => ({
@@ -23,56 +22,69 @@ vi.mock("../utils/api", () => ({ api: { toolToggles: toggles } }));
 
 import { BuiltinToolsSection } from "../components/settings/BuiltinToolsSection";
 
-type JsonNode = { type: string; props: Record<string, unknown>; children: Array<JsonNode | string> | null };
+const ids = ["skill_search", "get_domain_knowledge_local", "search_papers_local"] as const;
+const internal = /skill_search|get_domain_knowledge_local|search_papers_local|KB_source\.json|\bMCP\b/i;
+let tree: ReactTestRenderer | undefined;
 
-function collect(node: JsonNode | string | null, out: JsonNode[] = []): JsonNode[] {
-  if (node === null || typeof node === "string") return out;
-  out.push(node);
-  node.children?.forEach((child) => collect(child, out));
-  return out;
-}
-
-function textOf(node: JsonNode | string | null): string {
-  if (node === null) return "";
-  if (typeof node === "string") return node;
-  return (node.children ?? []).map(textOf).join(" ");
-}
-
-/** Text outside every <details>, i.e. what is visible while the fold is closed. */
-function textOutsideDetails(node: JsonNode | string | null): string {
-  if (node === null || typeof node === "string") return node ?? "";
-  if (node.type === "details") return " ";
-  return (node.children ?? []).map(textOutsideDetails).join(" ");
-}
-
-async function renderSection(loc: "zh-CN" | "en-US"): Promise<JsonNode> {
+async function renderSection(loc: "zh-CN" | "en-US") {
   locale.current = loc;
-  let tree!: ReactTestRenderer;
-  await act(async () => {
-    tree = create(<BuiltinToolsSection />);
-  });
-  await act(async () => {});
-  return tree.toJSON() as unknown as JsonNode;
+  await act(async () => { tree = create(<BuiltinToolsSection />); });
+  return tree!.root;
 }
 
 afterEach(() => {
+  act(() => tree?.unmount());
+  tree = undefined;
   vi.clearAllMocks();
 });
 
-describe.each(["zh-CN", "en-US"] as const)("D16 — technical name (%s)", (loc) => {
-  it("keeps the three built-in tool ids in one collapsed 技术详情 fold", async () => {
-    const json = await renderSection(loc);
-    const nodes = collect(json);
-    const details = nodes.filter((node) => node.type === "details");
-    expect(details).toHaveLength(1);
+describe.each(["zh-CN", "en-US"] as const)("built-in tools (%s)", (loc) => {
+  it("labels all three functions, shows their current state and hides protocol names", async () => {
+    toggles.get.mockResolvedValueOnce({ get_domain_knowledge_local: false });
+    const root = await renderSection(loc);
+    const boxes = root.findAllByType("input");
+    expect(boxes).toHaveLength(ids.length);
+    expect(new Set(boxes.map(box => box.props.id)).size).toBe(ids.length);
+    for (const id of ids) {
+      const title = translate(loc, `settings.builtinTools.tool.${id}.title`);
+      const description = translate(loc, `settings.builtinTools.tool.${id}.desc`);
+      const box = boxes.find(input => input.props.title === title)!;
+      expect(box.props.type).toBe("checkbox");
+      expect(box.props.checked).toBe(id !== "get_domain_knowledge_local");
+      expect(box.props.disabled).toBe(false);
+      const labels = root.findAllByType("label").filter(label => label.props.htmlFor === box.props.id);
+      expect(labels.some(label => label.findAllByType("strong").some(x => x.children.includes(title)))).toBe(true);
+      expect(root.findAllByType("span").some(x => x.children.includes(description))).toBe(true);
+    }
+    for (const node of root.findAll(node => typeof node.type === "string")) {
+      expect(node.children.filter(x => typeof x === "string").join(" ")).not.toMatch(internal);
+      expect([node.props.title, node.props["aria-label"]].join(" ")).not.toMatch(internal);
+    }
+    expect(toggles.update).not.toHaveBeenCalled();
+  });
 
-    const fold = details[0];
-    // The disclosure is closed by default and is the only place raw ids live.
-    expect(fold.props.open).toBeUndefined();
-    expect(textOf(fold)).toContain(translate(loc, "settings.builtinTools.techDetails"));
-    expect(textOf(fold)).toContain("skill_search");
-    expect(textOf(fold)).toContain("get_domain_knowledge_local");
-    expect(textOf(fold)).not.toMatch(/KB_source\.json|search_papers_local|\bMCP\b/i);
-    expect(textOutsideDetails(json)).not.toMatch(/skill_search|get_domain_knowledge_local|\bMCP\b/i);
+  it("disables changes before load and does not save on failure", async () => {
+    toggles.get.mockRejectedValueOnce(new Error("Offline"));
+    const root = await renderSection(loc);
+    const boxes = root.findAllByType("input");
+    expect(boxes).toHaveLength(3);
+    expect(boxes.every(input => input.props.disabled)).toBe(true);
+    expect(toggles.update).not.toHaveBeenCalled();
+  });
+
+  it("writes only the selected flag and restores it with a folded diagnostic on failure", async () => {
+    const root = await renderSection(loc);
+    toggles.update.mockRejectedValueOnce(new Error("Offline"));
+    const title = translate(loc, "settings.builtinTools.tool.skill_search.title");
+    const checkbox = () => root.findAllByType("input").find(input => input.props.title === title)!;
+    expect(checkbox().props.checked).toBe(true);
+    await act(async () => { checkbox().props.onChange({ target: { checked: false } }); });
+    expect(toggles.update).toHaveBeenCalledTimes(1);
+    expect(toggles.update).toHaveBeenCalledWith({ skill_search: false });
+    expect(checkbox().props.checked).toBe(true);
+    const alert = root.findByProps({ role: "alert" });
+    const details = alert.findByType("details");
+    expect(details.props.open).toBeFalsy();
+    expect(details.findByType("code").children.join("")).toContain("Offline");
   });
 });

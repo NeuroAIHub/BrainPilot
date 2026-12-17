@@ -1,0 +1,460 @@
+/* Clean Trace Detail Panel Design */
+
+.trace-detail {
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Title section - prominent but clean */
+.trace-detail__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 35%, transparent);
+}
+
+.trace-detail__title svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+
+.trace-detail__title h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+/* Status indicator - clean badge */
+.trace-detail__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--color-border) 20%, transparent);
+  color: var(--color-text-muted);
+  border: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
+}
+
+.trace-detail__status--running,
+.trace-detail__status--in_progress {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.trace-detail__status--done,
+.trace-detail__status--completed {
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  color: var(--color-success);
+  border-color: color-mix(in srgb, var(--color-success) 25%, transparent);
+}
+
+.trace-detail__status--error {
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 25%, transparent);
+}
+
+.trace-detail__status--partial {
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  color: var(--color-warning);
+  border-color: color-mix(in srgb, var(--color-warning) 25%, transparent);
+}
+
+/* Summary text - readable */
+.trace-detail > p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+/* Badges row - clean and minimal */
+.trace-detail__badges,
+.trace-detail__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.trace-detail__badges span,
+.trace-detail__metrics span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--color-surface-raised) 70%, var(--color-surface));
+  color: var(--color-text-muted);
+  border: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
+}
+
+.trace-detail__badges svg,
+.trace-detail__metrics svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+/* Sections - clear separation without heavy boxes */
+.trace-detail__section {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 25%, transparent);
+}
+
+.trace-detail__section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.trace-detail__section h3,
+.trace-detail__section h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+
+.trace-detail__section h4 {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Error sections - clear but not alarming */
+.trace-detail__section--error {
+  padding: 10px;
+  background: color-mix(in srgb, var(--color-danger) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 20%, var(--color-border));
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+
+.trace-detail__section--error h4,
+.trace-detail__section--error p {
+  color: var(--color-danger);
+}
+
+/* Definition lists - clean key-value pairs */
+.trace-detail dl {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.trace-detail dl div {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.trace-detail dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.trace-detail dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+/* Buttons and interactive elements */
+.trace-detail button,
+.trace-detail [role="button"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  min-height: 28px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.trace-detail button:hover:not(:disabled),
+.trace-detail [role="button"]:hover {
+  background: color-mix(in srgb, var(--color-text) 4%, var(--color-surface));
+  border-color: var(--color-border);
+}
+
+.trace-detail button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.trace-detail button:focus-visible,
+.trace-detail [role="button"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Artifact and file lists - clean rows */
+.trace-detail__artifacts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.trace-detail__artifacts button {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.trace-detail__artifacts button:hover {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.trace-detail__artifacts button.is-active {
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* Tool calls and code blocks - clean monospace sections */
+.trace-detail pre,
+.trace-detail code {
+  font-family: var(--font-mono, 'SF Mono', 'Consolas', 'Monaco', monospace);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.trace-detail pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--color-code-bg) 80%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
+  border-radius: 5px;
+  overflow-x: auto;
+  color: var(--color-text);
+}
+
+.trace-detail code {
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--color-code-bg) 60%, transparent);
+  border-radius: 3px;
+  color: var(--color-text);
+}
+
+/* Tool call details */
+.trace-detail__tool-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-detail__tool-call {
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--color-surface-raised) 50%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
+  border-radius: 5px;
+}
+
+.trace-detail__tool-call.is-error {
+  background: color-mix(in srgb, var(--color-danger) 5%, transparent);
+  border-color: color-mix(in srgb, var(--color-danger) 20%, var(--color-border));
+}
+
+.trace-detail__tool-call-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.trace-detail__tool-call-name code {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.trace-detail__tool-call-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.trace-detail__tool-call-meta > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Dependencies and relations - clean link lists */
+.trace-detail__dependencies {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trace-detail__dependency {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 6px 9px;
+  background: color-mix(in srgb, var(--color-surface-raised) 40%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
+  border-radius: 5px;
+  font-size: 12px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.trace-detail__dependency:hover {
+  background: var(--color-surface-raised);
+  border-color: color-mix(in srgb, var(--color-border) 50%, transparent);
+}
+
+.trace-detail__dependency button {
+  padding: 3px 7px;
+  min-height: 22px;
+  font-size: 11px;
+}
+
+.trace-detail__dependency--proposed {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.trace-detail__dependency--rejected {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+/* Episode and checkpoint info */
+.trace-detail__episode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-accent);
+}
+
+.trace-detail__checkpoint {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 30%, transparent);
+}
+
+/* Change history timeline */
+.trace-detail__history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-detail__history-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-left: 2px solid color-mix(in srgb, var(--color-border) 40%, transparent);
+  padding-left: 10px;
+  margin-left: 5px;
+}
+
+.trace-detail__history-item time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-subtle);
+}
+
+.trace-detail__history-item p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+/* Empty states */
+.trace-detail__empty {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--color-text-subtle);
+  font-size: 13px;
+}
+
+.trace-detail__empty svg {
+  display: block;
+  margin: 0 auto 10px;
+  opacity: 0.4;
+}
+
+/* Confidence and review indicators */
+.trace-detail__confidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.trace-detail__confidence--high {
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  color: var(--color-success);
+  border: 1px solid color-mix(in srgb, var(--color-success) 25%, transparent);
+}
+
+.trace-detail__confidence--medium {
+  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  color: var(--color-warning);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 25%, transparent);
+}
+
+.trace-detail__confidence--low {
+  background: color-mix(in srgb, var(--color-text-subtle) 10%, transparent);
+  color: var(--color-text-subtle);
+  border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+}
+
+.trace-detail__confidence-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  font-style: italic;
+}

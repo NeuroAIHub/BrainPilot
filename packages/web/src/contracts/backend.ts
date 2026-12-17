@@ -575,6 +575,8 @@ interface RawProviderProfile {
   isActive?: boolean;
   is_shared?: boolean;
   isShared?: boolean;
+  draft_model?: string;
+  draftModel?: string;
   api_key_masked?: string;
   apiKeyMasked?: string;
   created_at?: number;
@@ -894,6 +896,7 @@ export function normalizeProviderProfile(raw: RawProviderProfile): ProviderProfi
     : Array.isArray(raw.model_health)
       ? raw.model_health
       : [];
+  const draftModel = optionalString(raw.draftModel ?? raw.draft_model);
   return {
     id: stringValue(raw.id),
     name: stringValue(raw.name),
@@ -917,6 +920,7 @@ export function normalizeProviderProfile(raw: RawProviderProfile): ProviderProfi
     healthStatus: (raw.healthStatus ?? raw.health_status ?? "unknown") as ProviderProfile["healthStatus"],
     healthCheckedAt: optionalNumber(raw.healthCheckedAt ?? raw.health_checked_at),
     modelHealth: modelHealthRaw.map(normalizeModelHealth),
+    ...(draftModel ? { draftModel } : {}),
   };
 }
 

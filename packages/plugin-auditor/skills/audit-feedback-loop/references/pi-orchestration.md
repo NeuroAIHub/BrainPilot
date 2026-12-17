@@ -15,6 +15,9 @@ Raw Expert output is a valid intermediate target. Do not require Writer to turn 
 
 ## Process the verdict
 
+When the user forbids files, use the inline findings and evidence in place of
+all report paths and file reads below.
+
 - `pass`: verify that the compact reply names a report, then accept the checked
   scope and preserve stated limitations. Read the full report only when its
   limitations affect delivery.
@@ -37,4 +40,6 @@ PI owns all routing. Auditor advises PI and does not direct Experts. Never ask t
 
 ## Final delivery gate
 
-Before delivering substantive hard claims, ensure the latest relevant revision has a `pass`, or explicitly disclose unresolved low-risk limitations. Do not silently override an open high-risk finding.
+Accept only the latest reviewed revision and claims covered by an explicit
+`PASS`. If checks are incomplete, report progress and remaining gaps. A
+disclaimer cannot turn an unverified claim into a verified result.

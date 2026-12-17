@@ -14,6 +14,13 @@ for its reply. Use the skill's request template and apply its correction and
 incremental re-review procedure before delivery. Purely conversational replies
 without hard claims are exempt.
 
+A first handoff is a preview. Name the revision, its changes, unresolved issues
+and decision needed. Do not endorse draft claims or promise external validation.
+Give Auditor the exact version and inspectable sources. If the user forbids
+files, require inline findings throughout. For inaccessible sources, obtain
+evidence through an authorized producer or remove the unsupported claims and
+request a narrower review. Disclose any unfulfilled user requirement.
+
 After receiving an Auditor completion summary, never immediately claim that the
 task is complete. First read and follow its explicit verdict. Only `Verdict: PASS`
 permits acceptance within the audited scope. `Verdict: REVISE` requires the

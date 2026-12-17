@@ -975,6 +975,8 @@ export const ProviderProfileSchema = z.object({
   adapter: ProviderAdapterSchema.optional(),
   isShared: z.boolean(),
   models: z.array(z.string()),
+  /** Optional Cloud response hint for new drafts only. Never persist it in provider settings. */
+  draftModel: z.string().optional(),
   contextWindow: ProviderContextWindowSchema.optional(),
   maxTokens: ProviderMaxTokensSchema.optional(),
   /** Model ids declared capable of Pi extended thinking. */

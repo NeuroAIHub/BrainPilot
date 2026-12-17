@@ -91,16 +91,19 @@ describe("copy-ux 4d — required plain-language replacements", () => {
     }
   });
 
-  it("D17 built-in tools read as plain sentences with technical details folded", () => {
-    expect(zh["settings.builtinTools.tool.skill_search.title"]).toBe("技能库检索");
-    expect(zh["settings.builtinTools.tool.get_domain_knowledge_local.title"]).toBe("本地知识库检索");
-    expect(zh["settings.builtinTools.tool.search_papers_local.title"]).toBe("本地论文搜索");
-    expect(zh["settings.builtinTools.tool.search_papers_local.desc"]).not.toContain("KB_source.json");
+  it("D17 names each research function and gives it a readable description", () => {
+    const functions = [
+      ["skill_search", "研究技能库"],
+      ["get_domain_knowledge_local", "知识库检索"],
+      ["search_papers_local", "论文搜索"],
+    ];
+    for (const [id, title] of functions) {
+      const key = `settings.builtinTools.tool.${id}`;
+      expect(zh[`${key}.title`]).toBe(title);
+      expect(zh[`${key}.desc`].trim()).not.toBe("");
+      expect(zh[`${key}.desc`]).not.toMatch(/skill_search|KB_source|get_domain_knowledge_local|MCP|search_papers_local/);
+    }
     expect(zh["settings.builtinTools.techDetails"]).toBe("技术详情");
-    expect(zh["settings.builtinTools.techIntro"]).not.toMatch(/KB_source|MCP|search_papers_local/);
-    expect(zh["settings.builtinTools.techId.skill_search"]).toContain("技能库检索");
-    expect(zh["settings.builtinTools.techId.get_domain_knowledge_local"]).toContain("本地知识库检索");
-    expect(zh["settings.builtinTools.tool.search_papers_local.tech"]).toBeUndefined();
   });
 
   it("D20 marketplace categories are translated", () => {
@@ -188,11 +191,10 @@ describe("copy-ux 4d — component contracts", () => {
     expect(repository).toBeGreaterThan(advanced);
   });
 
-  it("D17 built-in tool ids live in one section-level technical disclosure", () => {
+  it("D17 keeps save diagnostics in a separate disclosure", () => {
     const text = source("../components/settings/BuiltinToolsSection.tsx");
-    expect(text).toContain("techDetails");
-    expect(text).toContain("skill_search");
-    expect(text).toContain("get_domain_knowledge_local");
+    expect(text).toContain("settings.builtinTools.techDetails");
+    expect(text).not.toContain("settings.builtinTools.techId.");
     expect(text).not.toContain(".tech`");
   });
 

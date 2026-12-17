@@ -1,0 +1,11 @@
+participant,condition,amplitude
+P01,Control,2.1
+P02,Control,4.1
+P03,Control,3.2
+P04,Control,4.1
+P05,Control,2.5
+P06,Task,5.5
+P07,Task,4.5
+P08,Task,3.2
+P09,Task,4.1
+P10,Task,

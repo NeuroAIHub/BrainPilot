@@ -12,11 +12,12 @@
  */
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { serve } from "@hono/node-server";
 import { stream } from "hono/streaming";
 import {
   CreateSessionRequestSchema,
+  isManagedId,
   UpdateSessionRequestSchema,
   SendMessageRequestSchema,
   InterruptRequestSchema,
@@ -29,10 +30,20 @@ import {
 } from "@brainpilot/protocol";
 import { join } from "node:path";
 import { SessionManager, type SessionManagerOptions } from "./session-manager.js";
+import { ManagedPathError } from "./managed-files.js";
 import { HistoryReadError } from "./event-history.js";
 import { resolveKbPaths } from "./tools/kb/paths.js";
 import { ev } from "./events.js";
 import { applyDefaultPiAgentDir, PI_AGENT_DIR_NOT_WRITABLE } from "./pi-agent-dir.js";
+
+function publicFileError(error: unknown): string {
+  return error instanceof ManagedPathError ? error.message : "file operation failed";
+}
+
+const validSession: MiddlewareHandler = async (c, next) => {
+  if (!isManagedId(c.req.param("id"))) return c.json({ error: "invalid session id" }, 400);
+  await next();
+};
 
 export function createServer(opts: SessionManagerOptions & {
   manager?: SessionManager;
@@ -66,6 +77,8 @@ export function createServer(opts: SessionManagerOptions & {
         reason: typed.reason,
       }, 500);
     }
+    if (err instanceof ManagedPathError) return c.json({ error: err.message }, 400);
+    if (typed.path) return c.json({ error: "file operation failed" }, 500);
     return c.json({ error: typed.message || String(err) }, 500);
   });
 
@@ -82,10 +95,16 @@ export function createServer(opts: SessionManagerOptions & {
 
   app.get("/mcp/status", async (c) => c.json(await manager.getMcpRuntimeStatus()));
 
+  app.use("/sessions/:id/*", validSession);
+  app.use("/sse/:id", validSession);
+
   app.post("/sessions", async (c) => {
     const body = await safeBody(c);
     const parsed = CreateSessionRequestSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+    if (parsed.data.id !== undefined && !isManagedId(parsed.data.id)) {
+      return c.json({ error: "invalid session id" }, 400);
+    }
     const session = await manager.createSession(parsed.data);
     return c.json({ id: session.id, session }, 201);
   });
@@ -282,6 +301,7 @@ export function createServer(opts: SessionManagerOptions & {
     const res = await manager.sendMessage(id, data.content, data.agent ?? "principal", {
       uuid: data.data?.uuid,
     });
+    if (res.reason) return c.json({ ...res, error: res.reason }, 409);
     return c.json(res);
   });
 
@@ -303,14 +323,18 @@ export function createServer(opts: SessionManagerOptions & {
   app.post("/sessions/:id/agents/:name/wrap-up", async (c) => {
     const id = c.req.param("id");
     const name = c.req.param("name");
-    const body = await safeBody(c);
+    // Keep an absent body compatible with older clients. Invalid JSON must
+    // never be interpreted as permission to wrap the next available task.
+    const raw = await c.req.text();
+    let body: unknown = {};
+    if (raw.length > 0) {
+      try { body = JSON.parse(raw); }
+      catch { return c.json({ error: "invalid wrap-up request" }, 400); }
+    }
     const parsed = WrapUpAgentRequestSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: "invalid wrap-up request" }, 400);
     await manager.ensureLoaded(id);
-    const result = await manager.requestWrapUp(
-      id,
-      name,
-      parsed.success ? parsed.data.task_id : undefined,
-    );
+    const result = await manager.requestWrapUp(id, name, parsed.data.task_id, parsed.data.resume_count);
     return c.json(result, result.wrapped ? 200 : 409);
   });
 
@@ -360,7 +384,7 @@ export function createServer(opts: SessionManagerOptions & {
       const files = await manager.listSessionFiles(c.req.param("id"), c.req.query("path") ?? "");
       return c.json(files); // bare array — matches the SPA's file-list contract
     } catch (err) {
-      return c.json({ error: (err as Error).message }, 400);
+      return c.json({ error: publicFileError(err) }, 400);
     }
   });
 
@@ -370,7 +394,7 @@ export function createServer(opts: SessionManagerOptions & {
     try {
       return c.json(await manager.readSessionFile(c.req.param("id"), path));
     } catch (err) {
-      return c.json({ error: (err as Error).message }, 404);
+      return c.json({ error: publicFileError(err) }, 404);
     }
   });
 
@@ -395,7 +419,7 @@ export function createServer(opts: SessionManagerOptions & {
       c.header("Accept-Ranges", "bytes");
       return c.body(buf as unknown as ArrayBuffer);
     } catch (err) {
-      return c.json({ error: (err as Error).message }, 404);
+      return c.json({ error: publicFileError(err) }, 404);
     }
   });
 
@@ -406,7 +430,7 @@ export function createServer(opts: SessionManagerOptions & {
       const deleted = await manager.deleteSessionFile(c.req.param("id"), path);
       return c.json({ deleted }, deleted ? 200 : 404);
     } catch (err) {
-      return c.json({ error: (err as Error).message }, 400);
+      return c.json({ error: publicFileError(err) }, 400);
     }
   });
 
@@ -430,7 +454,7 @@ export function createServer(opts: SessionManagerOptions & {
         return c.json(res, 201);
       } catch (err) {
         // path traversal / oversize → 400 (client error), not 500
-        return c.json({ error: (err as Error).message }, 400);
+        return c.json({ error: publicFileError(err) }, 400);
       }
     }
     // #47: base64 JSON body (backward-compatible / small files).
@@ -446,7 +470,7 @@ export function createServer(opts: SessionManagerOptions & {
       );
       return c.json(res, 201);
     } catch (err) {
-      const msg = (err as Error).message;
+      const msg = publicFileError(err);
       // path traversal / oversize → 400 (client error), not 500
       return c.json({ error: msg }, 400);
     }

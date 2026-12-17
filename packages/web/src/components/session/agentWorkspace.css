@@ -1,0 +1,274 @@
+/* The existing graph, analytics and timeline rules supply the shared visuals. */
+.research-process__view {
+  container: agent-panel / inline-size;
+}
+
+.agent-network.agent-network--workspace {
+  grid-template-columns: clamp(248px, 30%, 360px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@container agent-panel (max-width: 620px) {
+  .agent-network.agent-network--workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+.agent-network__nav {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.agent-network__graph {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 540 / 480;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.agent-network__graph .agent-network__node-label {
+  font-size: 18px;
+}
+
+.agent-network__nav .agent-network__meta-disclosure {
+  margin: 0;
+  border: 0;
+  order: 2;
+  overflow-wrap: anywhere;
+}
+
+.agent-network__tech-group h4,
+.agent-network__chat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  font-size: 13px;
+}
+
+.agent-network__nav .agent-network__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.agent-network__available-list,
+.agent-network__subagents-list,
+.agent-network__tech-group {
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.agent-network__available-list ul,
+.agent-network__subagents-list ul,
+.agent-network__overview-tasks ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.agent-network__subagents-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-network__subagent-info {
+  color: var(--color-text-muted);
+}
+
+.agent-network__work.agent-network__detail {
+  display: block;
+  min-width: 0;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.agent-network__work .agent-network__tabpanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+
+.agent-network__overview-tasks h4,
+.agent-network__tech-group h4 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.agent-network__overview-tasks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.agent-network__overview-tasks li span,
+.agent-network__work .agent-network__detail-text {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.agent-network__overview-tasks li strong {
+  color: var(--color-text);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.agent-network__chat-link {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.agent-network__chat-link:hover {
+  background: var(--color-hover);
+}
+
+.agent-network--workspace :is(button, summary):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.agent-network__work .agent-network__overview-icon--error {
+  color: var(--color-danger);
+}
+
+.agent-network__nav,
+.agent-network__work .agent-network__tabpanel,
+.agent-network__work .agent-network__overview {
+  position: relative;
+}
+
+.agent-network__work .agent-network__detail-title,
+.agent-network__work .agent-network__overview-head {
+  padding-inline-end: 36px;
+}
+
+.agent-network--workspace summary.agent-network__disclosure {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.agent-network__nav summary.agent-network__disclosure {
+  top: 4px;
+  inset-inline-end: 4px;
+}
+
+.agent-network--workspace summary.agent-network__disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.agent-network--workspace details[open] > summary.agent-network__disclosure,
+.agent-network--workspace summary.agent-network__disclosure:hover {
+  color: var(--color-text);
+  background: var(--color-hover);
+}
+
+.agent-network__overview-tasks h4 {
+  min-height: 30px;
+  line-height: 30px;
+  padding-inline-end: 36px;
+}
+
+.agent-network__overview-tasks details {
+  margin-top: 4px;
+}
+
+.agent-network__overview-tasks summary {
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.agent-network__overview-tasks summary:hover {
+  color: var(--color-accent);
+}
+
+.agent-network__overview-full {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Workspace-scoped refinements for the overview panel (base rules live in global.css). */
+.agent-network--workspace .agent-network__overview {
+  padding: 20px;
+  background: var(--color-surface-soft);
+  border-radius: var(--radius-md);
+  gap: 16px;
+}
+
+.agent-network--workspace .agent-network__overview-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-network--workspace .agent-network__overview-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-network--workspace .agent-network__overview-icon {
+  color: var(--color-accent);
+}
+
+.agent-network--workspace .overview-primary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.agent-network--workspace .agent-network__overview-tasks {
+  margin-top: 0;
+}
+
+.agent-network--workspace .agent-network__overview-tasks h4 {
+  min-height: 0;
+  line-height: 1.5;
+  padding-inline-end: 36px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}

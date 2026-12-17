@@ -1,6 +1,7 @@
 import { MarkdownMessage } from "../chat/MarkdownMessage";
 import { TranslateVars } from "../../i18n/translate";
 import { codeLanguage, isMarkdown } from "./filePreview";
+import "./workspace-panels.css";
 
 /** Skip highlighting very large files to avoid blocking the main thread. */
 const MAX_HIGHLIGHT_BYTES = 200_000;
@@ -24,7 +25,8 @@ export type PreviewSource =
   | { kind: "download"; blobUrl?: string }
   | { kind: "tooLarge" }
   | { kind: "missing" }
-  | { kind: "unreadable"; detail?: string };
+  | { kind: "unreadable"; detail?: string }
+  | { kind: "loading"; fileName: string };
 
 interface FilePreviewViewProps {
   name: string;
@@ -38,6 +40,8 @@ interface FilePreviewViewProps {
   onDownload?: () => void;
   /** Disables the download button while a download is in flight. */
   isDownloading?: boolean;
+  /** Callback to retry loading after an error. */
+  onRetry?: () => void;
 }
 
 /** Notice text + an optional download fallback for un-previewable files. */
@@ -83,7 +87,15 @@ export function FilePreviewView({
   t,
   onDownload,
   isDownloading,
+  onRetry,
 }: FilePreviewViewProps) {
+  if (source.kind === "loading") {
+    return (
+      <div className="file-preview__notice">
+        <p>{t("files.preview.loadingFile", { name: source.fileName })}</p>
+      </div>
+    );
+  }
   if (source.kind === "tooLarge") {
     return (
       <NoticeWithDownload
@@ -95,27 +107,79 @@ export function FilePreviewView({
     );
   }
   if (source.kind === "missing") {
-    return <p className="file-preview__notice">{t("files.preview.missing")}</p>;
+    return (
+      <div className="file-preview__notice">
+        <p>{t("files.preview.missing")}</p>
+        {onRetry ? (
+          <button className="file-preview__download" onClick={onRetry} type="button">
+            {t("files.preview.retry")}
+          </button>
+        ) : null}
+      </div>
+    );
   }
   if (source.kind === "unreadable") {
+    const isNotFound = source.detail?.includes("404") || source.detail?.toLowerCase().includes("not found");
+    const isAccessDenied = source.detail?.includes("403") || source.detail?.toLowerCase().includes("forbidden");
+    let message = t("files.preview.unreadable");
+    if (isNotFound) {
+      message = t("files.preview.fileNotFound");
+    } else if (isAccessDenied) {
+      message = t("files.preview.accessDenied");
+    }
     return (
-      <p className="file-preview__notice">
-        {t("files.preview.unreadable")}
-        {source.detail ? <small className="file-preview__notice-detail"> · {source.detail}</small> : null}
-      </p>
+      <div className="file-preview__notice">
+        <p>
+          {message}
+          {source.detail && !isNotFound && !isAccessDenied ? (
+            <small className="file-preview__notice-detail"> · {source.detail}</small>
+          ) : null}
+        </p>
+        {onRetry ? (
+          <button className="file-preview__download" onClick={onRetry} type="button">
+            {t("files.preview.retry")}
+          </button>
+        ) : null}
+      </div>
     );
   }
   if (source.kind === "image") {
     return (
       <div className="file-preview__media">
-        {error ? <p>{error}</p> : source.blobUrl ? <img alt={name} src={source.blobUrl} /> : <p>{t("files.preview.loadingImage")}</p>}
+        {error ? (
+          <div className="file-preview__notice">
+            <p>{t("files.preview.imageLoadError")}</p>
+            {onRetry ? (
+              <button className="file-preview__download" onClick={onRetry} type="button">
+                {t("files.preview.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : source.blobUrl ? (
+          <img alt={name} src={source.blobUrl} />
+        ) : (
+          <p>{t("files.preview.loadingImage")}</p>
+        )}
       </div>
     );
   }
   if (source.kind === "pdf") {
     return (
       <div className="file-preview__media">
-        {error ? <p>{error}</p> : source.blobUrl ? <iframe src={source.blobUrl} title={name} /> : <p>{t("files.preview.loadingPdf")}</p>}
+        {error ? (
+          <div className="file-preview__notice">
+            <p>{t("files.preview.pdfLoadError")}</p>
+            {onRetry ? (
+              <button className="file-preview__download" onClick={onRetry} type="button">
+                {t("files.preview.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : source.blobUrl ? (
+          <iframe src={source.blobUrl} title={name} />
+        ) : (
+          <p>{t("files.preview.loadingPdf")}</p>
+        )}
       </div>
     );
   }

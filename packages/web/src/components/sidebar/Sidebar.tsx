@@ -1,10 +1,12 @@
 import {
+  BrainCircuit,
   Home,
   MessagesSquare,
   MonitorPlay,
   Package,
   PanelLeft,
   PenLine,
+  Search,
   Settings,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -161,7 +163,7 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
       <div className="sidebar__sessions-popover-head">
         <h2>{t("sidebar.conversations")}</h2>
         <button className="nav-item nav-item--strong" onClick={() => { newConversation(); setIsSessionsPopoverOpen(false); }} type="button">
-          <PenLine size={14} />
+          <PenLine size={14} strokeWidth={1.75} />
           <span>{t("sidebar.newChat")}</span>
         </button>
       </div>
@@ -193,19 +195,37 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
       />
 
       <div className="sidebar__topbar">
+        <div className="sidebar__brand" aria-label="BrainPilot">
+          <span className="sidebar__brand-mark" aria-hidden="true">
+            <BrainCircuit size={18} strokeWidth={1.75} />
+          </span>
+          <span className="sidebar__brand-word">BrainPilot</span>
+        </div>
         <IconButton
           aria-expanded={!isCollapsed}
           label={isCollapsed ? t("sidebar.aria.expand") : t("sidebar.aria.collapse")}
           onClick={onToggle}
         >
-          <PanelLeft size={16} />
+          <PanelLeft size={16} strokeWidth={1.75} />
         </IconButton>
       </div>
 
       <nav className="sidebar__nav" aria-label={t("sidebar.aria.primary")}>
         <button className="nav-item nav-item--strong" onClick={newConversation} type="button" title={t("sidebar.newChat")}>
-          <PenLine size={16} />
+          <PenLine size={16} strokeWidth={1.75} />
           <span>{t("sidebar.newChat")}</span>
+        </button>
+        <button
+          className="nav-item"
+          onClick={onOpenSearch}
+          title={t("sidebar.search")}
+          aria-label={t("sidebar.search")}
+          aria-keyshortcuts="Control+K Meta+K"
+          data-search-trigger=""
+          type="button"
+        >
+          <Search size={16} strokeWidth={1.75} />
+          <span>{t("sidebar.search")}</span>
         </button>
         {/*
           #131 — collapsed icon rail: a single Sessions icon opens the session
@@ -224,7 +244,7 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
               title={t("sidebar.conversations")}
               type="button"
             >
-              <MessagesSquare size={16} />
+              <MessagesSquare size={16} strokeWidth={1.75} />
               <span>{t("sidebar.conversations")}</span>
             </button>
             {/* The popover is portaled to document.body (see `sessionsPopover`
@@ -238,39 +258,11 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
               : null}
           </div>
         ) : null}
-        <button
-          className={`nav-item ${activePage === "demo" ? "is-active" : ""}`}
-          onClick={() => navigateWithGuard(onOpenDemo)}
-          title={t("sidebar.demo")}
-          type="button"
-        >
-          <MonitorPlay size={16} />
-          <span>{t("sidebar.demo")}</span>
-        </button>
-        {/* The aggregate Resources entry only exists where the capability is
-            enabled — otherwise it could only ever land on the unavailable page.
-            The route itself stays addressable for copied links. */}
-        {showsResourcesNavItem(runtimeConfig.pluginsSettingsEnabled) ? (
-          <button
-            className={`nav-item ${activePage === "plugins" ? "is-active" : ""}`}
-            onClick={() => navigateWithGuard(onOpenPlugins)}
-            title={t("sidebar.plugins")}
-            type="button"
-          >
-            <Package size={16} />
-            <span>{t("sidebar.plugins")}</span>
-          </button>
-        ) : null}
       </nav>
 
       <section className="sidebar-section sidebar-section--conversations" aria-labelledby="conversations-heading">
         <div className="section-heading">
           <h2 id="conversations-heading">{t("sidebar.conversations")}</h2>
-          <div className="section-heading__actions">
-            <IconButton label={t("sidebar.aria.newConversation")} onClick={newConversation}>
-              <PenLine size={13} />
-            </IconButton>
-          </div>
         </div>
 
         <SessionList
@@ -288,9 +280,32 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
       </section>
 
       <div className="sidebar__footer">
+        <button
+          className={`nav-item ${activePage === "demo" ? "is-active" : ""}`}
+          onClick={() => navigateWithGuard(onOpenDemo)}
+          title={t("sidebar.demo")}
+          type="button"
+        >
+          <MonitorPlay size={16} strokeWidth={1.75} />
+          <span>{t("sidebar.demo")}</span>
+        </button>
+        {/* The aggregate Resources entry only exists where the capability is
+            enabled — otherwise it could only ever land on the unavailable page.
+            The route itself stays addressable for copied links. */}
+        {showsResourcesNavItem(runtimeConfig.pluginsSettingsEnabled) ? (
+          <button
+            className={`nav-item ${activePage === "plugins" ? "is-active" : ""}`}
+            onClick={() => navigateWithGuard(onOpenPlugins)}
+            title={t("sidebar.plugins")}
+            type="button"
+          >
+            <Package size={16} strokeWidth={1.75} />
+            <span>{t("sidebar.plugins")}</span>
+          </button>
+        ) : null}
         {runtimeConfig.localMode ? null : (
           <a className="nav-item" href={runtimeConfig.homeUrl} title={t("sidebar.home")}>
-            <Home size={16} />
+            <Home size={16} strokeWidth={1.75} />
             <span>{t("sidebar.home")}</span>
           </a>
         )}
@@ -300,7 +315,7 @@ export function Sidebar({ isCollapsed, activePage, onOpenDemo, onGoWorkspace, on
           type="button"
           title={t("sidebar.settings")}
         >
-          <Settings size={16} />
+          <Settings size={16} strokeWidth={1.75} />
           <span>{t("sidebar.settings")}</span>
         </button>
       </div>

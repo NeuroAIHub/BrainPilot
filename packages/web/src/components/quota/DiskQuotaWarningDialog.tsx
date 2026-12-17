@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { useT } from "../../i18n/useT";
+import "../files/workspace-panels.css";
 import { IconButton } from "../primitives/IconButton";
 
 type DiskQuotaWarningDialogProps = {
@@ -42,11 +43,11 @@ export function DiskQuotaWarningDialog({ isOpen, onClose, percentOfQuota }: Disk
       >
         <div className="quota-warning-dialog__header">
           <h2 id="quota-warning-title">
-            <AlertTriangle size={16} style={{ marginRight: 8, verticalAlign: "-2px", color: "var(--color-warning)" }} />
+            <AlertTriangle size={20} strokeWidth={1.75} />
             {t("quota.warning.title")}
           </h2>
           <IconButton label={t("quota.warning.close")} onClick={onClose}>
-            <X size={16} />
+            <X size={18} strokeWidth={1.75} />
           </IconButton>
         </div>
         <div className="quota-warning-dialog__body">

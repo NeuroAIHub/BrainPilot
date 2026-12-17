@@ -7,7 +7,7 @@
  * a failed one shows 连接失败 + a short reason and cannot be selected; an
  * unavailable probe never disables the saved tools.
  */
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionResourcesPanel } from "../../packages/web/src/components/chat/SessionResourcesPanel";
 import {
@@ -96,9 +96,13 @@ function checkbox(renderer: ReactTestRenderer) {
   return renderer.root.findByProps({ "data-testid": `resource-checkbox-tools-${SERVER.name}` });
 }
 
-function settingsButton(renderer: ReactTestRenderer) {
-  return renderer.root.findAllByType("button").find(
-    (button) => button.props.children === t("chat.resources.tool.openSettings"),
+function renderedText(node: ReactTestInstance | string): string {
+  return typeof node === "string" ? node : node.children.map(renderedText).join("");
+}
+
+function settingsButtons(renderer: ReactTestRenderer) {
+  return renderer.root.findAllByType("button").filter(
+    (button) => renderedText(button) === t("chat.resources.tool.openSettings"),
   );
 }
 
@@ -108,13 +112,13 @@ afterEach(() => {
 
 describe("feedback-case-01 external tool state in the conversation entry", () => {
   it("lists a connected external tool as visible and selectable, with no status text", async () => {
-    const renderer = await render(apiWithStatus(async () => statusReady()));
+    const renderer = await render(apiWithStatus(async () => statusReady()), vi.fn());
     const text = visibleText(renderer);
     expect(text).toContain(SERVER.name);
     expect(text).not.toContain(t("chat.resources.tool.failed"));
     expect(text).not.toContain(t("chat.resources.tool.connecting"));
     expect(checkbox(renderer).props.disabled).toBe(false);
-    expect(settingsButton(renderer)).toBeUndefined();
+    expect(settingsButtons(renderer)).toHaveLength(0);
   });
 
   it("shows 连接失败 and 连接被拒绝 for a refused external tool, and cannot select it", async () => {
@@ -130,9 +134,18 @@ describe("feedback-case-01 external tool state in the conversation entry", () =>
     expect(text).not.toContain("TCPConnectWrap");
     expect(checkbox(renderer).props.disabled).toBe(true);
 
-    const button = settingsButton(renderer);
-    expect(button).toBeDefined();
-    act(() => button!.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: null }));
+    const buttons = settingsButtons(renderer);
+    expect(buttons).toHaveLength(1);
+    const button = buttons[0]!;
+    expect(renderedText(button)).toBe(t("chat.resources.tool.openSettings"));
+    expect(button.props.type).toBe("button");
+    const icons = button.findAllByType("svg");
+    expect(icons).toHaveLength(1);
+    expect(icons[0]!.props["aria-hidden"]).toBe("true");
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), currentTarget: null };
+    act(() => button.props.onClick(event));
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronRight, File, FileImage, FileText, Folder } from "lucide-react";
 import type { DemoFile } from "../../contracts/demoBundle";
 import { getPreviewKind } from "../files/filePreview";
+import "../files/workspace-panels.css";
 
 interface TreeNode {
   name: string;

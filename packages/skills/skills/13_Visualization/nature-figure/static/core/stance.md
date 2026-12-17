@@ -1,6 +1,6 @@
 # Default operating stance
 
-The older Python/matplotlib rules in this skill remain valid. The skill also supports R, especially `ggplot2 + patchwork + ComplexHeatmap + ggrepel + svglite/cairo_pdf + ragg`.
+Keep the requested stack and project conventions. For a single descriptive plot, show individual observations and supply the matching summary. Apply journal layout guidance only when relevant.
 
 ## Color policy
 

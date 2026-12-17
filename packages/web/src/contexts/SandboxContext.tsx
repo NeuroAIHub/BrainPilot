@@ -152,6 +152,55 @@ function RemoteSandboxProvider({ children }: { children: ReactNode }) {
     setHasLoaded(false);
   }, [isAuthReady]);
 
+  // Poll sandbox status when stuck in creating/rebuilding.
+  const transitioningId =
+    currentSandbox?.status === "creating" || currentSandbox?.status === "rebuilding"
+      ? currentSandbox.id
+      : null;
+
+  useEffect(() => {
+    if (!isAuthReady || !hasLoaded || operation !== "idle" || !transitioningId) return;
+
+    let cancelled = false;
+    let attempts = 0;
+
+    const poll = async () => {
+      if (cancelled) return;
+      attempts++;
+
+      try {
+        const list = await api.sandbox.list();
+        if (cancelled) return;
+
+        const next = list.find((row) => row.id === transitioningId);
+
+        if (next && next.status !== "creating" && next.status !== "rebuilding") {
+          setSandboxes(list);
+          setCurrentSandbox(next);
+          return;
+        }
+      } catch {
+        // 只读查询暂时失败，不清空已有环境
+      }
+
+      if (cancelled) return;
+
+      if (attempts >= 20) {
+        setError(tg("ctx.sandbox.startSlow"));
+        return;
+      }
+
+      timer = window.setTimeout(poll, 1500);
+    };
+
+    let timer = window.setTimeout(poll, 1500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isAuthReady, hasLoaded, operation, transitioningId]);
+
   useEffect(() => {
     void refreshStats();
     if (!currentSandbox || (currentSandbox.status !== "running" && currentSandbox.status !== "quota_exceeded")) {

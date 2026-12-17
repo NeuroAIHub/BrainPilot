@@ -1,11 +1,20 @@
 ---
 name: markdown-report-writing
-description: Guide AI agents to write beautifully formatted, well-illustrated Markdown reports with proper structure, diagrams, and compatibility across GitHub and Obsidian. Use this skill whenever the user asks you to write a report, project documentation, experiment report, README, technical document, or any long-form Markdown content. Also trigger when users mention Markdown formatting, Mermaid diagrams, report templates, or document publishing.
+aliases: [figure caption, figure legend, results paragraph, short results, 图注, 两句结果, 一段结果, 结果段落, 图说]
+description: Draft a figure caption and short results from the plotting summary. Guide AI agents to write beautifully formatted, well-illustrated Markdown reports with proper structure, diagrams, and compatibility across GitHub and Obsidian. Use this skill whenever the user asks you to write a report, project documentation, experiment report, README, technical document, or any long-form Markdown content. Also trigger when users mention Markdown formatting, Mermaid diagrams, report templates, or document publishing.
 ---
 
 # Markdown Report Writing
 
 Provide expert guidance for writing professional, visually polished Markdown reports that render correctly on both GitHub and Obsidian.
+
+## Figure caption and short results / 图注与一两句结果
+
+For a short request, answer in chat in the requested language. Save Markdown only when requested. For text alone, omit images and files. Otherwise hand off the caption with the verified figure path for a single embed in the final reply. Skip the full report structure below. Read the summary CSV paired with the current figure, verify the labels and units against the source, and flag any mismatch before quoting numbers.
+
+- Caption: identify the measure, groups, independent unit, point and line meanings, and missing observations. Leave unknown units unspecified.
+- Results: use one or two descriptive sentences. For paired data report complete pairs `n/total` and `mean_change` (after minus before within individuals). For grouped data use observed `n/total` and `mean`. Never treat missing values as zero or infer significance from a plot.
+- Preserve values and qualifications when shortening text or restyling. After data changes, reread the new matching summary before updating both passages. If evidence is missing, name the gap.
 
 ## Core Philosophy: Three-Layer Writing Model
 
@@ -226,9 +235,11 @@ See `references/templates.md` for full expanded templates with annotations.
 | Local editing & export | Typora | Preview → export HTML/PDF |
 | Slides / presentation | Quarto Revealjs or Pandoc | `.qmd` or `.md` → rendered slides |
 
-### Rendering Commands
+### Optional rendering commands for the engineer
 
-```bash
+Writing requires no shell. Delegate any requested conversion to an authorized engineer.
+
+```text
 # Mermaid → SVG
 mmdc -i diagrams/flow.mmd -o assets/flow.svg
 

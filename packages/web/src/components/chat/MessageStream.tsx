@@ -1,20 +1,19 @@
-import { AlertCircle, Check, ChevronDown, Copy, Users } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Copy } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../contracts/backend";
 import type { TaskRecord } from "@brainpilot/protocol";
 import { buildRenderItems } from "../../contexts/messageGroups";
 import { runtimeConfig } from "../../config";
 import { useT } from "../../i18n/useT";
-import { displayAgentName } from "./agentName";
-import { expertGroupStepSummary } from "./expertGroupSummary";
-import { placeTaskResultCards } from "./taskResultPlacement";
+import { workspaceAgentName } from "./agentName";
+import { TaskResultCard, taskCardKind } from "./TaskResultCard";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { WorkspaceFileTarget } from "./workspaceFileLink";
 import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
-import { TaskResultCard } from "./TaskResultCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
-import { formatToolName, formatPayload } from "../../utils/toolDisplay";
+import { formatToolName, formatPayloadWithImageOmission } from "../../utils/toolDisplay";
+import { formatTraceToolName } from "../session/traceLayout";
 import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
 import { getAgentIcon } from "../session/agentNetworkShared";
 import { formatElapsed } from "../../utils/format";
@@ -25,6 +24,51 @@ import {
   copyTextToClipboard,
   type CopyFailureReason,
 } from "../../utils/copyToClipboard";
+import { buildTurnActivityGroups, pairToolResults } from "./turnActivityGroups";
+import { TurnActivity } from "./TurnActivity";
+import { localRetrievalOutcome } from "./toolOutcome";
+
+// Exact built-ins only. An external server can expose an identically named
+// command, so a namespaced call must always keep the server's identity.
+const toolActions = new Map([
+  ["dispatch_task", "network.tool.dispatch_task"],
+  ["complete_task", "chat.action.submit"],
+  ["submit_result", "chat.action.submit"],
+  ["resume_task", "chat.action.resume"],
+  ["cancel_task", "chat.action.cancel"],
+  ["report_progress", "chat.action.progress"],
+  ["ask_user", "chat.action.ask"],
+  ["skill_search", "chat.action.skills"],
+  ["search_papers_local", "chat.action.papers"],
+  ["get_domain_knowledge_local", "chat.action.knowledge"],
+  ["create_agent", "network.tool.create_agent"],
+  ["destroy_agent", "network.tool.destroy_agent"],
+  ["search_web", "network.tool.search_web"],
+  ["fetch_url", "network.tool.fetch_url"],
+  ["read_session_history", "network.tool.read_session_history"],
+  ["run_in_background", "chat.action.background"],
+  ["start_monitor", "chat.action.monitor"],
+  ["stop_monitor", "chat.action.stopMonitor"],
+  ["list_monitors", "chat.action.listMonitors"],
+  ["spawn_subagent", "chat.action.delegate"],
+  ["wait_subagent", "chat.action.wait"],
+  ["cancel_subagent", "chat.action.stop"],
+  ["get_subagent", "chat.action.inspect"],
+  ["list_subagent_profiles", "chat.action.profiles"],
+  ["submit_audit_report", "chat.action.report"],
+]);
+
+function toolAction(name: string | undefined, t: (key: string) => string): string {
+  if (!name) return t("trace.tool.other");
+  if (name.startsWith("mcp__")) return formatToolName(name);
+  const action = toolActions.get(name);
+  if (action) return t(action);
+  if (Object.prototype.hasOwnProperty.call(Object.prototype, name.toLowerCase())) return formatToolName(name);
+  // Reuse the Process vocabulary for file, shell and web operations.
+  const label = formatTraceToolName(name, t);
+  return label === t("trace.tool.other") ? formatToolName(name) : label;
+}
+
 
 type CopyFeedback =
   | { id: string; status: "success" }
@@ -42,13 +86,13 @@ interface MessageStreamProps {
    * top-to-bottom scroll. Omit in read-only contexts (demo replay).
    */
   scrollKey?: string;
-  /** Show the "N messages" toolbar row. Default true. */
+  /** Legacy option retained for callers. No separate transcript toolbar. */
   showToolbarCount?: boolean;
   /** Show per-agent elapsed timers + total conversation time. Live chat only. */
   showTiming?: boolean;
   /**
    * #99: whole-turn timing (user input → all agents finished). When provided,
-   * the footer shows this authoritative turn duration instead of a per-message
+   * the activity row shows this authoritative turn duration instead of a per-message
    * span estimate. `running` drives a live ticking display.
    */
   turnTiming?: {
@@ -95,8 +139,7 @@ interface MessageStreamProps {
 // prompts, errors, hooks and status notes always stand on their own; only
 // assistant/system text rows fold under a shared avatar.
 function isMergeable(message: ChatMessage): boolean {
-  if (message.role === "user") return false;
-  if (message.kind === "error" || message.kind === "hook" || message.kind === "status") return false;
+  if (message.role === "user" || message.partial || (message.kind && message.kind !== "text")) return false;
   return true;
 }
 
@@ -115,7 +158,6 @@ function MessageStreamImpl({
   messages,
   autoScroll = false,
   scrollKey,
-  showToolbarCount = true,
   showTiming = false,
   turnTiming,
   className,
@@ -135,32 +177,33 @@ function MessageStreamImpl({
   onOpenWorkspaceFile,
 }: MessageStreamProps) {
   const t = useT();
+  const language = t("languageCode") === "en-US" ? "en-US" : "zh-CN";
   // #329 — success or error feedback for Copy; never claim success on failure.
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
-  // #219 — audit mode: force every specialist group open (reasoning/tool folds
-  // inside stay independent, per issue).
-  const [expandAll, setExpandAll] = useState(false);
   const stackRef = useRef<HTMLDivElement | null>(null);
   const isPinnedRef = useRef(true);
 
   const renderItems = useMemo(
-    () => buildRenderItems(messages, runningAgents, groupExpertActivity),
+    () => buildRenderItems(pairToolResults(messages), runningAgents, groupExpertActivity),
     [messages, runningAgents, groupExpertActivity],
   );
 
-  const hasExpertGroup = useMemo(
-    () => renderItems.some((item) => item.type === "expertGroup"),
-    [renderItems],
-  );
-
-  // One result card per task for the whole conversation. A single expert run
-  // can be split into several groups by intervening principal messages; without
-  // this map every segment re-rendered the same task's card.
-  const resultTasksByGroup = useMemo(
-    () => placeTaskResultCards(renderItems, tasks ?? []),
+  const { rows: turnItems, byGroup: resultTasksByGroup } = useMemo(
+    () => buildTurnActivityGroups(renderItems, tasks),
     [renderItems, tasks],
   );
+
+  const turnElapsed = showTiming && turnTiming && turnTiming.elapsedMs !== null
+    ? t(
+        turnTiming.running
+          ? "chat.turnTimeRunning"
+          : turnTiming.status === "interrupted"
+            ? "chat.turnTimeInterrupted"
+            : "chat.totalTime",
+        { time: formatElapsed(turnTiming.elapsedMs) },
+      )
+    : undefined;
 
   // Avatar merging: a mergeable assistant/system row whose immediately
   // preceding render item is a mergeable single from the same agent hides its
@@ -168,8 +211,8 @@ function MessageStreamImpl({
   // all break the run.
   const continuationIds = useMemo(() => {
     const set = new Set<string>();
-    let prevName: string | null = null;
-    const walk = (items: typeof renderItems) => {
+    const walk = (items: typeof renderItems | typeof turnItems) => {
+      let prevName: string | null = null;
       for (const item of items) {
         if (item.type === "single" && isMergeable(item.message)) {
           const name = mergeName(item.message);
@@ -177,10 +220,9 @@ function MessageStreamImpl({
             set.add(item.message.id);
           }
           prevName = name;
-        } else if (item.type === "expertGroup") {
+        } else if (item.type === "expertGroup" || item.type === "turnActivity") {
           // A group is its own merge scope: the first row inside always shows
           // its avatar, and the group boundary breaks the outer run.
-          prevName = null;
           walk(item.items);
           prevName = null;
         } else {
@@ -188,9 +230,9 @@ function MessageStreamImpl({
         }
       }
     };
-    walk(renderItems);
+    walk(turnItems);
     return set;
-  }, [renderItems]);
+  }, [turnItems]);
 
   // Last assistant/system message that is still streaming — gets the live
   // left-to-right highlight sweep.
@@ -205,7 +247,7 @@ function MessageStreamImpl({
   // #99: per-message timer is shown ONLY on the live streaming message — it is a
   // live "this run has been going for Ns" indicator, never attached to a
   // completed message or a user bubble (which previously drifted with wall-clock
-  // age). The authoritative whole-turn duration lives in the footer (turnTiming).
+  // age). The authoritative whole-turn duration appears in the activity row.
   const anyStreaming = liveStreamingId !== null;
   const [, setNow] = useState(0);
   useEffect(() => {
@@ -443,7 +485,7 @@ function MessageStreamImpl({
       return (
         <div className="message-row message-row--progress" key={message.id} role="note">
           <span className="message-row__progress-dot" aria-hidden="true" />
-          {message.agent ? <span className="message-row__progress-agent">{displayAgentName(message.agent, t)}</span> : null}
+          {message.agent ? <span className="message-row__progress-agent">{workspaceAgentName(message.agent, t)}</span> : null}
           {stepLabel ? <span className="message-row__progress-step">{stepLabel}</span> : null}
           <span className="message-row__progress-text">{message.content}</span>
         </div>
@@ -463,8 +505,8 @@ function MessageStreamImpl({
 
     const isExpert = message.role === "assistant" && !!message.agent && message.agent !== "principal";
     const displayName = message.agent
-      ? displayAgentName(message.agent, t)
-      : (message.role === "system" ? "system" : displayAgentName("principal", t));
+      ? workspaceAgentName(message.agent, t)
+      : (message.role === "system" ? "system" : workspaceAgentName("principal", t));
     const isLive = message.id === liveStreamingId;
     const timing = elapsedLabel(message);
     const hasContent = !!message.content.trim();
@@ -480,6 +522,13 @@ function MessageStreamImpl({
             sandboxLocalLabel={t("chat.link.sandboxLocal")}
             workspaceFileSessionId={workspaceFileSessionId}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
+            showWorkspacePlots={
+              message.role === "assistant"
+              && !message.streaming
+              && !!sessionId
+              && sessionId === workspaceFileSessionId
+              && !!onOpenWorkspaceFile
+            }
           />
         )}
         {message.streaming && message.kind !== "error" ? (
@@ -494,7 +543,7 @@ function MessageStreamImpl({
       >
         {renderAvatar(displayName, isExpert, isContinuation)}
         <div className="message-row__body">
-          {isContinuation ? null : (
+          {isContinuation ? copyButtonFor(message) : (
             <div className="message-row__head">
               <span className={`message-row__name ${isExpert ? "message-row__name--expert" : ""}`}>
                 {displayName}
@@ -518,37 +567,70 @@ function MessageStreamImpl({
     if (step.kind === "tool") {
       // #84: render a friendly tool name (mcp__server__tool → server · tool) and
       // un-escaped payloads. The raw name stays in `title` for debugging/copy.
-      const friendly = t("chat.toolPrefix", { name: formatToolName(step.toolName) });
+      const friendly = toolAction(step.toolName, t);
       const ToolIcon = getToolIcon(step.toolName);
-      const lifecycle = step.streaming
-        ? ""
-        : step.toolStatus && step.durationMs !== undefined
-          ? ` · ${t(`chat.toolStatus.${step.toolStatus}`)} · ${formatElapsed(step.durationMs)}`
-          : step.durationMs !== undefined
-            ? ` · ${formatElapsed(step.durationMs)}`
+      // Local retrieval tools get a plain-language state instead of a bare
+      // "completed" badge: the researcher needs to know whether the library is
+      // missing, the query matched nothing, or the call failed.
+      const local = localRetrievalOutcome(step, language);
+      const obstacle = local && ["not-ready", "no-match", "failed", "empty"].includes(local.state)
+        ? local
+        : null;
+      // Show the plain-language explanation for every local-retrieval state, so
+      // an expanded row is never just a raw-record toggle.
+      const explanation = local;
+      const lifecycle = local
+        ? local.short
+        : step.streaming
+          ? t("chat.turnActivity.processing")
+          : step.toolStatus === "failed" || step.toolStatus === "interrupted"
+            ? t(`chat.toolStatus.${step.toolStatus}`)
             : "";
-      const input = formatPayload(step.toolInput);
-      const result = formatPayload(step.toolResult);
+      const input = formatPayloadWithImageOmission(step.toolInput, t("chat.imageOmitted"));
+      const result = formatPayloadWithImageOmission(step.toolResult, t("chat.imageOmitted"));
+      // Raw identifiers and payloads are evidence, not the first thing a
+      // researcher should read, so they live one level deeper.
+      const rawId = step.toolName && friendly !== step.toolName ? step.toolName : null;
+      const hasTechnical = Boolean(rawId || input || result);
       return (
-        <div className="activity-step" key={step.id}>
+        <div className={`activity-step${local ? " activity-step--local" : ""}`} key={step.id}>
           <details>
             <summary title={step.toolName || undefined}>
+              <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
               <ToolIcon size={14} className="activity-step__icon" aria-hidden="true" />
-              {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
-              {friendly}{lifecycle}
+              <span className="activity-step__name">{friendly}</span>
+              {lifecycle && (
+                <span className={`turn-activity__badge${obstacle ? " activity-step__state--obstacle" : ""}`}>
+                  {lifecycle}
+                </span>
+              )}
             </summary>
-            {input ? (
-              <div className="activity-step__io">
-                <span className="activity-step__io-label">{t("chat.toolArgs")}</span>
-                <pre>{input}</pre>
+            {explanation && (
+              <div className={`activity-step__outcome activity-step__outcome--${explanation.state}`} role="note">
+                <p className="activity-step__impact">{explanation.impact}</p>
+                {explanation.next ? <p className="activity-step__next">{explanation.next}</p> : null}
               </div>
-            ) : null}
-            {result ? (
-              <div className="activity-step__io">
-                <span className="activity-step__io-label">{t("chat.toolResult")}</span>
-                <pre>{result}</pre>
-              </div>
-            ) : null}
+            )}
+            {hasTechnical && (
+              <details className="activity-step__technical">
+                <summary>{t("chat.system.details")}</summary>
+                <div className="activity-step__technical-body">
+                  {rawId ? <code className="turn-activity__tool-id">{step.toolName}</code> : null}
+                  {input ? (
+                    <div className="activity-step__io">
+                      <span className="activity-step__io-label">{t("chat.toolArgs")}</span>
+                      <pre>{input}</pre>
+                    </div>
+                  ) : null}
+                  {result ? (
+                    <div className="activity-step__io">
+                      <span className="activity-step__io-label">{t("chat.toolResult")}</span>
+                      <pre>{result}</pre>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            )}
           </details>
         </div>
       );
@@ -562,7 +644,7 @@ function MessageStreamImpl({
     }
     return (
       <div className="activity-step" key={step.id}>
-        {isExpert ? <span className="message-card__agent-badge">{step.agent}</span> : null}
+        {isExpert ? <span className="message-card__agent-badge">{workspaceAgentName(step.agent, t)}</span> : null}
         <MarkdownMessage
           cloudSandbox={!runtimeConfig.localMode}
           content={step.content || (step.streaming ? t("chat.streamingPending") : "")}
@@ -579,7 +661,7 @@ function MessageStreamImpl({
   const activitySubtitle = (steps: ChatMessage[], streaming: boolean) => {
     if (!streaming) return t("chat.thinkingSteps", { count: steps.length });
     const last = steps[steps.length - 1];
-    if (last?.kind === "tool") return t("chat.toolCall", { name: formatToolName(last.toolName) });
+    if (last?.kind === "tool") return toolAction(last.toolName, t);
     const text = (last?.reasoning || last?.content || "").trim();
     if (text) return text.length > 80 ? `${text.slice(0, 80)}…` : text;
     return t("chat.thinking");
@@ -588,11 +670,16 @@ function MessageStreamImpl({
   // A folded reasoning/tool activity block. Extracted so it renders identically
   // at the top level and nested inside an expert group (#219).
   const renderActivityBlock = (id: string, steps: ChatMessage[], streaming: boolean) => {
+    // Tool summaries are disclosures already. Do not hide them behind
+    // another generic "Thinking · 1 step" header.
+    if (steps.every((step) => step.kind === "tool")) {
+      return <div className="turn-activity__tools" key={id}>{steps.map(renderActivityStep)}</div>;
+    }
     const ActivityIcon = getActivityIcon(steps);
     return (
     <div className="activity-block" key={id}>
       <details>
-        <summary className="activity-summary" aria-label={t("chat.aria.expandThinking")}>
+        <summary className="activity-summary" title={t("chat.aria.expandThinking")}>
           {streaming ? <span className="activity-summary__dot" /> : null}
           <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
           <ActivityIcon size={14} className="activity-summary__icon" aria-hidden="true" />
@@ -613,52 +700,52 @@ function MessageStreamImpl({
     if (item.type === "activity") {
       return renderActivityBlock(item.id, item.steps, item.streaming);
     }
+    if (item.type === "expertGroup") {
+      return renderExpertGroup(item);
+    }
     return null;
   };
 
-  // #219 — a collapsed run of specialist-agent activity. Summary names the
-  // agent(s) and item count; the body reuses the normal single/activity
-  // renderers so reasoning/tool folds inside are preserved. `expandAll` (audit
-  // mode) forces every group open.
-  const taskForAgent = (agent: string | undefined): TaskRecord | undefined => {
-    if (!agent) return undefined;
-    const own = (tasks ?? []).filter((task) => task.assigned_to === agent);
-    return own.find((task) => task.status === "pending") ?? own.sort((a, b) => b.seq - a.seq)[0];
-  };
+  // Pending actions sit immediately behind the turn summary. Read-only
+  // handoffs stay with their owner, above its optional raw tool details.
   const renderExpertGroup = (item: Extract<(typeof renderItems)[number], { type: "expertGroup" }>) => {
-    const GroupIcon = item.agents.length === 1 ? getAgentIcon(item.agents[0]!) : Users;
-    const singleTask = item.agents.length === 1 ? taskForAgent(item.agents[0]) : undefined;
-    const singleName = item.agents.length === 1 ? displayAgentName(item.agents[0], t) : "";
-    const partial = singleTask?.partial === true || singleTask?.outcome === "partial";
-    const groupResultTasks = resultTasksByGroup.get(item.id) ?? [];
-    const summary =
-      item.agents.length === 1
-        ? expertGroupStepSummary(singleTask, singleName, t)
-        : t("chat.expertGroup.summaryMulti", { n: item.agents.length });
-    const summaryWithState = partial
-      ? `${summary} · ${t("chat.expertGroup.partial")}`
-      : singleTask?.wrap_up_requested
-        ? `${summary} · ${t("chat.expertGroup.wrappingUp")}`
-        : summary;
+    const GroupIcon = getAgentIcon(item.agents[0]);
+    const owned = resultTasksByGroup.get(item.id) ?? [];
+    const history = owned.filter((task) => ["final", "resumed"].includes(taskCardKind(task)));
+    const failed = item.items.some((it) => it.type === "activity" &&
+      it.steps.some((step) => step.toolStatus === "failed" || step.toolStatus === "interrupted"));
+    const name = workspaceAgentName(item.agents[0], t);
+    const summaryWithState = item.agents[0] === "principal"
+      ? t("chat.turnActivity.principalSteps", { agent: name })
+      : name;
     return (
-      <div className="expert-group" key={item.id}>
-        <details open={expandAll || undefined}>
-          <summary className="expert-group__summary" aria-label={t("chat.aria.expandExpert")}>
+      <div className={item.agents[0] === "principal" ? "expert-group expert-group--principal" : "expert-group"} key={item.id}>
+        <details>
+          <summary className="expert-group__summary" title={t("chat.aria.expandExpert")}>
             {item.streaming ? <span className="activity-summary__dot" /> : null}
             <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
             <GroupIcon size={13} className="expert-group__icon" aria-hidden="true" />
             <span className="activity-summary__subtitle">{summaryWithState}</span>
+            {failed && <span className="turn-activity__badge">{t("chat.turnActivity.failure")}</span>}
           </summary>
-          <div className="expert-group__body">{item.items.map(renderItem)}</div>
+          <div className="expert-group__body">
+            {history.length > 0 && (
+              <p className="expert-group__scope">
+                {language === "zh-CN"
+                  ? "该助手的阶段交付 · 只代表这一步，不代表整轮对话。"
+                  : "This assistant’s stage hand-off · covers this step only, not the whole turn."}
+              </p>
+            )}
+            {history.map((task) => (
+              <TaskResultCard key={task.id} task={task} sessionId={sessionId} showFinal />
+            ))}
+            {item.items.map((child) =>
+              child.type === "single" && isMergeable(child.message)
+                ? renderSingle(child.message, true)
+                : renderItem(child),
+            )}
+          </div>
         </details>
-        {groupResultTasks.map((task) => (
-          <TaskResultCard
-            key={`result-${task.id}`}
-            task={task}
-            sessionId={sessionId}
-            showFinal
-          />
-        ))}
       </div>
     );
   };
@@ -674,42 +761,20 @@ function MessageStreamImpl({
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {copyAnnounce}
       </span>
-      {showToolbarCount || hasExpertGroup ? (
-        <div className="message-stack__toolbar">
-          {showToolbarCount ? <span>{t("chat.messageCount", { count: messages.length })}</span> : <span />}
-          {hasExpertGroup ? (
-            <button
-              className={`message-stack__audit-toggle ${expandAll ? "is-active" : ""}`}
-              onClick={() => setExpandAll((v) => !v)}
-              type="button"
-              aria-pressed={expandAll}
-            >
-              <Users size={12} aria-hidden="true" />
-              {expandAll ? t("chat.expertGroup.collapseAll") : t("chat.expertGroup.expandAll")}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      {renderItems.map((item) =>
-        item.type === "expertGroup" ? renderExpertGroup(item) : renderItem(item),
-      )}
-      {showTiming && turnTiming && turnTiming.elapsedMs !== null ? (
-        <div
-          className="message-stack__total"
-          data-turn-id={turnTiming.turnId ?? undefined}
-          data-turn-status={turnTiming.status ?? undefined}
-          role="status"
-        >
-          {t(
-            turnTiming.running
-              ? "chat.turnTimeRunning"
-              : turnTiming.status === "interrupted"
-                ? "chat.turnTimeInterrupted"
-                : "chat.totalTime",
-            { time: formatElapsed(turnTiming.elapsedMs) },
-          )}
-        </div>
-      ) : null}
+      {turnItems.map((item) => {
+        if (item.type === "turnActivity") {
+          return (
+            <TurnActivity
+              key={JSON.stringify([sessionId ?? scrollKey, item.id])}
+              group={item}
+              renderItem={renderItem}
+              timing={item.current ? turnElapsed : undefined}
+              sessionId={sessionId}
+            />
+          );
+        }
+        return renderSingle(item.message, continuationIds.has(item.message.id));
+      })}
     </div>
   );
 }

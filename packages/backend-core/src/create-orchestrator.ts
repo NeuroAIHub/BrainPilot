@@ -46,7 +46,7 @@ function resolvePerUser(
   env: Record<string, string | undefined>,
 ): boolean {
   if (explicit !== undefined) return explicit;
-  const raw = (env.BP_DYNAMIC ?? "").toLowerCase();
+  const raw = (env.BP_DYNAMIC ?? "").trim().toLowerCase();
   return raw === "1" || raw === "true" || raw === "yes";
 }
 

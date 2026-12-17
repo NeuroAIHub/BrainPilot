@@ -1,13 +1,12 @@
 /**
  * External MCP bridge (§9 decision 2).
  *
- * Pi 0.79 has NO built-in MCP — by design it pushes such workflows to custom
- * tools (https://pi.dev/docs/latest/usage). So we bridge: read `mcp_servers.json`,
+ * BrainPilot manages MCP independently of Pi's bundled extension. Read `mcp_servers.json`,
  * connect each declared server with `@modelcontextprotocol/sdk`, `tools/list`,
  * and expose every discovered MCP tool as a BrainPilot `SystemTool` (which the
  * real agent factory then wraps with Pi's `defineTool`).
  *
- * Tools are namespaced `mcp__<server>__<tool>` to avoid cross-server collisions.
+ * Keep unambiguous, provider-safe `mcp__<server>__<tool>` names unchanged.
  * A failing server is recorded and skipped — it never aborts the others.
  *
  * Config shape (standard MCP/Claude format). Three transports are supported,
@@ -17,6 +16,7 @@
  *   sse:   { "evt": { "type": "sse",  "url": "https://host/sse", "headers": {} } }
  */
 import { readFile } from "node:fs/promises";
+import { mcpToolName } from "./mcp-tool-names.js";
 import { join } from "node:path";
 import { isWindows } from "./platform.js";
 import type { SystemTool, SystemToolResult } from "./types.js";
@@ -310,7 +310,7 @@ export class McpBridge {
     const connectedServers: string[] = [];
     const skippedServers: string[] = [];
     const failures: McpConnectionFailure[] = [];
-    const generationTools: SystemTool[] = [];
+    const candidates: SystemTool[] = [];
     for (const [name, spec] of Object.entries(cfg.mcpServers)) {
       if (isPlaceholderSpec(spec)) {
         // A scaffolded slot whose url/command hasn't been filled in yet — skip
@@ -324,9 +324,17 @@ export class McpBridge {
       try {
         client = await this.connect(name, spec);
         const { tools } = await client.listTools();
+        const wrapped: SystemTool[] = [];
+        for (const tool of tools) {
+          if (typeof tool?.name !== "string") {
+            console.warn("[mcp] skipped a tool without a string name");
+            continue;
+          }
+          wrapped.push(this.wrap(name, client, tool));
+        }
+        for (const tool of wrapped) candidates.push(tool);
         this.clients.push(client);
         connectedServers.push(name);
-        for (const t of tools) generationTools.push(this.wrap(name, client, t));
       } catch (err) {
         await client?.close().catch(() => {});
         const error = err instanceof Error ? err.message : String(err);
@@ -335,15 +343,29 @@ export class McpBridge {
         console.error(`[mcp] server '${name}' failed to connect:`, error);
       }
     }
+    // Duplicate server descriptors (or a digest collision) cannot be
+    // dispatched unambiguously. Never let registry order select a winner.
+    const seen = new Set<string>();
+    const conflicts = new Set<string>();
+    for (const { name } of candidates) {
+      if (seen.has(name)) conflicts.add(name);
+      seen.add(name);
+    }
+    if (conflicts.size) {
+      console.warn(`[mcp] disabled ${conflicts.size} ambiguous tool name(s) in this generation`);
+    }
+    const generationTools = candidates.filter(({ name }) => !conflicts.has(name));
     // Only newly-created agents receive this generation. Older SystemTool
     // closures keep referencing their still-open clients until bridge.close().
     this._tools = generationTools;
     return { tools: generationTools, connectedServers, skippedServers, failures };
   }
 
-  private wrap(server: string, client: McpClientLike, t: McpToolDescriptor): SystemTool {
+  private wrap(server: string, client: McpClientLike, t: McpToolDescriptor): SystemTool & { mcpServer: string } {
+    const originalName = t.name;
     return {
-      name: `mcp__${server}__${t.name}`,
+      name: mcpToolName(server, originalName),
+      mcpServer: server,
       description: t.description ?? `MCP tool '${t.name}' from server '${server}'`,
       parameters: t.inputSchema ?? { type: "object", properties: {} },
       execute: async (params: Record<string, unknown>): Promise<SystemToolResult> => {
@@ -353,7 +375,7 @@ export class McpBridge {
           // for the long-running tools BrainPilot users routinely wire up
           // (paper search, deep KB queries, provider-hosted analyzers).
           const res = await client.callTool(
-            { name: t.name, arguments: params },
+            { name: originalName, arguments: params },
             undefined,
             {
               timeout: resolveMcpToolCallTimeoutMs(),

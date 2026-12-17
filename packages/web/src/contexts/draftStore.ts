@@ -18,6 +18,14 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 export const DRAFT_STORAGE_KEY = "bp.web.composerDrafts.v1";
 
+// Circular dependency prevention: import at module level would create cycles.
+// Injected by workspaceReferences module after both are loaded.
+let _workspaceRefStoreClearFn: ((sessionId: string) => void) | null = null;
+
+export function _injectWorkspaceRefStoreClear(fn: (sessionId: string) => void): void {
+  _workspaceRefStoreClearFn = fn;
+}
+
 function defaultLocalStorage(): Storage | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
@@ -69,7 +77,13 @@ export class DraftStore {
       return;
     }
     if (value.length > 0) this.drafts.set(sessionId, value);
-    else this.drafts.delete(sessionId);
+    else {
+      this.drafts.delete(sessionId);
+      // When clearing a draft, also clear workspace references
+      if (_workspaceRefStoreClearFn) {
+        _workspaceRefStoreClearFn(sessionId);
+      }
+    }
     this.persist();
     const subs = this.listeners.get(sessionId);
     if (subs) {
@@ -97,6 +111,10 @@ export class DraftStore {
   delete(sessionId: string): void {
     this.drafts.delete(sessionId);
     this.persist();
+    // Also clear workspace references when deleting a draft scope
+    if (_workspaceRefStoreClearFn) {
+      _workspaceRefStoreClearFn(sessionId);
+    }
     this.listeners.get(sessionId)?.forEach((listener) => listener());
   }
 

@@ -32,11 +32,18 @@ import {
 } from "./pluginCatalog";
 import {
   PluginFilterBar,
+  ResourcePageHeader,
   ResourceSearch,
   ResourceSummaryBand,
   resourceHeaderCopy,
+  ResourceSelect,
+  InstallationSegmented,
+  PLUGIN_CAPABILITY_FILTERS,
+  capabilityLabelKey,
   type ResourceInstallationFilter,
 } from "./ResourcePageChrome";
+import { pluginCapabilityIcon } from "./pluginIcons";
+import "./resourceClean.css";
 
 export type MarketplaceCategory = "skills" | "knowledge" | "plugins" | "datasets";
 type MarketplaceEntry = Awaited<ReturnType<typeof api.plugins.marketplace>>[number];
@@ -582,17 +589,31 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         className="plugin-market__surface"
         aria-hidden={overlayOpen ? true : undefined}
       >
-      <header className="plugin-market__hero">
-        <div>
-          <h1 id="plugin-market-title">{t(header.titleKey)}</h1>
-        </div>
-        <button className="plugin-market__refresh" disabled={loading} onClick={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()} title={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")} type="button">
-          <RefreshCw className={loading ? "is-spinning" : ""} size={16} />
-          <span>{t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")}</span>
-        </button>
-      </header>
-
       <section className="plugin-market__catalog">
+        <ResourcePageHeader
+          loading={loading}
+          onRefresh={() => category === "datasets" ? setDatasetRefresh((value) => value + 1) : void load()}
+          refreshLabel={t(category === "datasets" ? "datasets.refresh" : "marketplace.refresh")}
+          search={(
+            <ResourceSearch
+              ariaLabel={t(category === "datasets" ? "datasets.search" : "marketplace.search")}
+              onChange={setQuery}
+              placeholder={t(category === "datasets" ? "datasets.search" : "marketplace.search")}
+              value={query}
+            />
+          )}
+          summary={category !== "datasets" && (failure || installed.length > 0) ? (
+            <ResourceSummaryBand
+              enabled={loading ? null : enabledCount}
+              failed={Boolean(failure)}
+              installed={loading ? null : installed.length}
+              t={t}
+            />
+          ) : null}
+          title={t(header.titleKey)}
+          titleId="plugin-market-title"
+        />
+
         <div className="plugin-market__toolbar">
           <div className="plugin-market__categories" role="tablist" aria-label={t("marketplace.title")}>
             {CATEGORIES.map((item) => {
@@ -631,50 +652,38 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
                       datasets: Database,
                       plugins: Puzzle,
                     }[item];
-                    return <TabIcon size={16} aria-hidden="true" />;
+                    return <TabIcon size={16} strokeWidth={1.75} aria-hidden="true" />;
                   })()}
                   <span>{t(`marketplace.category.${item}`)}</span>
-                  <small>{item === "datasets"
-                    ? datasetCountFailed ? "—" : datasetCount === null ? "…" : datasetCount
-                    : failure ? "—" : loading ? "…" : counts[item]}</small>
                 </button>
               );
             })}
           </div>
-          {category !== "datasets" ? (
-            <ResourceSummaryBand
-              enabled={loading ? null : enabledCount}
-              failed={Boolean(failure)}
-              installed={loading ? null : installed.length}
-              t={t}
-            />
-          ) : null}
         </div>
 
-        {category !== "datasets" ? (
-          category === "plugins" ? (
-            <PluginFilterBar
-              capabilityFilter={capabilityFilter}
-              installationFilter={installationFilter}
-              onCapabilityFilterChange={setCapabilityFilter}
-              onInstallationFilterChange={setInstallationFilter}
-              onQueryChange={setQuery}
-              query={query}
-              t={t}
+        {category !== "datasets" && category === "plugins" ? (
+          <div className="plugin-market__filters--clean">
+            <ResourceSelect
+              label={t("marketplace.capabilityFilter.label")}
+              onChange={(value) => setCapabilityFilter(value as PluginCapabilityFilter)}
+              options={PLUGIN_CAPABILITY_FILTERS.map((item) => {
+                const Icon = item === "all" ? null : pluginCapabilityIcon(item);
+                return {
+                  value: item,
+                  label: t(capabilityLabelKey(item)),
+                  icon: Icon ? <Icon aria-hidden="true" size={14} strokeWidth={1.75} /> : undefined,
+                };
+              })}
+              value={capabilityFilter}
             />
-          ) : (
-            <div className="plugin-market__filters">
-              <div />
-              <div className="plugin-market__filter-right">
-                <ResourceSearch
-                  ariaLabel={t("marketplace.search")}
-                  onChange={setQuery}
-                  placeholder={t("marketplace.search")}
-                  value={query}
-                />
-              </div>
+            <div className="plugin-market__filter-right">
+              <InstallationSegmented
+                onChange={setInstallationFilter}
+                t={t}
+                value={installationFilter}
+              />
             </div>
-          )
+          </div>
         ) : null}
 
         {category === "datasets" ? <DatasetMarketplace onCount={(count) => { setDatasetCount(count); setDatasetCountFailed(false); }} query={query} onQueryChange={setQuery} refreshSignal={datasetRefresh} onOpenDataset={onOpenDataset} onUseDataset={onUseDataset} /> : <>
@@ -701,7 +710,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         {!loading && !failure && visible.length === 0 ? (
           <SettingsSectionState
             status="empty"
-            icon={<Package size={32} />}
+            icon={<Package size={22} strokeWidth={1.75} aria-hidden="true" />}
             message={emptyMessage}
             retryLabel={catalogEmpty ? t("marketplace.refresh") : t("datasets.resetFilters")}
             onRetry={() => { if (catalogEmpty) void load(); else resetFilters(); }}
@@ -742,6 +751,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
           onToggle={requestToggle}
           onUninstall={requestUninstall}
           onUpdate={(id) => void update(id)}
+          runtime={selectedInstalled?.enabled ? mcpRuntimeSummaryForPlugin(mcpStatus, selectedEntry.manifest.id) : null}
           t={t}
           update={selectedUpdate ?? null}
         />
@@ -775,7 +785,7 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
         <div className="plugin-detail-layer plugin-restart-layer">
           <section ref={restartDialogRef} aria-labelledby="plugin-restart-title" aria-modal="true" className="plugin-restart-dialog" role="dialog">
             <div className="plugin-restart-dialog__header">
-              <span className="plugin-restart-dialog__icon"><RefreshCw className={restarting ? "is-spinning" : ""} size={19} /></span>
+              <span className="plugin-restart-dialog__icon"><RefreshCw className={restarting ? "is-spinning" : ""} size={18} strokeWidth={1.75} aria-hidden="true" /></span>
               <div>
                 <h2 id="plugin-restart-title">{t("marketplace.restart.title")}</h2>
                 <p>{t(restartPrompt.enabled ? "marketplace.restart.enabledBody" : "marketplace.restart.disabledBody", { plugin: restartPrompt.pluginName })}</p>
@@ -783,9 +793,9 @@ export function PluginMarketplace({ onOpenKnowledgeBase, onOpenDataset, onUseDat
             </div>
             {restartError ? <div className="plugin-restart-dialog__error">{restartError}</div> : null}
             <div className="plugin-restart-dialog__actions">
-              <button ref={restartDismissRef} className="plugin-card__button plugin-card__button--ghost" disabled={restarting} onClick={closeRestartPrompt} type="button"><ArrowRight size={16} aria-hidden="true" />{t("marketplace.restart.later")}</button>
+              <button ref={restartDismissRef} className="plugin-card__button plugin-card__button--ghost" disabled={restarting} onClick={closeRestartPrompt} type="button"><ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />{t("marketplace.restart.later")}</button>
               <button className="plugin-card__button" disabled={restarting} onClick={() => void restartRuntime()} type="button">
-                {restarting ? <Loader2 className="is-spinning" size={16} /> : <RefreshCw size={16} aria-hidden="true" />}{t(restarting ? "marketplace.restart.restarting" : "marketplace.restart.now")}
+                {restarting ? <Loader2 className="is-spinning" size={15} strokeWidth={1.75} aria-hidden="true" /> : <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />}{t(restarting ? "marketplace.restart.restarting" : "marketplace.restart.now")}
               </button>
             </div>
           </section>

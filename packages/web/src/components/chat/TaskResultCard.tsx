@@ -1,9 +1,9 @@
 import { ChevronDown, LoaderCircle, Play } from "lucide-react";
 import { useRef, useState } from "react";
-import { splitResultSections, type TaskRecord } from "@brainpilot/protocol";
+import { parseResearchReview, splitResultSections, type TaskRecord } from "@brainpilot/protocol";
 import { useT } from "../../i18n/useT";
 import { api } from "../../utils/api";
-import { displayAgentName } from "./agentName";
+import { workspaceAgentName } from "./agentName";
 
 // The parser lives in @brainpilot/protocol so the runtime's partial-handoff
 // check and this card cannot drift. Re-exported for callers/tests that import
@@ -111,7 +111,7 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
     ? task.reply ?? task.partial_reply ?? ""
     : task.partial_reply ?? task.reply ?? "";
   const sections = splitResultSections(source);
-  const agentName = displayAgentName(task.assigned_to, t);
+  const agentName = workspaceAgentName(task.assigned_to, t);
   const isBlocked = kind === "blocked";
   const isResumed = kind === "resumed" || collapsed;
   const resumeCount = task.resume_count ?? 1;
@@ -140,18 +140,39 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
   );
 
   if (kind === "final") {
+    // parseResearchReview owns every Auditor/verdict check; a non-Auditor or
+    // non-conforming final reply keeps the plain "view result" card. The
+    // revision is the report's own number, never the version of the document
+    // in hand.
+    const review = parseResearchReview(task);
+    let summaryText = t("chat.taskResult.view");
+    let summaryLabel = t("chat.taskResult.finalSummary");
+    if (review) {
+      const verdict = t(`chat.taskResult.review.${review.verdict.toLowerCase()}`);
+      summaryText = review.revision !== null
+        ? t("chat.taskResult.review.withReport", { verdict, n: review.revision })
+        : verdict;
+      summaryLabel = t("chat.taskResult.finalReviewSummary", { verdict: summaryText });
+    }
     return (
       <section
         className="task-result task-result--final"
         aria-label={t("chat.taskResult.finalLabel")}
       >
         <details>
-          <summary>
-            <ChevronDown size={14} className="task-result__chevron" aria-hidden="true" />
-            <span className="task-result__collapsed-text">
-              {t("chat.taskResult.finalSummary")}
+          <summary aria-label={summaryLabel} title={summaryLabel}>
+            <ChevronDown size={16} strokeWidth={1.75} className="task-result__chevron" aria-hidden="true" />
+            <span className="task-result__final-label">
+              {summaryText}
             </span>
+            <span className="task-result__agent">{agentName}</span>
           </summary>
+          {review ? (
+            <p className="task-result__note">{t("chat.taskResult.review.verifyNote")}</p>
+          ) : null}
+          {task.pseudo_blocked === true ? (
+            <p className="task-result__note">{t("chat.taskResult.pseudoBlocked")}</p>
+          ) : null}
           {body}
         </details>
       </section>
@@ -163,8 +184,8 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
       <section className="task-result task-result--collapsed" aria-label={t("chat.taskResult.resumedLabel")}>
         <details>
           <summary>
-            <ChevronDown size={14} className="task-result__chevron" aria-hidden="true" />
-            <span className="task-result__collapsed-text">
+            <ChevronDown size={16} strokeWidth={1.75} className="task-result__chevron" aria-hidden="true" />
+            <span className="task-result__resumed-text">
               {t("chat.taskResult.resumedSummary", { agent: agentName, count: resumeCount })}
             </span>
           </summary>
@@ -199,12 +220,12 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
       className={`task-result${isBlocked ? " task-result--blocked" : " task-result--partial"}`}
       aria-label={isBlocked ? t("chat.taskResult.blockedLabel") : t("chat.taskResult.partialLabel")}
     >
-      <header className="task-result__header">
-        <span className="task-result__badge">
+      <div className="task-result__header">
+        <span className="task-result__status task-result__badge">
           {isBlocked ? t("chat.taskResult.blockedLabel") : t("chat.taskResult.partialLabel")}
         </span>
         <span className="task-result__agent">{agentName}</span>
-      </header>
+      </div>
       {task.pseudo_blocked === true ? (
         <p className="task-result__note">{t("chat.taskResult.pseudoBlocked")}</p>
       ) : null}
@@ -215,11 +236,12 @@ export function TaskResultCard({ task, sessionId, showFinal = false }: TaskResul
           className="task-result__continue"
           onClick={() => void resume()}
           disabled={resuming || !sessionId}
+          title={continueLabel}
         >
           {resuming
-            ? <LoaderCircle size={14} className="task-result__spinner" aria-hidden="true" />
-            : <Play size={14} aria-hidden="true" />}
-          {continueLabel}
+            ? <LoaderCircle size={16} strokeWidth={1.75} className="task-result__spinner" aria-hidden="true" />
+            : <Play size={16} strokeWidth={1.75} aria-hidden="true" />}
+          <span>{continueLabel}</span>
         </button>
         {error ? (
           <span className="task-result__error" role="alert">

@@ -1,11 +1,10 @@
 /* --------------------------------------------------------------------------
- * AnalyticsTab — session-level statistics rendered as hand-rolled SVG (the
- * house style; no chart library). Always global: not affected by node
- * selection. Kept intentionally compact for end users: traffic, average
- * message length, and lifecycle heatmap.
+ * AnalyticsTab — session-level statistics for research users. Shows which
+ * assistants are working, what they've delivered, with horizontal bar charts
+ * for token usage. Diagnostics (load/heatmap) in a collapsed section.
  * ------------------------------------------------------------------------ */
 import { useMemo } from "react";
-import { Inbox } from "lucide-react";
+import { ChevronDown, Inbox } from "lucide-react";
 import { AgentStatus, ChatMessage, TokenUsage } from "../../contracts/backend";
 import { AgentEdge, getAgentAccentVar } from "./agentNetworkShared";
 import {
@@ -15,6 +14,8 @@ import {
 } from "./agentAnalytics";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
+import { workspaceAgentName } from "../chat/agentName";
+import "./agentAnalytics.css";
 
 interface AnalyticsTabProps {
   agents: AgentStatus[];
@@ -50,8 +51,9 @@ export function AnalyticsTab({ agents, messages, edges, now }: AnalyticsTabProps
   }, [tokenUsage]);
 
   const totalMessages = edges.reduce((s, e) => s + e.messages.length, 0);
+  const hasTokenData = tokenUsage && tokenUsage.total.total > 0;
 
-  if (totalMessages === 0) {
+  if (totalMessages === 0 && !hasTokenData) {
     return (
       <div className="agent-analytics__empty">
         <Inbox size={20} />
@@ -66,69 +68,32 @@ export function AnalyticsTab({ agents, messages, edges, now }: AnalyticsTabProps
         <section className="agent-analytics__chart">
           <h4 className="agent-analytics__chart-title">{t("analytics.chart.tokens")}</h4>
           <div className="agent-analytics__token-total">
-            {fmtTokens(tokenUsage.total.total)}{" "}
-            <span className="agent-analytics__token-total-label">
-              {t("analytics.tokens.total")}
-            </span>
+            {fmtTokens(tokenUsage.total.total)}
+            <span className="agent-analytics__token-total-label">{t("analytics.tokens.total")}</span>
           </div>
-          <table className="agent-analytics__table">
-            <thead>
-              <tr>
-                <th>{t("analytics.table.agent")}</th>
-                <th>{t("analytics.tokens.input")}</th>
-                <th>{t("analytics.tokens.output")}</th>
-                <th>{t("analytics.tokens.cache")}</th>
-                <th>{t("analytics.tokens.total")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {usageRows.map((row) => (
-                <tr key={row.name}>
-                  <td>{row.name}</td>
-                  <td>{fmtTokens(row.input)}</td>
-                  <td>{fmtTokens(row.output)}</td>
-                  <td>{fmtTokens(row.cacheRead + row.cacheWrite)}</td>
-                  <td>{fmtTokens(row.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TokenBarChart rows={usageRows} t={t} />
         </section>
       ) : null}
 
-      <section className="agent-analytics__chart">
-        <h4 className="agent-analytics__chart-title">{t("analytics.chart.load")}</h4>
-        <BarChart rows={load} />
-      </section>
+      <details className="agent-analytics__diagnostics">
+        <summary className="agent-analytics__diagnostics-summary">
+          <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span>{t("analytics.diagnostics.title")}</span>
+        </summary>
+        <div className="agent-analytics__diagnostics-content">
+          <section className="agent-analytics__chart">
+            <h4 className="agent-analytics__chart-title" title={t("analytics.diagnostics.loadHint")}>{t("analytics.chart.load")}</h4>
+            <LoadBarChart rows={load} t={t} />
+          </section>
 
-      <section className="agent-analytics__chart">
-        <h4 className="agent-analytics__chart-title">{t("analytics.chart.avgLength")}</h4>
-        <table className="agent-analytics__table">
-          <thead>
-            <tr>
-              <th>{t("analytics.table.agent")}</th>
-              <th>{t("analytics.table.msgs")}</th>
-              <th>{t("analytics.table.avgLen")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lengthRows.map((row) => (
-              <tr key={row.name}>
-                <td>{row.name}</td>
-                <td>{row.sentMsgs}</td>
-                <td>{row.avgLen}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      {heatmap.agents.length > 0 ? (
-        <section className="agent-analytics__chart">
-          <h4 className="agent-analytics__chart-title">{t("analytics.chart.heatmap")}</h4>
-          <HeatmapGrid heatmap={heatmap} />
-        </section>
-      ) : null}
+          {heatmap.agents.length > 0 ? (
+            <section className="agent-analytics__chart">
+              <h4 className="agent-analytics__chart-title" title={t("analytics.diagnostics.heatmapHint")}>{t("analytics.chart.heatmap")}</h4>
+              <HeatmapGrid heatmap={heatmap} t={t} />
+            </section>
+          ) : null}
+        </div>
+      </details>
     </div>
   );
 }
@@ -137,13 +102,64 @@ export function AnalyticsTab({ agents, messages, edges, now }: AnalyticsTabProps
  * Hand-rolled SVG primitives
  * ------------------------------------------------------------------------ */
 
-function BarChart({ rows }: { rows: { name: string; total: number }[] }) {
-  const t = useT();
-  if (rows.length === 0) return <p className="agent-analytics__hint">No traffic yet.</p>;
+function TokenBarChart({ rows, t }: { rows: Array<{ name: string } & TokenUsage>; t: (key: string) => string }) {
+  if (rows.length === 0) return null;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.input, r.output)));
+
+  return (
+    <div className="agent-analytics__token-chart">
+      <div className="agent-analytics__legend agent-analytics__legend--top">
+        <span className="agent-analytics__legend-item">
+          <span className="agent-analytics__legend-swatch agent-analytics__legend-swatch--input" />
+          {t("analytics.tokens.input")}
+        </span>
+        <span className="agent-analytics__legend-item">
+          <span className="agent-analytics__legend-swatch agent-analytics__legend-swatch--output" />
+          {t("analytics.tokens.output")}
+        </span>
+      </div>
+      <div
+        className="agent-analytics__token-bars"
+        role="img"
+        aria-label={`${t("analytics.aria.tokens")} — ${rows.map((r) => `${workspaceAgentName(r.name, t)}: ${t("analytics.tokens.input")} ${r.input}, ${t("analytics.tokens.output")} ${r.output}`).join("; ")}`}
+      >
+        {rows.map((r) => {
+          const displayName = workspaceAgentName(r.name, t);
+          const inputPct = max > 0 ? (r.input / max) * 100 : 0;
+          const outputPct = max > 0 ? (r.output / max) * 100 : 0;
+          return (
+            <div key={r.name} className="agent-analytics__token-bar-row">
+              <div className="agent-analytics__token-bar-name">{displayName}</div>
+              <div className="agent-analytics__token-bar-tracks">
+                <div className="agent-analytics__token-bar-track">
+                  <div
+                    className="agent-analytics__token-bar-fill agent-analytics__token-bar-fill--input"
+                    style={{ width: `${inputPct}%` }}
+                  />
+                  <div className="agent-analytics__token-bar-value">{fmtTokens(r.input)}</div>
+                </div>
+                <div className="agent-analytics__token-bar-track">
+                  <div
+                    className="agent-analytics__token-bar-fill agent-analytics__token-bar-fill--output"
+                    style={{ width: `${outputPct}%` }}
+                  />
+                  <div className="agent-analytics__token-bar-value">{fmtTokens(r.output)}</div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function LoadBarChart({ rows, t }: { rows: { name: string; total: number }[]; t: (key: string) => string }) {
+  if (rows.length === 0) return <p className="agent-analytics__hint">{t("analytics.diagnostics.noLoad")}</p>;
   const max = Math.max(1, ...rows.map((r) => r.total));
   const rowH = 22;
-  const labelW = 96;
-  const w = 320;
+  const labelW = 120;
+  const w = 380;
   const barMax = w - labelW - 36;
   const h = rows.length * rowH + 4;
   return (
@@ -151,10 +167,11 @@ function BarChart({ rows }: { rows: { name: string; total: number }[] }) {
       {rows.map((r, i) => {
         const y = i * rowH + 4;
         const bw = (r.total / max) * barMax;
+        const displayName = workspaceAgentName(r.name, t);
         return (
           <g key={r.name}>
             <text x={0} y={y + 11} className="agent-analytics__bar-label">
-              {r.name.length > 12 ? `${r.name.slice(0, 11)}…` : r.name}
+              {displayName}
             </text>
             <rect
               x={labelW}
@@ -177,44 +194,48 @@ function BarChart({ rows }: { rows: { name: string; total: number }[] }) {
 
 function HeatmapGrid({
   heatmap,
+  t,
 }: {
   heatmap: { agents: string[]; buckets: number; counts: number[][]; max: number };
+  t: (key: string) => string;
 }) {
-  const t = useT();
   const cell = 14;
   const gap = 2;
-  const labelW = 90;
+  const labelW = 120;
   const w = labelW + heatmap.buckets * (cell + gap);
   const h = heatmap.agents.length * (cell + gap) + 2;
   return (
     <svg className="agent-analytics__svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={t("analytics.aria.heatmap")}>
-      {heatmap.agents.map((name, ai) => (
-        <g key={name}>
-          <text x={0} y={ai * (cell + gap) + cell - 2} className="agent-analytics__bar-label">
-            {name.length > 11 ? `${name.slice(0, 10)}…` : name}
-          </text>
-          {heatmap.counts[ai].map((count, bi) => {
-            const intensity = heatmap.max > 0 ? count / heatmap.max : 0;
-            return (
-              <rect
-                key={bi}
-                x={labelW + bi * (cell + gap)}
-                y={ai * (cell + gap)}
-                width={cell}
-                height={cell}
-                rx={2}
-                fill={
-                  count === 0
-                    ? "var(--color-surface-soft)"
-                    : `color-mix(in srgb, var(--color-info) ${Math.round(15 + intensity * 75)}%, transparent)`
-                }
-              >
-                <title>{`${name} · bucket ${bi + 1}: ${count} msg`}</title>
-              </rect>
-            );
-          })}
-        </g>
-      ))}
+      {heatmap.agents.map((name, ai) => {
+        const displayName = workspaceAgentName(name, t);
+        return (
+          <g key={name}>
+            <text x={0} y={ai * (cell + gap) + cell - 2} className="agent-analytics__bar-label">
+              {displayName}
+            </text>
+            {heatmap.counts[ai].map((count, bi) => {
+              const intensity = heatmap.max > 0 ? count / heatmap.max : 0;
+              return (
+                <rect
+                  key={bi}
+                  x={labelW + bi * (cell + gap)}
+                  y={ai * (cell + gap)}
+                  width={cell}
+                  height={cell}
+                  rx={2}
+                  fill={
+                    count === 0
+                      ? "var(--color-surface-soft)"
+                      : `color-mix(in srgb, var(--color-info) ${Math.round(15 + intensity * 75)}%, transparent)`
+                  }
+                >
+                  <title>{`${displayName} · ${t("analytics.diagnostics.bucket")} ${bi + 1}: ${count} ${t("analytics.diagnostics.messages")}`}</title>
+                </rect>
+              );
+            })}
+          </g>
+        );
+      })}
     </svg>
   );
 }

@@ -5,7 +5,9 @@ statuses, finding IDs, and paths.
 
 ## Complete report
 
-Create a new `docs/audits/<audit-id>.md` file. Never overwrite an existing audit;
+If files are forbidden, skip report creation. Reply with `Report: inline`,
+the target revision, material findings and supporting evidence instead.
+Otherwise create a new `docs/audits/<audit-id>.md` file. Never overwrite an existing audit;
 use the next `-rN` suffix when necessary.
 
 ```markdown
@@ -14,7 +16,7 @@ use the next `-rN` suffix when necessary.
 Audit ID: <audit-id>
 Verdict: <PASS | REVISE | BLOCK>
 Risk: <low | medium | high>
-Target: <reviewed path or precise target>
+Target: <revision and reviewed path or exact inline target>
 
 ## Scope and review method
 - Specialist skills: <loaded skill names>
@@ -62,6 +64,7 @@ report's evidence tables or full findings.
 Verdict: <PASS | REVISE | BLOCK>
 Risk: <low | medium | high>
 Report: docs/audits/<actual-report-file>.md
+Scope: <target revision, confirmed claims and exclusions>
 Open findings: <comma-separated IDs, or none>
 Owners: <owner names, or none>
 Required actions: <one short action per open finding, or none>

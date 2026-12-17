@@ -21,7 +21,8 @@ Use the durable task system for every handoff. Do not ask the user to relay audi
 
 Keep audit requests in `dispatch_task`, full findings in the versioned report,
 and only the compact report pointer in `complete_task`. Do not use a separate
-audit-report submission tool.
+audit-report submission tool. If the user forbids files, use inline evidence
+and findings instead. Do not create a report or scratch files in this case.
 
 ## Specialist audit skills
 

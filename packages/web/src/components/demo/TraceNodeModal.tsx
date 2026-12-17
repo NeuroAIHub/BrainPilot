@@ -4,6 +4,7 @@ import type { TraceNode } from "../../contracts/backend";
 import type { TranslateVars } from "../../i18n/translate";
 import { IconButton } from "../primitives/IconButton";
 import { TraceNodeDetail } from "../session/TraceNodeDetail";
+import "../files/workspace-panels.css";
 
 interface TraceNodeModalProps {
   node: TraceNode | null;
@@ -53,7 +54,7 @@ export function TraceNodeModal({ node, nodes, onClose, onSelectNode, onSelectArt
       >
         <div className="trace-node-modal__head">
           <span className="trace-node-modal__eyebrow">
-            <GitBranch size={13} style={{ marginRight: 5, verticalAlign: "-2px" }} />
+            <GitBranch size={14} />
             {node.agent || node.nodeType || node.type}
           </span>
           <IconButton label={closeLabel} onClick={onClose}>

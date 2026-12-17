@@ -201,9 +201,13 @@ brainpilot up --dir ~/brainpilot-data
 ```bash
 # 先停止，再更新
 brainpilot down
-npm install -g @brainpilot/app@latest
+npm install -g @brainpilot/app@0.3.1
+brainpilot --version
+```
 
-# 删软件包，但保留数据
+如果要卸载软件包并保留数据，请单独运行下面的命令。
+
+```bash
 npm uninstall -g @brainpilot/app
 ```
 

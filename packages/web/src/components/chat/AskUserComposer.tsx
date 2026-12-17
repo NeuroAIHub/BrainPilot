@@ -139,7 +139,7 @@ export function AskUserComposer({ view, onSubmit }: AskUserComposerProps) {
       aria-activedescendant={rowCount > 0 ? `${listboxId}-option-${active}` : undefined}
     >
       <div className="ask-user-composer__head">
-        <HelpCircle size={15} className="ask-user-composer__icon" aria-hidden="true" />
+        <HelpCircle size={18} strokeWidth={1.75} className="ask-user-composer__icon" aria-hidden="true" />
         <span className="ask-user-composer__question" id={questionId}>{view.question}</span>
       </div>
 
@@ -206,7 +206,7 @@ export function AskUserComposer({ view, onSubmit }: AskUserComposerProps) {
           onKeyDown={(event) => event.stopPropagation()}
         >
           <span>{t("chat.ask.submit")}</span>
-          <CornerDownLeft size={13} aria-hidden="true" />
+          <CornerDownLeft size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
     </div>

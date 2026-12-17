@@ -191,13 +191,17 @@ export class StepBudgetTracker {
       this.states.set(task.id, state);
       return state;
     }
-    // A resume is the only event allowed to grow the budget in place; an
-    // explicit wrap-up shrink must not be reverted on the next turn.
-    if ((task.resume_count ?? 0) !== state.resumeCount) {
-      state.resumeCount = task.resume_count ?? 0;
-      if (task.max_steps !== undefined && task.max_steps > state.max && task.status === "pending") {
-        state.max = task.max_steps;
-      }
+    // Counts are cumulative, but a resumed assignment needs fresh one-shot
+    // notices even when a second early handoff shrinks it to the same limit.
+    const generation = task.resume_count ?? 0;
+    if (generation < state.resumeCount) return state;
+    if (generation > state.resumeCount) {
+      state = {
+        used: state.used,
+        max: Math.max(1, task.max_steps ?? state.max),
+        resumeCount: generation,
+      };
+      this.states.set(task.id, state);
     }
     if (task.steps_used !== undefined && task.steps_used > state.used) {
       state.used = task.steps_used;

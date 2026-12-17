@@ -1,0 +1,176 @@
+/* Quiet resource cards: compact layout with metadata moved to details */
+
+.plugin-market__catalog .plugin-market__toolbar {
+  padding-top: 16px;
+  gap: 12px;
+}
+
+.plugin-market__toolbar .plugin-market__refresh {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.plugin-market__toolbar .plugin-market__info {
+  margin-inline-start: auto;
+}
+
+.plugin-market__grid > .plugin-card.plugin-card--quiet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+  gap: 6px 14px;
+  align-content: center;
+  padding: 14px 16px;
+}
+
+.plugin-card--quiet .plugin-card__head {
+  gap: 10px;
+}
+
+.plugin-card--quiet .plugin-card__icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 10px;
+}
+
+.plugin-card--quiet .plugin-card__identity h2 {
+  font-size: 14px;
+  font-weight: 600;
+  display: inline;
+}
+
+.plugin-card--quiet .plugin-card__description {
+  min-height: 0;
+  grid-column: 1;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.plugin-card--quiet .plugin-card__attention {
+  margin-inline-end: auto;
+  color: var(--color-danger);
+  font-size: 12px;
+}
+
+.plugin-card--quiet .plugin-card__meta {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  margin: 0;
+  flex-direction: column;
+}
+
+.plugin-card--quiet .plugin-card__verified {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* Compact detail view header */
+.plugin-detail--quiet .plugin-detail__header {
+  gap: 12px;
+}
+
+.plugin-detail--quiet .plugin-detail__header h2 {
+  font-size: 18px;
+  margin: 0 0 2px;
+}
+
+.plugin-detail--quiet .plugin-detail__subtitle {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Compact dataset rows */
+@media (min-width: 761px) {
+  .dataset-row.dataset-row--quiet {
+    grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(92px, auto) 110px;
+  }
+}
+
+.dataset-row.dataset-row--quiet {
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.dataset-row--quiet .dataset-row__identity {
+  gap: 2px;
+}
+
+.dataset-row--quiet .dataset-title-button {
+  font-size: 13px;
+}
+
+.dataset-row--quiet .dataset-row__source {
+  font-size: 11px;
+}
+
+.dataset-row--quiet .dataset-row__size {
+  font-size: 11px;
+}
+
+.dataset-row--quiet .dataset-row__local {
+  gap: 5px;
+  justify-self: start;
+}
+
+.dataset-row--quiet .dataset-row__action {
+  min-width: 86px;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+/* Compact resource panel in chat */
+.session-resources-panel--quiet .session-resource-row__source {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-resources-panel--quiet .session-resource-row {
+  padding: 8px 10px;
+}
+
+.session-resources-panel--quiet .session-resource-row__name {
+  font-size: 13px;
+}
+
+.session-resources-panel--quiet .session-resource-row small {
+  font-size: 11px;
+}
+
+/* Compact filter bar */
+.plugin-market__filters--quiet {
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.plugin-market__filters--quiet .resource-select__trigger {
+  font-size: 12px;
+  padding: 7px 10px;
+  min-height: 36px;
+}
+
+.plugin-market__filters--quiet .plugin-market__search input {
+  font-size: 12px;
+  padding: 0;
+}
+
+.plugin-market__filters--quiet .plugin-market__segmented button {
+  font-size: 12px;
+  padding: 7px 12px;
+  min-height: 36px;
+}

@@ -98,6 +98,22 @@ describe("TraceNodeDetail V2 sections", () => {
 
 
 describe("Trace detail hierarchy", () => {
+  it.each(["uncertain", "rejected"] as const)("shows %s and the pending decision before technical details", (outcome) => {
+    const node = { ...b, reviewConclusion: outcome, reviewReason: "Check the pairing" };
+    const html = renderToStaticMarkup(
+      <TraceNodeDetail node={node} nodes={[a, node]} graph={graph}
+        onSelectNode={() => {}} onDependencyDecision={() => {}} t={t} />,
+    );
+    const split = html.indexOf("<details");
+    expect(split).toBeGreaterThan(0);
+    const visible = html.slice(0, split);
+    expect(visible).toContain(`trace.review.${outcome}`);
+    expect(visible).toContain("Check the pairing");
+    expect(visible).toContain("trace.node.acceptDependency");
+    expect(visible).toContain("trace.node.rejectDependency");
+    expect(html.slice(split)).toContain("trace.details.technical");
+  });
+
   it("keeps errors, artifacts, reviews and pending decisions above optional detail groups", () => {
     const node = { ...b, errorMessage: "A useful error", artifacts: [{ path: "/data/result.csv", type: "data" }] };
     const html = renderToStaticMarkup(<TraceNodeDetail node={node} nodes={[a, node]} graph={graph} onSelectNode={() => {}} onSelectArtifact={() => {}} onDependencyDecision={() => {}} t={t} />);
@@ -111,6 +127,11 @@ describe("Trace detail hierarchy", () => {
   it("omits unavailable assessments and empty disclosures on a sparse node", () => {
     const html = renderToStaticMarkup(<TraceNodeDetail node={a} onSelectNode={() => {}} t={t} />);
     expect(html).not.toContain("trace.node.unassessed");
+    const unset = renderToStaticMarkup(
+      <TraceNodeDetail node={{ ...a, reviewConclusion: "unreviewed" }} onSelectNode={() => {}} t={t} />,
+    );
+    expect(unset).not.toContain("unreviewed");
+    expect(unset).not.toContain("trace.node.reviewTitle");
     expect(html).not.toContain("trace.details.reasoning");
     expect(html).not.toContain("trace.details.execution");
     expect(html).not.toContain("trace.details.recovery");

@@ -25,21 +25,36 @@ export interface SessionResourceCatalogApi {
   mcpRuntime: { status: () => Promise<McpRuntimeStatus> };
 }
 
+export interface LocalKnowledgeBaseLabels {
+  name: string;
+  description: string;
+}
+
 const TOOL_STATUS_INTERVAL_MS = 10_000;
 
 function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-function datasetItems(entries: DatasetCatalogEntry[]): SessionResourceItem[] {
-  return entries.map((entry) => ({
-    id: entry.id,
-    name: entry.name,
-    description: entry.summaryZh ?? entry.summary ?? entry.description,
-    source: "builtin",
-    disabled: true,
-    disabledReason: "暂不支持按对话选择",
-  }));
+function datasetItems(
+  entries: DatasetCatalogEntry[],
+  language: "zh-CN" | "en-US",
+  unsupportedText: string,
+): SessionResourceItem[] {
+  return entries.map((entry) => {
+    const preferZh = language.startsWith("zh");
+    const description = preferZh
+      ? (entry.summaryZh || entry.summary || entry.description)
+      : (entry.summary || entry.summaryZh || entry.description);
+    return {
+      id: entry.id,
+      name: entry.name,
+      description,
+      source: "builtin",
+      disabled: true,
+      disabledReason: unsupportedText,
+    };
+  });
 }
 
 function observedStatus(status: McpRuntimeStatus): ToolRuntimeStatus {
@@ -54,19 +69,27 @@ function observedStatus(status: McpRuntimeStatus): ToolRuntimeStatus {
 export function useSessionResourcesCatalog(
   api: SessionResourceCatalogApi = defaultApi,
   active = false,
+  sandboxReady = false,
+  localKbLabels?: LocalKnowledgeBaseLabels,
+  language: "zh-CN" | "en-US" = "zh-CN",
+  unsupportedText = "暂不支持按对话选择",
 ): SessionResourceCatalog {
+  const knowledgeBaseName = localKbLabels?.name ?? "本地知识库";
+  const knowledgeBaseDesc = localKbLabels?.description ?? "检索本机已构建的知识库。";
   const [catalog, setCatalog] = useState<SessionResourceCatalog>({
     ...EMPTY_RESOURCE_CATALOG,
     knowledgeBases: [{
       id: "local",
-      name: "本地知识库",
-      description: "检索本机已构建的知识库。",
+      name: knowledgeBaseName,
+      description: knowledgeBaseDesc,
       source: "builtin",
     }],
     loading: true,
   });
   const apiRef = useRef(api);
   apiRef.current = api;
+  const [skillsSettled, setSkillsSettled] = useState(false);
+  const refreshSkills = useRef<() => void>(() => {});
   const mcpEntriesRef = useRef<McpServerEntry[]>([]);
   const toolRuntimeRef = useRef<ToolRuntimeStatus>({ phase: "idle" });
 
@@ -97,27 +120,48 @@ export function useSessionResourcesCatalog(
       }
     };
 
-    const loadSkills = settle(
-      () => apiRef.current.skills.list(),
-      (entries) => {
-        if (cancelled) return;
-        setCatalog((current) => ({
-          ...current,
-          skills: entries.map((entry) => ({
-            id: entry.id,
-            name: entry.name,
-            description: entry.description,
-            source: entry.source,
-          })),
-        }));
-      },
-      "skills",
-    );
+    // A new sandbox can return HTTP 200 [] before its skills are installed.
+    // Serialize retries and leave successful data and unrelated tabs untouched.
+    let loadingSkills = false;
+    let populated = false;
+    const loadSkills = async () => {
+      if (cancelled || loadingSkills || populated) return;
+      loadingSkills = true;
+      await settle(
+        () => apiRef.current.skills.list(),
+        (entries) => {
+          populated = entries.length > 0;
+          setCatalog((current) => {
+            if (!entries.length && !current.errors.skills) return current;
+            const errors = { ...current.errors };
+            delete errors.skills;
+            return {
+              ...current,
+              errors,
+              skills: entries.map(({ id, name, description, source, version, definitionHash, category, library }) => ({
+                id,
+                name,
+                description,
+                source,
+                version,
+                definitionHash,
+                category,
+                library,
+              })),
+            };
+          });
+        },
+        "skills",
+      );
+      loadingSkills = false;
+      if (!cancelled) setSkillsSettled(true);
+    };
+    refreshSkills.current = loadSkills;
     const loadDatasets = settle(
       () => apiRef.current.datasets.catalog(),
       (entries) => {
         if (cancelled) return;
-        setCatalog((current) => ({ ...current, datasets: datasetItems(entries) }));
+        setCatalog((current) => ({ ...current, datasets: datasetItems(entries, language, unsupportedText) }));
       },
       "datasets",
     );
@@ -131,7 +175,7 @@ export function useSessionResourcesCatalog(
       "tools",
     );
 
-    void Promise.all([loadSkills, loadDatasets, loadTools]).then(() => {
+    void Promise.all([loadSkills(), loadDatasets, loadTools]).then(() => {
       if (cancelled) return;
       setCatalog((current) => ({ ...current, loading: false }));
     });
@@ -141,6 +185,32 @@ export function useSessionResourcesCatalog(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Update knowledge base labels when they change
+  useEffect(() => {
+    setCatalog((current) => ({
+      ...current,
+      knowledgeBases: [{
+        id: "local",
+        name: knowledgeBaseName,
+        description: knowledgeBaseDesc,
+        source: "builtin",
+      }],
+    }));
+  }, [knowledgeBaseName, knowledgeBaseDesc]);
+
+  // The effects depend on emptiness, not array identity. Repeated empty
+  // responses never start a new cycle. Opening the picker is a separate retry.
+  const staleSkills = skillsSettled && catalog.skills.length === 0;
+  useEffect(() => {
+    if (active && staleSkills) refreshSkills.current();
+  }, [active, staleSkills]);
+
+  useEffect(() => {
+    if (!sandboxReady || !staleSkills) return;
+    const timers = [1000, 4000].map((ms) => setTimeout(() => refreshSkills.current(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [sandboxReady, staleSkills]);
 
   useEffect(() => {
     if (!active) return;

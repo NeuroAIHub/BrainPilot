@@ -24,7 +24,9 @@ export const DEFAULT_LOCALE: Locale = "zh-CN";
 const bundles: Bundle[] = [sidebar, sandbox, shell, settings, chat, search, quota, files, trace, analytics, network, profile, contexts, terminal, demo, marketplace];
 
 function build(locale: Locale): Dict {
-  return Object.assign({}, ...bundles.map((bundle) => bundle[locale]));
+  // Both dictionaries carry the same key so `t("languageCode")` answers the
+  // active locale without depending on a preferences provider.
+  return { languageCode: locale, ...Object.assign({}, ...bundles.map((bundle) => bundle[locale])) };
 }
 
 export const messages: Record<Locale, Dict> = {

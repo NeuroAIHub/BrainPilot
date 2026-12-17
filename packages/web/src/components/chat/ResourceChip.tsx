@@ -46,7 +46,7 @@ export function ResourceChip({
         onClick={onRemove}
         type="button"
       >
-        <X size={12} />
+        <X size={12} strokeWidth={1.75} />
       </button>
     </span>
   );

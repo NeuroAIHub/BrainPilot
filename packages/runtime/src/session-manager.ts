@@ -9,15 +9,14 @@
  * Persistence (§5): config/history/state live under `<dataRoot>/.bp/{sid}/`,
  * work files under `<dataRoot>/workspaces/{sid}/`.
  */
-import { mkdir, open, readFile, writeFile, readdir, rm, stat, rename } from "node:fs/promises";
-import { createWriteStream } from "node:fs";
-import { pipeline } from "node:stream/promises";
-import { Readable, Transform } from "node:stream";
-import { join, resolve, sep, dirname } from "node:path";
+import { mkdir, readFile, writeFile, readdir, rm, lstat, rename } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { join, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   CUSTOM_EVENT,
+  isManagedId,
   type AuditReport,
   type AgUiEvent,
   type AgentStats,
@@ -43,6 +42,8 @@ import {
   type UserInputCancellationReason,
 } from "@brainpilot/protocol";
 import { EventBus } from "./event-bus.js";
+import { assertSessionId, checkManagedPath, ManagedPathError, openManagedFile, writeManagedFile } from "./managed-files.js";
+import { MessageReceipts, type MessageAcceptance } from "./message-receipts.js";
 import { HistoryReadError, pendingUserInputs, readHistoryPage, type HistoryPage } from "./event-history.js";
 import {
   TaskLedger,
@@ -123,6 +124,8 @@ import { MemWatchdog, parseMemLimitMb } from "./mem-watchdog.js";
 import { isWindows } from "./platform.js";
 import {
   ensurePersistentLayout as initializePersistentLayout,
+  PERSISTENT_LAYOUT_MARKER,
+  PERSISTENT_LAYOUT_STAGING,
   resolveLegacyPersistentUserId,
 } from "./persistent-layout.js";
 import type { AgentRole, AgentSessionFactory, EventListener, SystemTool, SystemToolResult } from "./types.js";
@@ -357,6 +360,7 @@ interface SessionMeta {
 }
 
 interface SessionEntry {
+  receipts: MessageReceipts;
   id: string;
   title: string;
   createdAt: string;
@@ -583,6 +587,7 @@ export class SessionManager {
   private shuttingDown = false;
   private shutdownPromise: Promise<void> | null = null;
   private readonly sessions = new Map<string, SessionEntry>();
+  private readonly creating = new Map<string, Promise<Session>>();
   /** Coalesce repeated Stop task requests into one lifecycle operation. */
   private readonly sessionInterrupts = new Map<string, Promise<boolean>>();
   /**
@@ -670,7 +675,7 @@ export class SessionManager {
   private readonly sharedDir?: string;
 
   constructor(opts: SessionManagerOptions = {}) {
-    this.dataRoot = opts.dataRoot ?? process.env.BP_DATA_DIR ?? join(process.cwd(), ".bp-data");
+    this.dataRoot = resolve(opts.dataRoot ?? process.env.BP_DATA_DIR ?? join(process.cwd(), ".bp-data"));
     this.agentFactory = opts.agentFactory ?? selectFactory();
     this.persist = opts.persist ?? true;
     this.traceAckTimeoutMs = Math.max(1, Math.trunc(opts.traceAckTimeoutMs ?? TRACE_ACK_TIMEOUT_MS));
@@ -942,11 +947,20 @@ export class SessionManager {
     };
   }
 
-  private bpDir(sid: string): string {
-    return join(this.dataRoot, ".bp", sid);
+  private checkedPath(...parts: string[]): string {
+    const path = join(this.dataRoot, ...parts);
+    checkManagedPath(this.dataRoot, path);
+    return path;
   }
+
+  private bpDir(sid: string, ...parts: string[]): string {
+    assertSessionId(sid);
+    return this.checkedPath(".bp", sid, ...parts);
+  }
+
   private workspaceDir(sid: string): string {
-    return join(this.dataRoot, "workspaces", sid);
+    assertSessionId(sid);
+    return this.checkedPath("workspaces", sid);
   }
   /**
    * #287 (formerly #257): the persistent library shared across all sessions
@@ -959,7 +973,7 @@ export class SessionManager {
    * `resolveManagedPath`).
    */
   private persistentDir(): string {
-    return join(this.dataRoot, "data");
+    return this.checkedPath("data");
   }
 
   /**
@@ -969,6 +983,11 @@ export class SessionManager {
    * safe than refusing the request with an actionable error.
    */
   ensurePersistentLayout(): Promise<void> {
+    if (!this.persistentLayoutReady) {
+      for (const leaf of ["data", PERSISTENT_LAYOUT_MARKER, PERSISTENT_LAYOUT_MARKER + ".tmp", PERSISTENT_LAYOUT_STAGING]) {
+        this.checkedPath(leaf);
+      }
+    }
     this.persistentLayoutReady ??= initializePersistentLayout(
       this.dataRoot,
       this.legacyPersistentUserId,
@@ -1005,11 +1024,11 @@ export class SessionManager {
    */
   private static readonly MAX_DELIVERY_RETRIES = 3;
   private historyPath(sid: string, agent: string): string {
-    return join(this.bpDir(sid), "history", `${agent}.jsonl`);
+    return this.bpDir(sid, "history", `${agent}.jsonl`);
   }
   /** User-editable persona override for an agent (`bp_template/agents/<name>/prompt.md`). */
   private agentPromptPath(name: string): string {
-    return join(this.dataRoot, "bp_template", "agents", name, "prompt.md");
+    return this.checkedPath("bp_template", "agents", name, "prompt.md");
   }
 
   /** BrainPilot-native compatibility projection; cross-host instructions use Agent Skills. */
@@ -1079,7 +1098,8 @@ export class SessionManager {
   private resolveManagedPath(
     sid: string,
     rawPath: string,
-  ): { abs: string; root: string; prefix: "/workspace" | "/data" | "/attachments" | "/shared" } {
+  ): { abs: string; root: string; anchor: string; prefix: "/workspace" | "/data" | "/attachments" | "/shared" } {
+    assertSessionId(sid);
     let rel = rawPath ?? "";
     // Cross-platform (#5): accept `\` on the way in (an LLM/pre-#5 client may
     // round-trip a `\` path we handed out). `\` is not a legal filename char.
@@ -1103,7 +1123,7 @@ export class SessionManager {
     } else if (this.sharedDir && (rel === "/shared" || rel.startsWith("/shared/"))) {
       // #261: only recognized when configured; otherwise `/shared/...` falls
       // through to the workspace branch below (backward-compatible no-op).
-      root = this.sharedDir;
+      root = resolve(this.sharedDir);
       prefix = "/shared";
       rel = rel === "/shared" ? "" : rel.slice("/shared/".length);
     } else {
@@ -1124,9 +1144,11 @@ export class SessionManager {
             : prefix === "/shared"
               ? "shared root"
               : "workspace";
-      throw new Error(`path escapes ${label}: ${rawPath}`);
+      throw new ManagedPathError(`path escapes ${label}`);
     }
-    return { abs, root, prefix };
+    const anchor = prefix === "/shared" ? root : this.dataRoot;
+    checkManagedPath(anchor, abs);
+    return { abs, root, anchor, prefix };
   }
 
   private isPersistentPath(rawPath: string): boolean {
@@ -1134,13 +1156,14 @@ export class SessionManager {
     return normalized === "/data" || normalized.startsWith("/data/");
   }
 
-  private async ensureLayoutForPath(rawPath: string): Promise<void> {
+  private async ensureLayoutForPath(sid: string, rawPath: string): Promise<void> {
+    assertSessionId(sid);
     if (this.isPersistentPath(rawPath)) await this.ensurePersistentLayout();
   }
 
   /** List one directory level under the session workspace (default: root). */
   async listSessionFiles(sid: string, rel = ""): Promise<FileEntry[]> {
-    await this.ensureLayoutForPath(rel);
+    await this.ensureLayoutForPath(sid, rel);
     const { abs: dir, root, prefix } = this.resolveManagedPath(sid, rel);
     let dirents;
     try {
@@ -1156,9 +1179,7 @@ export class SessionManager {
       if (code === "ENOENT") {
         return []; // missing workspace → empty (new session, nothing written yet)
       }
-      throw new Error(
-        `failed to list workspace for session ${sid} at ${dir}: ${code ?? (err as Error)?.message ?? String(err)}`,
-      );
+      throw new ManagedPathError("failed to list workspace");
     }
     // Hide the conversation-attachments subdir from the WORKSPACE root listing:
     // attachments are surfaced separately in the chat UI, not the file tree.
@@ -1178,7 +1199,7 @@ export class SessionManager {
         let modified = 0;
         let permissions = "";
         try {
-          const st = await stat(join(dir, d.name));
+          const st = await lstat(join(dir, d.name));
           size = st.size;
           modified = Math.floor(st.mtimeMs / 1000);
           // POSIX permission bits are meaningless on Windows (`st.mode` reflects
@@ -1197,17 +1218,17 @@ export class SessionManager {
 
   /** Read a workspace text file as UTF-8. */
   async readSessionFile(sid: string, rel: string): Promise<FileContent> {
-    await this.ensureLayoutForPath(rel);
-    const abs = this.resolveManagedPath(sid, rel).abs;
-    const content = await readFile(abs, "utf8");
+    const content = (await this.readSessionFileRaw(sid, rel)).toString("utf8");
     return { path: rel, content, size: Buffer.byteLength(content) };
   }
 
   /** Read a workspace file's raw bytes (images/PDF/download). */
   async readSessionFileRaw(sid: string, rel: string): Promise<Buffer> {
-    await this.ensureLayoutForPath(rel);
-    const abs = this.resolveManagedPath(sid, rel).abs;
-    return readFile(abs);
+    await this.ensureLayoutForPath(sid, rel);
+    const { anchor, abs } = this.resolveManagedPath(sid, rel);
+    const handle = await openManagedFile(anchor, abs);
+    try { return await handle.readFile(); }
+    finally { await handle.close(); }
   }
 
   /** Read one bounded byte range without buffering the full workspace file. */
@@ -1215,15 +1236,15 @@ export class SessionManager {
     if (!Number.isSafeInteger(start) || start < 0 || (requestedEnd !== undefined && (!Number.isSafeInteger(requestedEnd) || requestedEnd < start))) {
       throw new Error("invalid file byte range");
     }
-    await this.ensureLayoutForPath(rel);
-    const abs = this.resolveManagedPath(sid, rel).abs;
-    const info = await stat(abs);
-    if (!info.isFile() || start >= info.size) throw new Error("file byte range is outside the file");
-    const maxBytes = 8 * 1024 * 1024;
-    const end = Math.min(requestedEnd ?? start + maxBytes - 1, start + maxBytes - 1, info.size - 1);
-    const buffer = Buffer.allocUnsafe(end - start + 1);
-    const handle = await open(abs, "r");
+    await this.ensureLayoutForPath(sid, rel);
+    const { anchor, abs } = this.resolveManagedPath(sid, rel);
+    const handle = await openManagedFile(anchor, abs);
     try {
+      const info = await handle.stat();
+      if (start >= info.size) throw new ManagedPathError("file byte range is outside the file");
+      const maxBytes = 8 * 1024 * 1024;
+      const end = Math.min(requestedEnd ?? start + maxBytes - 1, start + maxBytes - 1, info.size - 1);
+      const buffer = Buffer.allocUnsafe(end - start + 1);
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
       return { buffer: buffer.subarray(0, bytesRead), start, end: start + bytesRead - 1, totalSize: info.size };
     } finally {
@@ -1233,9 +1254,9 @@ export class SessionManager {
 
   /** Delete a workspace file. Returns false if it was already gone. */
   async deleteSessionFile(sid: string, rel: string): Promise<boolean> {
-    await this.ensureLayoutForPath(rel);
-    const { abs, prefix } = this.resolveManagedPath(sid, rel);
-    this.assertWritable(prefix, rel); // #261: the shared root is read-only
+    await this.ensureLayoutForPath(sid, rel);
+    const { abs, root, prefix } = this.resolveManagedPath(sid, rel);
+    this.assertWritable(prefix, root, abs); // #261: the shared root is read-only
     if (prefix === "/workspace" && this.sessions.get(sid)?.workspaceOperationActive) {
       throw new Error("workspace restore is in progress");
     }
@@ -1255,10 +1276,15 @@ export class SessionManager {
    */
   private assertWritable(
     prefix: "/workspace" | "/data" | "/attachments" | "/shared",
-    rawPath: string,
+    root: string,
+    abs: string,
   ): void {
-    if (prefix === "/shared") {
-      throw new Error(`shared root is read-only: ${rawPath}`);
+    if (prefix === "/shared") throw new ManagedPathError("shared root is read-only");
+    // The attachments root also has a physical alias inside the workspace.
+    const attachmentRoot = prefix === "/workspace"
+      && abs.slice(root.length + 1).toLowerCase() === SessionManager.ATTACHMENTS_DIRNAME;
+    if (abs === root || attachmentRoot) {
+      throw new ManagedPathError("cannot modify a managed root");
     }
   }
 
@@ -1282,16 +1308,15 @@ export class SessionManager {
   ): Promise<{ path: string; size: number }> {
     const buf = Buffer.from(contentBase64, "base64");
     if (buf.byteLength > maxBytes) {
-      throw new Error(`file too large: ${buf.byteLength} bytes exceeds limit of ${maxBytes}`);
+      throw new ManagedPathError(`file too large: ${buf.byteLength} bytes exceeds limit of ${maxBytes}`);
     }
-    await this.ensureLayoutForPath(rel);
-    const { abs, root, prefix } = this.resolveManagedPath(sid, rel);
-    this.assertWritable(prefix, rel); // #261: the shared root is read-only
+    await this.ensureLayoutForPath(sid, rel);
+    const { abs, root, anchor, prefix } = this.resolveManagedPath(sid, rel);
+    this.assertWritable(prefix, root, abs); // #261: the shared root is read-only
     if (prefix === "/workspace" && this.sessions.get(sid)?.workspaceOperationActive) {
       throw new Error("workspace restore is in progress");
     }
-    await mkdir(dirname(abs), { recursive: true });
-    await writeFile(abs, buf);
+    await writeManagedFile(anchor, abs, [buf], maxBytes);
     return { path: this.relManagedPath(abs, root, prefix), size: buf.byteLength };
   }
 
@@ -1316,13 +1341,12 @@ export class SessionManager {
     body: ReadableStream<Uint8Array> | Readable | null,
     maxBytes = this.uploadMaxBytes,
   ): Promise<{ path: string; size: number }> {
-    await this.ensureLayoutForPath(rel);
-    const { abs, root, prefix } = this.resolveManagedPath(sid, rel);
-    this.assertWritable(prefix, rel); // #261: the shared root is read-only
+    await this.ensureLayoutForPath(sid, rel);
+    const { abs, root, anchor, prefix } = this.resolveManagedPath(sid, rel);
+    this.assertWritable(prefix, root, abs); // #261: the shared root is read-only
     if (prefix === "/workspace" && this.sessions.get(sid)?.workspaceOperationActive) {
       throw new Error("workspace restore is in progress");
     }
-    await mkdir(dirname(abs), { recursive: true });
 
     // Normalize either stream flavor to a Node Readable.
     const source: Readable =
@@ -1332,31 +1356,7 @@ export class SessionManager {
           ? body
           : Readable.fromWeb(body as import("node:stream/web").ReadableStream<Uint8Array>);
 
-    let size = 0;
-    let tooLarge = false;
-    const counter = new Transform({
-      transform(chunk: Buffer, _enc, cb) {
-        size += chunk.byteLength;
-        if (size > maxBytes) {
-          tooLarge = true;
-          // Abort the pipeline; the catch below cleans up the partial file.
-          cb(new Error(`file too large: exceeds limit of ${maxBytes}`));
-          return;
-        }
-        cb(null, chunk);
-      },
-    });
-
-    try {
-      await pipeline(source, counter, createWriteStream(abs));
-    } catch (err) {
-      // Remove the partial file so a failed/oversize upload leaves no trace.
-      await rm(abs, { force: true }).catch(() => {});
-      if (tooLarge) {
-        throw new Error(`file too large: ${size} bytes exceeds limit of ${maxBytes}`);
-      }
-      throw err;
-    }
+    const size = await writeManagedFile(anchor, abs, source, maxBytes);
     return { path: this.relManagedPath(abs, root, prefix), size };
   }
 
@@ -1400,9 +1400,10 @@ export class SessionManager {
    */
   private async drainLocalUploads(sessionId: string): Promise<void> {
     if (sessionId === SessionManager.UPLOAD_STAGING_SID) return;
-    const stagingDir = this.workspaceDir(SessionManager.UPLOAD_STAGING_SID);
+    let stagingDir: string;
     let names: string[];
     try {
+      stagingDir = this.workspaceDir(SessionManager.UPLOAD_STAGING_SID);
       names = await readdir(stagingDir);
     } catch {
       return; // no staging dir → nothing was uploaded in the draft
@@ -1418,15 +1419,8 @@ export class SessionManager {
       const from = join(stagingDir, name);
       const to = join(destDir, name);
       try {
-        // Don't clobber an existing session file; just drop the staged copy.
-        let exists = false;
-        try {
-          await stat(to);
-          exists = true;
-        } catch {
-          /* target absent → safe to move */
-        }
-        if (exists) {
+        checkManagedPath(this.dataRoot, from);
+        if (checkManagedPath(this.dataRoot, to)) {
           await rm(from, { recursive: true, force: true });
           continue;
         }
@@ -1447,7 +1441,8 @@ export class SessionManager {
 
   /** Recursively copy a file or directory tree (drainLocalUploads fallback). */
   private async copyEntry(from: string, to: string): Promise<void> {
-    const st = await stat(from);
+    const st = checkManagedPath(this.dataRoot, from);
+    if (!st || checkManagedPath(this.dataRoot, to)) throw new ManagedPathError();
     if (st.isDirectory()) {
       await mkdir(to, { recursive: true });
       for (const child of await readdir(from)) {
@@ -1455,8 +1450,12 @@ export class SessionManager {
       }
       return;
     }
-    await mkdir(dirname(to), { recursive: true });
-    await writeFile(to, await readFile(from));
+    const source = await openManagedFile(this.dataRoot, from);
+    try {
+      await writeFile(to, await source.readFile(), { flag: "wx" });
+    } finally {
+      await source.close();
+    }
   }
 
   /**
@@ -1555,8 +1554,39 @@ export class SessionManager {
     }
     // Persisted sessions may hand the absolute data/ path to agents, so finish
     // layout initialization before creating any durable session state.
+    const id = input.id === undefined ? randomUUID() : input.id;
+    assertSessionId(id);
+    // Only caller-provided IDs can collide. Wait for the first binding to
+    // finish, then run the usual resource compatibility checks on retries.
+    if (!_restore && input.id !== undefined) {
+      const inFlight = this.creating.get(id);
+      if (inFlight) {
+        await inFlight;
+      } else {
+        const creating = this.openSession(id, input);
+        this.creating.set(id, creating);
+        try {
+          return await creating;
+        } finally {
+          this.creating.delete(id);
+        }
+      }
+    }
+    return this.openSession(id, input, _restore);
+  }
+
+  private async openSession(
+    id: string,
+    input: NonNullable<Parameters<SessionManager["createSession"]>[0]>,
+    _restore?: Parameters<SessionManager["createSession"]>[1],
+  ): Promise<Session> {
     if (this.persist) await this.ensurePersistentLayout();
-    const id = input.id ?? randomUUID();
+    // Retrying creation with an evicted ID must behave like reopening a live
+    // session. In particular, never replace its binding with today's default.
+    if (!_restore && input.id !== undefined && this.persist && !this.sessions.has(id)
+      && await this.readMeta(id) && !await this.ensureLoaded(id)) {
+      throw new Error("cannot reopen persisted session");
+    }
     if (this.sessions.has(id)) {
       const existing = this.sessions.get(id)!;
       if (input.domainResources && input.domainResources !== existing.domainResources) {
@@ -1573,16 +1603,23 @@ export class SessionManager {
     const nowIso = _restore ? _restore.updatedAt : new Date().toISOString();
     const createdAt = _restore ? _restore.createdAt : nowIso;
     const lastActivityAt = _restore ? _restore.lastActivityAt : Date.now();
-    const persistBase = this.persist ? this.bpDir(id) : undefined;
+    const stateDir = this.bpDir(id);
+    const persistBase = this.persist ? stateDir : undefined;
+    // These paths are handed to long-lived session stores before their first read.
+    for (const leaf of ["history", "events.jsonl", "tasks.json", "trace.json", "subagents",
+      "workspace-checkpoints.json", "workspace-checkpoints.git", "message-receipts"]) {
+      checkManagedPath(this.dataRoot, join(stateDir, leaf));
+    }
+    this.workspaceDir(id);
     const domainResources = resolveDomainResources(input.domainResources);
     const resources = resolveSessionResources(input.resources);
     const systemPlugins = this.resolveSessionSystemPlugins(input.systemPlugins);
 
-    // Provider ref: explicit input wins; otherwise reuse an existing on-disk ref
-    // (restore path) so reviving a session never clobbers its chosen model.
-    const explicitRef = input.providerId !== undefined || input.modelId !== undefined;
+    const providerId = input.providerId?.trim() || undefined;
+    const modelId = input.modelId?.trim() || undefined;
+    const explicitRef = providerId !== undefined || modelId !== undefined;
     const providerRef: SessionProviderRef = explicitRef
-      ? { providerId: input.providerId, modelId: input.modelId }
+      ? { providerId, modelId }
       : this.persist
         ? await this.readProviderRef(id)
         : {};
@@ -1596,6 +1633,13 @@ export class SessionManager {
       // Restored sessions stay visible and fail clearly only if the user tries
       // to create another agent with their now-unresolvable frozen binding.
       if (!_restore) throw error;
+    }
+    // Resolve defaults once for *new* conversations. Store only identifiers,
+    // so each later agent still reads live connection settings. Legacy refs
+    // and the env-only fallback have no binding to infer retrospectively.
+    if (!_restore && providerConfig?.providerId && providerConfig.modelId) {
+      providerRef.providerId = providerConfig.providerId;
+      providerRef.modelId = providerConfig.modelId;
     }
     const reasoningSupported = input.reasoningSupported ?? (providerConfig?.reasoningEnabled !== false);
     const requestedThinkingLevel = input.thinkingLevel ?? "medium";
@@ -1624,7 +1668,7 @@ export class SessionManager {
     const checkpoints = new WorkspaceCheckpointStore(
       id,
       this.workspaceDir(id),
-      persistBase ?? join(this.dataRoot, ".bp", id),
+      stateDir,
     );
 
     // Tools and monitors use the session workspace as cwd even in non-persisting mode.
@@ -1654,7 +1698,7 @@ export class SessionManager {
     const subagents = new SubagentManager({
       sessionId: id,
       dataRoot: this.dataRoot,
-      stateDir: persistBase ?? join(this.dataRoot, ".bp", id),
+      stateDir,
       workspaceDir: this.workspaceDir(id),
       persistentDir: this.persistentDir(),
       sharedDir: this.sharedDir,
@@ -1692,6 +1736,7 @@ export class SessionManager {
     });
 
     entry = {
+      receipts: new MessageReceipts(persistBase ? join(persistBase, "message-receipts") : undefined),
       id,
       title: input.title ?? "Untitled session",
       createdAt,
@@ -1748,17 +1793,18 @@ export class SessionManager {
     }
 
     if (this.persist) {
-      await mkdir(join(this.bpDir(id), "history"), { recursive: true });
+      await mkdir(this.bpDir(id, "history"), { recursive: true });
       await mkdir(this.workspaceDir(id), { recursive: true });
       // Ensure the persistent library exists so the agent + file routes can
       // read/write it from the first session onward. Cheap + idempotent.
       await mkdir(this.persistentDir(), { recursive: true });
-      // On restore, meta.json on disk is the authority — do not write it back.
-      if (!_restore) await this.writeMeta(entry);
-      // Only (re)write the ref when the caller chose one — restore must not
-      // clobber an existing ref with an empty object.
-      if (explicitRef) await this.writeProviderRef(entry);
       try {
+        // A failed write must not leave a visible, apparently bound session
+        // whose next restart would silently select a different provider.
+        if (!_restore) {
+          if (providerRef.providerId || providerRef.modelId) await this.writeProviderRef(entry);
+          await this.writeMeta(entry);
+        }
         await taskLedger.recover();
       } catch (err) {
         bus.clear();
@@ -1858,7 +1904,7 @@ export class SessionManager {
     const out = new Map<string, Session>();
     for (const e of this.sessions.values()) out.set(e.id, this.toSession(e));
     if (this.persist) {
-      const root = join(this.dataRoot, ".bp");
+      const root = this.checkedPath(".bp");
       let ids: string[];
       try {
         ids = await readdir(root);
@@ -1871,8 +1917,11 @@ export class SessionManager {
         if (!meta) continue;
         const sid = meta.id ?? id;
         if (out.has(sid)) continue;
+        const ref = await this.readProviderRef(sid);
         out.set(sid, {
           id: sid,
+          ...(ref.providerId ? { providerId: ref.providerId } : {}),
+          ...(ref.modelId ? { modelId: ref.modelId } : {}),
           title: meta.title ?? "Untitled session",
           createdAt: meta.createdAt ?? "",
           updatedAt: meta.updatedAt ?? "",
@@ -1892,6 +1941,7 @@ export class SessionManager {
    * Concurrent calls for the same id share one restore via `this.loading`.
    */
   async ensureLoaded(id: string): Promise<boolean> {
+    assertSessionId(id);
     if (this.sessions.has(id)) return true;
     if (!this.persist) return false;
     const inflight = this.loading.get(id);
@@ -1904,6 +1954,8 @@ export class SessionManager {
   }
 
   async deleteSession(id: string): Promise<boolean> {
+    this.workspaceDir(id);
+    this.bpDir(id);
     const e = this.sessions.get(id);
     if (!e) return false;
     await this.discardUserInputs(e);
@@ -1953,10 +2005,22 @@ export class SessionManager {
     content: string,
     agentName = "principal",
     opts: { uuid?: string } = {},
-  ): Promise<{ accepted: boolean; runId?: string; queued?: boolean }> {
-    if (this.shuttingDown) return { accepted: false };
+  ): Promise<MessageAcceptance> {
     const entry = this.sessions.get(sessionId);
+    if (this.shuttingDown) return { accepted: false };
     if (!entry) throw new Error(`session not found: ${sessionId}`);
+    const send = () => this.acceptMessage(entry, content, agentName, opts);
+    return opts.uuid ? entry.receipts.accept(opts.uuid, agentName, content, send) : send();
+  }
+
+  private async acceptMessage(
+    entry: SessionEntry,
+    content: string,
+    agentName: string,
+    opts: { uuid?: string },
+  ): Promise<MessageAcceptance> {
+    const sessionId = entry.id;
+    if (this.shuttingDown || this.sessions.get(sessionId) !== entry) return { accepted: false };
     if (entry.workspaceOperationActive) return { accepted: false };
     this.touch(entry);
     // §R-4: refuse new runs past the soft memory threshold. The HTTP `accepted`
@@ -2075,9 +2139,29 @@ export class SessionManager {
     // transcript (user + assistant). The web composer's optimistic bubble uses
     // the same `uuid`, so the reducer dedupes the replayed event by id rather
     // than duplicating it. Fall back to a fresh id if the client omitted one.
-    entry.bus.emit(
-      ev.textMessageChunk({ sessionId, agentName, runId }, opts.uuid ?? randomUUID(), content, "user"),
+    const userMessage = ev.textMessageChunk(
+      { sessionId, agentName, runId }, opts.uuid ?? randomUUID(), content, "user",
     );
+    if (this.persist && opts.uuid) {
+      // A durable receipt must never get ahead of its user event. A failed
+      // append can be partial, so leave the reservation and do not run Pi.
+      try {
+        await entry.bus.emitDurable(userMessage);
+      } catch {
+        if (entry.activeRunId === runId) {
+          entry.runActive = false;
+          entry.activeRunId = null;
+          this.emitSessionState(entry);
+        }
+        return { accepted: false, reason: "message_delivery_unknown" };
+      }
+      // A stop or eviction while the event was being written wins.
+      if (this.shuttingDown || this.sessions.get(sessionId) !== entry || entry.activeRunId !== runId) {
+        return { accepted: true, runId };
+      }
+    } else {
+      entry.bus.emit(userMessage);
+    }
     // Fire-and-track: don't block the HTTP response on the full run.
     // #167: the principal's own turn also counts against the session provider cap.
     void this.withProviderSlot(sessionId, () => agent.prompt(modelInput))
@@ -2324,7 +2408,7 @@ export class SessionManager {
 
   /** Close request events left orphaned by a previous process/container. */
   private async cancelRestoredOrphanInputs(entry: SessionEntry): Promise<void> {
-    const pending = await pendingUserInputs(join(this.bpDir(entry.id), "events.jsonl"));
+    const pending = await pendingUserInputs(this.bpDir(entry.id, "events.jsonl"));
     for (const requestId of pending) {
       try {
         await entry.bus.emitDurable(
@@ -2525,8 +2609,7 @@ export class SessionManager {
 
     // Save full content to workspace.
     try {
-      const absDir = join(this.workspaceDir(sessionId), ".truncated");
-      await mkdir(absDir, { recursive: true });
+      const { abs, anchor } = this.resolveManagedPath(sessionId, relPath);
       const saved: Record<string, unknown> = {
         tool: toolName,
         truncatedAt: now,
@@ -2536,7 +2619,7 @@ export class SessionManager {
         maxTokens,
         content: fullText,
       };
-      await writeFile(join(absDir, fname), JSON.stringify(saved, null, 2), "utf8");
+      await writeManagedFile(anchor, abs, [Buffer.from(JSON.stringify(saved, null, 2))], Infinity);
     } catch {
       // Best-effort — never block the agent on file I/O.
     }
@@ -2659,6 +2742,7 @@ export class SessionManager {
   async ensureAgent(sessionId: string, name: string): Promise<MasAgent> {
     const entry = this.sessions.get(sessionId);
     if (!entry) throw new Error(`session not found: ${sessionId}`);
+    if (!name || name === "." || name === ".." || /[\\/:\0]/.test(name)) throw new ManagedPathError("invalid agent name");
     if (name === "auditor" && !systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID)) {
       throw new Error("agent unavailable: Auditor system plugin is disabled for this session");
     }
@@ -3210,57 +3294,48 @@ export class SessionManager {
     sessionId: string,
     agentName: string,
     taskId?: string,
+    resumeCount?: number,
   ): Promise<{ wrapped: boolean; task_id?: string; steps_used?: number; max_steps?: number; reason?: "no_pending_task" | "already_completed" | "not_running" }> {
     const entry = this.sessions.get(sessionId);
     if (!entry) return { wrapped: false, reason: "no_pending_task" };
-    const task = taskId
+    const task = taskId !== undefined
       ? entry.taskLedger.get(taskId)
       : entry.taskLedger.pendingAssignedTo(agentName)[0];
     if (!task) return { wrapped: false, reason: "no_pending_task" };
     if (task.assigned_to !== agentName) return { wrapped: false, reason: "not_running" };
-    if (task.status !== "pending") {
-      return {
-        wrapped: false,
-        task_id: task.id,
-        steps_used: task.steps_used,
-        max_steps: task.max_steps,
-        reason: "already_completed",
-      };
+    const generation = resumeCount ?? task.resume_count ?? 0;
+    // Claim only this task generation, even if an older caller omitted the
+    // generation or a completion/resume is already queued on the ledger.
+    const claim = await entry.taskLedger.claimWrapUp(task.id, generation);
+    const current = entry.taskLedger.get(task.id);
+    const detail = { task_id: task.id, steps_used: current?.steps_used, max_steps: current?.max_steps };
+    if (!claim.accepted) return { wrapped: false, ...detail, reason: claim.reason };
+    const stillCurrent = () => {
+      const active = entry.stepBudget.currentTask(agentName);
+      return this.sessions.get(sessionId) === entry && active?.id === task.id
+        && (active.resume_count ?? 0) === generation && active.wrap_up_requested
+        && active.interrupted_at === undefined && !entry.taskLedger.isPaused(agentName);
+    };
+    if (!stillCurrent()) {
+      return { wrapped: false, ...detail, reason: current?.status === "pending" ? "not_running" : "already_completed" };
     }
-    let updated: TaskRecord;
-    try {
-      updated = await entry.taskLedger.requestWrapUp(task.id);
-    } catch {
-      // Concurrent complete_task won the race: its terminal state is the answer.
-      const current = entry.taskLedger.get(task.id);
-      return {
-        wrapped: false,
-        task_id: task.id,
-        steps_used: current?.steps_used,
-        max_steps: current?.max_steps,
-        reason: "already_completed",
-      };
-    }
+    if (!claim.first) return { wrapped: true, ...detail };
+    const updated = claim.task;
     entry.bus.emit(ev.custom({ sessionId }, CUSTOM_EVENT.TASK_STATE, { op: "updated", task: updated }));
     const agent = entry.agents.get(agentName);
-    const finalPrompted = Boolean(agent && !agent.isStreaming);
-    // Narrow the tracker budget immediately so the UI and the end-of-turn
-    // decision agree. When we are about to start the final prompt ourselves,
-    // record its injection now so `turn_end` cannot queue a second copy.
-    entry.stepBudget.requestWrapUp(updated, { finalPrompted });
-    if (agent) {
-      if (!finalPrompted) {
-        // Running expert: leave the toolset untouched for the rest of this
-        // turn. `turn_end` restricts the next turn and injects the handoff
-        // instruction (including when remaining is already 0).
-      } else {
-        // Idle expert: this prompt IS the final step, so consume the budget
-        // exactly once and don't inject a second final instruction.
-        void this.withProviderSlot(sessionId, () => agent.promptWrapUp(FINAL_STEP_INSTRUCTION(task.id)))
-          .catch(() => {});
-      }
-    } else {
-      void this.wakeAgent(sessionId, agentName);
+    entry.stepBudget.requestWrapUp(updated);
+    if (agent && !agent.isStreaming) {
+      // A queued provider slot may outlive the original assignment. Check
+      // ownership and generation again before narrowing tools or prompting.
+      void this.withProviderSlot(sessionId, async () => {
+        if (!stillCurrent() || entry.agents.get(agentName) !== agent || agent.isStreaming) return;
+        entry.stepBudget.requestWrapUp(updated, { finalPrompted: true });
+        await agent.promptWrapUp(FINAL_STEP_INSTRUCTION(task.id));
+      }).catch(() => {
+        if (stillCurrent()) entry.bus.emit(ev.systemMessage(sessionId, "error", "Could not request early delivery."));
+      });
+    } else if (!agent) {
+      this.wakeAgent(sessionId, agentName);
     }
     this.touch(entry);
     this.emitSessionState(entry);
@@ -4050,7 +4125,7 @@ export class SessionManager {
         ? `[deliver-first] Host rule: before calling dispatch_task, ask_user, or resume_task, send the user one message that delivers this expert result: ` +
           `what is already done (with numbers and file paths), what is still missing, and the concrete next step. ` +
           `Do not ask the user how to continue; the result card already offers "继续". ` +
-          `For a final result, deliver it first and only then decide whether to dispatch the auditor, and say in that delivery that you will ask the auditor to check citations.`
+          `Identify the revision and pending checks. This first delivery is a preview when review is pending. Follow required review before accepting claims.`
         : "";
       const body = deliverFirst ? `${deliverFirst}\n\n${content}` : content;
       return `<task_event kind="${notification.kind}"${task} from="${notification.from_agent}"${budgetAttrs}>\n${body}\n</task_event>`;
@@ -4385,6 +4460,7 @@ export class SessionManager {
     sessionId: string,
     opts: { limit?: number; cursor?: string; signal?: AbortSignal } = {},
   ): Promise<HistoryPage | undefined> {
+    assertSessionId(sessionId);
     // Without persistence the only source of truth is memory.
     if (!this.persist && !this.sessions.has(sessionId)) return undefined;
     if (this.activeHistoryReads >= 2) {
@@ -4392,7 +4468,7 @@ export class SessionManager {
     }
     this.activeHistoryReads++;
     try {
-      const result = await readHistoryPage(join(this.bpDir(sessionId), "events.jsonl"), opts);
+      const result = await readHistoryPage(this.bpDir(sessionId, "events.jsonl"), opts);
       return result ?? (this.sessions.has(sessionId) ? { events: [], total: 0, truncated: false } : undefined);
     } finally { this.activeHistoryReads--; }
   }
@@ -4569,22 +4645,21 @@ export class SessionManager {
       systemPlugins: entry.systemPlugins,
     };
     await mkdir(this.bpDir(entry.id), { recursive: true }).catch(() => {});
-    await writeFile(join(this.bpDir(entry.id), "meta.json"), JSON.stringify(meta, null, 2), "utf8").catch(() => {});
+    await writeFile(this.bpDir(entry.id, "meta.json"), JSON.stringify(meta, null, 2), "utf8").catch(() => {});
   }
 
   private providerRefPath(sid: string): string {
-    return join(this.bpDir(sid), "provider.json");
+    return this.bpDir(sid, "provider.json");
   }
 
   /** Persist this session's `{ providerId, modelId }` reference (no key). */
   private async writeProviderRef(entry: SessionEntry): Promise<void> {
     if (!this.persist) return;
-    await mkdir(this.bpDir(entry.id), { recursive: true }).catch(() => {});
     await writeFile(
       this.providerRefPath(entry.id),
       JSON.stringify(entry.providerRef, null, 2),
       "utf8",
-    ).catch(() => {});
+    );
   }
 
   /** Load a session's stored provider ref from disk (restore path). */
@@ -4592,7 +4667,10 @@ export class SessionManager {
     try {
       const raw = await readFile(this.providerRefPath(sid), "utf8");
       const ref = JSON.parse(raw) as SessionProviderRef;
-      return { providerId: ref.providerId, modelId: ref.modelId };
+      return {
+        providerId: typeof ref.providerId === "string" ? ref.providerId : undefined,
+        modelId: typeof ref.modelId === "string" ? ref.modelId : undefined,
+      };
     } catch {
       return {};
     }
@@ -4600,7 +4678,7 @@ export class SessionManager {
 
   private async loadTrace(entry: SessionEntry): Promise<void> {
     try {
-      const raw = await readFile(join(this.bpDir(entry.id), "trace.json"), "utf8");
+      const raw = await readFile(this.bpDir(entry.id, "trace.json"), "utf8");
       entry.trace.load(JSON.parse(raw));
     } catch {
       /* no trace yet */
@@ -4609,7 +4687,7 @@ export class SessionManager {
   }
 
   private usagePath(sid: string): string {
-    return join(this.bpDir(sid), "usage.json");
+    return this.bpDir(sid, "usage.json");
   }
 
   /** Persist cumulative token usage (best-effort; never throws). */
@@ -4639,7 +4717,7 @@ export class SessionManager {
   }
 
   private statsPath(sid: string): string {
-    return join(this.bpDir(sid), "stats.json");
+    return this.bpDir(sid, "stats.json");
   }
 
   /**
@@ -4711,7 +4789,7 @@ export class SessionManager {
    */
   async restoreFromDisk(): Promise<string[]> {
     const restored: string[] = [];
-    const root = join(this.dataRoot, ".bp");
+    const root = this.checkedPath(".bp");
     let ids: string[];
     try {
       ids = await readdir(root);
@@ -4732,8 +4810,10 @@ export class SessionManager {
    */
   private async readMeta(id: string): Promise<SessionMeta | null> {
     try {
-      const raw = await readFile(join(this.dataRoot, ".bp", id, "meta.json"), "utf8");
+      if (!isManagedId(id)) return null;
+      const raw = await readFile(this.bpDir(id, "meta.json"), "utf8");
       const meta = JSON.parse(raw) as SessionMeta;
+      if (meta.id !== undefined && meta.id !== id) return null;
       resolveDomainResources(meta.domainResources);
       return meta;
     } catch {

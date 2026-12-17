@@ -521,6 +521,19 @@ export async function searchSkills(
 
 /* --------------------------- tool factory ------------------------- */
 
+// Pi validates required fields before execute(). Infer only an unambiguous
+// read-only query. Missing/invalid modes on browse or mixed input still fail.
+function prepareSkillQuery(input: unknown): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input) || "mode" in input) return input;
+  const args = input as Record<string, unknown>;
+  const keys = Object.keys(args);
+  const named = keys.length === 1 && typeof args.skill_name === "string" && args.skill_name.trim() !== "";
+  const search = keys.every((k) => k === "keywords" || k === "topk")
+    && typeof args.keywords === "string" && normalizeKeywords(args.keywords).length > 0
+    && (!("topk" in args) || (Number.isSafeInteger(args.topk) && Number(args.topk) > 0));
+  return named || search ? { ...args, mode: "query" } : input;
+}
+
 /**
  * Build the Pi-native `skill_search` SystemTool bound to the router base dir.
  * Per CLAUDE.md, errors are signalled by throwing — the wrapping factory turns
@@ -529,10 +542,11 @@ export async function searchSkills(
 export function createSkillSearchTool(deps: ToolDeps): SystemTool {
   return {
     name: "skill_search",
+    prepareArguments: prepareSkillQuery,
     description:
       "Search and load skills from the router skill library — a domain-specific " +
       "catalog NOT included in <available_skills>. Use this whenever the skill " +
-      "you need is not visible in <available_skills>. Modes: 'query' with " +
+      "you need is not visible in <available_skills>. Always include mode: 'query' with " +
       "keywords (top-K ranked metadata), 'query' with skill_name (full SKILL.md), " +
       "or 'browse' with relative_path (list directory or read a file). For " +
       "non-English tasks, query with concise English technical terms and standard abbreviations.",
@@ -573,7 +587,7 @@ export function createSkillSearchTool(deps: ToolDeps): SystemTool {
     execute: async (params: Record<string, unknown>) => {
       const text = await searchSkills(
         deps.routerSkillsDir,
-        params as unknown as SkillSearchArgs,
+        prepareSkillQuery(params) as SkillSearchArgs,
         {
           ...(deps.skillAllowlist ? { allowedSkillIds: deps.skillAllowlist } : {}),
           ...(deps.builtinTools ? { builtinTools: deps.builtinTools } : {}),

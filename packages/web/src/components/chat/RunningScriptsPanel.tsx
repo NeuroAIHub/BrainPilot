@@ -70,7 +70,7 @@ export function RunningScriptsPanel({
       >
         <summary>
           <span className="running-scripts__dot" aria-hidden="true" />
-          <ChevronDown size={14} className="running-scripts__chevron" aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={1.75} className="running-scripts__chevron" aria-hidden="true" />
           <span className="running-scripts__label">
             {t("chat.runningScripts.count", { count: scripts.length })}
             {` · ${formatElapsed(Math.max(0, now - oldest))}`}
@@ -88,7 +88,7 @@ export function RunningScriptsPanel({
             aria-label={t("chat.aria.stop")}
             title={t("chat.aria.stop")}
           >
-            <Square size={10} fill="currentColor" />
+            <Square size={12} strokeWidth={1.75} fill="currentColor" />
             <span>{isStoppingTask ? t("chat.stoppingTask") : t("chat.stopTask")}</span>
           </button>
         </summary>
@@ -114,7 +114,7 @@ export function RunningScriptsPanel({
                     disabled={stopping || isStoppingTask}
                     onClick={() => onStopScript(s.id)}
                   >
-                    <Square size={10} fill="currentColor" />
+                    <Square size={12} strokeWidth={1.75} fill="currentColor" />
                     <span>{stopping ? t("chat.stoppingScript") : t("chat.stopScript")}</span>
                   </button>
                 ) : null}

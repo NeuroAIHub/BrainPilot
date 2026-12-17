@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { QuotaFileManager } from "./QuotaFileManager";
 import { formatBytes } from "../../utils/format";
 import { useT } from "../../i18n/useT";
+import "../files/workspace-panels.css";
 
 type DiskQuotaCriticalDialogProps = {
   isOpen: boolean;
@@ -34,7 +35,7 @@ export function DiskQuotaCriticalDialog({
       >
         <div className="quota-critical-dialog__header">
           <h2 id="quota-critical-title">
-            <AlertTriangle size={16} style={{ marginRight: 8, verticalAlign: "-2px" }} />
+            <AlertTriangle size={20} strokeWidth={1.75} />
             {t("quota.critical.title")}
           </h2>
         </div>

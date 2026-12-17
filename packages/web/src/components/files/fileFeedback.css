@@ -1,0 +1,348 @@
+/* File preview feedback states: loading, errors, retry actions */
+
+/* Fix layout overflow in narrow viewports (e.g. 1024×768 with dual sidebars) */
+.file-preview-panel.is-open:not(.is-maximized) {
+  min-width: 0;
+  max-width: calc(100% - var(--active-file-sidebar-width, var(--file-sidebar-width)));
+}
+
+.file-preview__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.file-preview__header > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.file-preview__header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  color: var(--color-text);
+}
+
+.file-preview__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.file-preview__mode,
+.file-preview__save,
+.file-preview__use,
+.file-preview__reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.file-preview__mode:hover:not(:disabled),
+.file-preview__save:hover:not(:disabled),
+.file-preview__use:hover:not(:disabled),
+.file-preview__reference:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.file-preview__mode.is-active {
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  border-color: var(--color-border);
+}
+
+.file-preview__save:disabled,
+.file-preview__mode:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.file-preview__notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--color-text-muted);
+  text-align: center;
+  font-size: 14px;
+}
+
+.file-preview__notice p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.file-preview__notice-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-text-subtle);
+}
+
+.file-preview__download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.file-preview__download:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: var(--color-border-strong);
+}
+
+.file-preview__download:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Compact file information section - starts collapsed */
+.file-preview__information {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.file-preview__information summary {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  padding: 8px 16px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.file-preview__information summary::-webkit-details-marker {
+  display: none;
+}
+
+.file-preview__information[open] summary {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.file-preview__meta {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.file-preview__meta > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.file-preview__meta dt {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.file-preview__meta dd {
+  margin: 0;
+  color: var(--color-text);
+  word-break: break-all;
+  font-family: ui-monospace, 'SF Mono', Monaco, 'Cascadia Mono', 'Segoe UI Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* Review context note above a session docs Markdown preview */
+.file-preview__review {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.file-preview__review-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--color-text-subtle);
+}
+
+.file-preview__review-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-preview__review-label {
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.file-preview__restored {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* ---------------------------------------------------------------------------
+   Narrow layout (≤1199px, synced with COMPACT_PREVIEW_QUERY in FileSidebar).
+--------------------------------------------------------------------------- */
+@media (max-width: 1199px) {
+  .workspace.workspace--files-open {
+    --compact-preview-width: clamp(
+      360px,
+      var(--active-file-sidebar-width, var(--file-sidebar-width, 420px)),
+      420px
+    );
+  }
+
+  .workspace.workspace--files-open:has(> .file-preview-panel.is-open) {
+    grid-template-columns: minmax(0, 1fr) var(--compact-preview-width);
+  }
+
+  .workspace.workspace--files-open:has(> .file-preview-panel.is-open) > .file-sidebar {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .workspace .file-preview-panel.is-open:not(.is-maximized) {
+    right: 0;
+    width: var(--compact-preview-width, 420px);
+    min-width: 0;
+    max-width: none;
+    border-right: 0;
+  }
+
+  .workspace .file-preview-panel.is-open.is-maximized {
+    top: var(--toolbar-height);
+    right: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  .workspace .file-preview-panel .file-preview-panel__resize-handle {
+    display: none;
+  }
+
+  .workspace .file-preview-panel .file-preview__header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .workspace .file-preview-panel .file-preview__header > div:first-child {
+    flex: 1 1 100%;
+  }
+
+  .workspace .file-preview-panel .file-preview__header h3 {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .workspace .file-preview-panel .file-preview__actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .workspace .file-preview-panel .file-preview__markdown {
+    padding: 14px 16px 22px;
+  }
+
+  .workspace .file-preview-panel .file-preview__markdown > .message-card__content {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .workspace .file-preview-panel .file-preview__content,
+  .workspace .file-preview-panel .file-editor__textarea {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .workspace .file-preview-panel .file-preview__information summary {
+    padding-inline: 12px;
+  }
+
+  .workspace .file-preview-panel:focus {
+    outline: none;
+  }
+
+  /* Narrow composer toolbar when dual sidebars reduce conversation column to 336px */
+  .workspace.workspace--files-open .prompt-home {
+    padding-inline: 12px;
+  }
+
+  .workspace.workspace--files-open .prompt-home__inner {
+    gap: 12px;
+  }
+
+  .workspace.workspace--files-open .composer {
+    padding: 8px;
+  }
+
+  .workspace.workspace--files-open .composer__toolbar {
+    flex-wrap: wrap;
+    padding: 4px 6px 6px;
+    gap: 8px;
+  }
+
+  .workspace.workspace--files-open .composer__tools {
+    flex: 1 1 100%;
+    order: 1;
+  }
+
+  .workspace.workspace--files-open .composer__send-tools {
+    flex: 0 1 auto;
+    order: 2;
+    margin-left: auto;
+  }
+
+  .workspace.workspace--files-open .provider-model-control__trigger {
+    max-width: 160px;
+  }
+}

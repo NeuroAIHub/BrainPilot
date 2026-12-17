@@ -48,6 +48,8 @@ export function SSEProvider({ children }: { children: ReactNode }) {
   const queueRef = useRef<Map<string, WebSocketEvent[]>>(new Map());
   const [tick, setTick] = useState(0);
   const [connections, setConnections] = useState<Map<string, ConnectionStatus>>(new Map());
+  // HTTP/1.1 single-connection policy: track the currently active session
+  const activeSessionRef = useRef<string | null>(null);
 
   const setStatus = useCallback((sessionId: string, status: ConnectionStatus) => {
     setConnections((prev) => {
@@ -57,19 +59,54 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const removeStatus = useCallback((sessionId: string) => {
+    setConnections((prev) => {
+      const next = new Map(prev);
+      next.delete(sessionId);
+      return next;
+    });
+  }, []);
+
   const openConnection = useCallback((sessionId: string) => {
     if (runtimeConfig.useMockBackend) {
       setStatus(sessionId, "open");
-      return;
-    }
-    const conn = connsRef.current.get(sessionId);
-    if (conn && !conn.manuallyClosed && conn.source.readyState !== EventSource.CLOSED) {
-      // Already connecting/open — nothing to do.
+      activeSessionRef.current = sessionId;
       return;
     }
 
-    // A stale entry may exist (e.g. watchdog-forced rebuild) — clear its timers
-    // and close its source before replacing it.
+    // HTTP/1.1 single-connection policy: re-entry guard
+    if (activeSessionRef.current === sessionId) {
+      const conn = connsRef.current.get(sessionId);
+      if (conn && !conn.manuallyClosed && conn.source.readyState !== EventSource.CLOSED) {
+        return;
+      }
+    }
+
+    // Close all other sessions synchronously before opening the new one
+    for (const [otherId, otherEntry] of connsRef.current) {
+      if (otherId === sessionId) continue;
+      otherEntry.manuallyClosed = true;
+      if (otherEntry.reconnectTimer !== null) {
+        window.clearTimeout(otherEntry.reconnectTimer);
+        otherEntry.reconnectTimer = null;
+      }
+      if (otherEntry.openWatchdog !== null) {
+        window.clearTimeout(otherEntry.openWatchdog);
+        otherEntry.openWatchdog = null;
+      }
+      try {
+        otherEntry.source.close();
+      } catch {
+        /* already closed */
+      }
+      connsRef.current.delete(otherId);
+      removeStatus(otherId);
+      // Clear pending events for the closed session to prevent cross-session leaks
+      queueRef.current.delete(otherId);
+    }
+
+    // Clear any stale entry for this session
+    const conn = connsRef.current.get(sessionId);
     if (conn) {
       if (conn.reconnectTimer !== null) window.clearTimeout(conn.reconnectTimer);
       if (conn.openWatchdog !== null) window.clearTimeout(conn.openWatchdog);
@@ -81,6 +118,7 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     }
 
     console.log(`[SSE] openConnection: ${sessionId}`);
+    activeSessionRef.current = sessionId;
     setStatus(sessionId, "connecting");
     const source = new EventSource(getSSEUrl(sessionId));
 
@@ -97,6 +135,9 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     // reconnect through the normal backoff path so the composer doesn't stay
     // disabled on a dead "connecting" state.
     entry.openWatchdog = window.setTimeout(() => {
+      const current = connsRef.current.get(sessionId);
+      if (current !== entry) return;
+      if (activeSessionRef.current !== sessionId) return;
       entry.openWatchdog = null;
       if (entry.manuallyClosed) return;
       if (entry.source.readyState === EventSource.OPEN) return;
@@ -113,12 +154,18 @@ export function SSEProvider({ children }: { children: ReactNode }) {
         RECONNECT_MAX_MS,
       );
       entry.reconnectTimer = window.setTimeout(() => {
+        const stillCurrent = connsRef.current.get(sessionId);
+        if (stillCurrent !== entry) return;
+        if (activeSessionRef.current !== sessionId) return;
         entry.reconnectTimer = null;
         openConnection(sessionId);
       }, delay);
     }, OPEN_WATCHDOG_MS);
 
     source.onopen = () => {
+      const current = connsRef.current.get(sessionId);
+      if (current !== entry) return;
+      if (activeSessionRef.current !== sessionId) return;
       entry.reconnectAttempt = 0;
       if (entry.openWatchdog !== null) {
         window.clearTimeout(entry.openWatchdog);
@@ -129,18 +176,20 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     };
 
     source.onmessage = (ev) => {
+      const current = connsRef.current.get(sessionId);
+      if (current !== entry) return;
+      if (activeSessionRef.current !== sessionId) return;
       try {
         const parsed = JSON.parse(ev.data);
         const normalized = normalizeWebSocketEvent(parsed);
         // Drop heartbeats — they exist only to keep the connection alive.
         if (normalized.type === "PING" || normalized.type === "ping") return;
-        console.log(`[SSE] onmessage: ${sessionId} type=${normalized.type}`, normalized);
         const queue = queueRef.current.get(sessionId) || [];
         queue.push(normalized);
         queueRef.current.set(sessionId, queue);
         setTick((t) => t + 1);
       } catch {
-        console.error(`[SSE] onmessage: ${sessionId} 解析失败`, ev.data);
+        console.error(`[SSE] onmessage: ${sessionId} 解析失败`);
         // Malformed payload — surface as a synthetic error event for the UI.
         const queue = queueRef.current.get(sessionId) || [];
         queue.push({
@@ -154,6 +203,8 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     };
 
     source.onerror = () => {
+      const current = connsRef.current.get(sessionId);
+      if (current !== entry) return;
       console.error(`[SSE] onerror: ${sessionId}, reconnectAttempt=${entry.reconnectAttempt + 1}`);
       if (entry.openWatchdog !== null) {
         window.clearTimeout(entry.openWatchdog);
@@ -162,6 +213,7 @@ export function SSEProvider({ children }: { children: ReactNode }) {
       setStatus(sessionId, "error");
       source.close();
       if (entry.manuallyClosed) return;
+      if (activeSessionRef.current !== sessionId) return;
       // Exponential backoff for auto-reconnect.
       entry.reconnectAttempt += 1;
       const delay = Math.min(
@@ -170,6 +222,9 @@ export function SSEProvider({ children }: { children: ReactNode }) {
       );
       console.log(`[SSE] reconnect: ${sessionId} in ${delay}ms`);
       entry.reconnectTimer = window.setTimeout(() => {
+        const stillCurrent = connsRef.current.get(sessionId);
+        if (stillCurrent !== entry) return;
+        if (activeSessionRef.current !== sessionId) return;
         entry.reconnectTimer = null;
         openConnection(sessionId);
       }, delay);
@@ -198,8 +253,13 @@ export function SSEProvider({ children }: { children: ReactNode }) {
     }
     entry.source.close();
     connsRef.current.delete(sessionId);
-    setStatus(sessionId, "idle");
-  }, [setStatus]);
+    removeStatus(sessionId);
+    // Clear pending events to prevent stale data from being processed
+    queueRef.current.delete(sessionId);
+    if (activeSessionRef.current === sessionId) {
+      activeSessionRef.current = null;
+    }
+  }, [removeStatus]);
 
   // On unmount or auth/sandbox change, tear down every connection.
   useEffect(() => {
@@ -215,23 +275,26 @@ export function SSEProvider({ children }: { children: ReactNode }) {
         entry.source.close();
       }
       connsRef.current.clear();
+      activeSessionRef.current = null;
+      queueRef.current.clear();
     };
   }, [isAuthReady, currentSandbox?.status]);
 
   // #106: bfcache / frozen-tab restore can leave an EventSource that looks
   // alive (readyState !== CLOSED) but whose onopen/onerror never fire again, so
   // the composer stays stuck on "connecting". On page restore or tab
-  // re-focus, force any non-open connection to rebuild. The browser-native
-  // `pageshow` (persisted) covers bfcache; `visibilitychange` covers the more
-  // common "switched away and back" case.
+  // re-focus, force the active session's connection to rebuild if stale.
+  // Single-connection policy: only revive the current active session.
   useEffect(() => {
     const revive = () => {
-      for (const [sessionId, entry] of connsRef.current) {
-        if (entry.manuallyClosed) continue;
-        if (entry.source.readyState === EventSource.OPEN) continue;
-        console.log(`[SSE] revive stale connection on restore: ${sessionId}`);
-        openConnection(sessionId);
-      }
+      const activeId = activeSessionRef.current;
+      if (!activeId) return;
+      const entry = connsRef.current.get(activeId);
+      if (!entry) return;
+      if (entry.manuallyClosed) return;
+      if (entry.source.readyState === EventSource.OPEN) return;
+      console.log(`[SSE] revive stale connection on restore: ${activeId}`);
+      openConnection(activeId);
     };
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) revive();

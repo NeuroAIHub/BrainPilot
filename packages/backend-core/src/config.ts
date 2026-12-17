@@ -11,6 +11,7 @@
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { sameProviderBaseUrl } from "./provider-destination.js";
 import type { ProviderApi, ProviderAdapter, ProviderContextWindow, HealthStatus, ModelHealth } from "@brainpilot/protocol";
 import { deriveProviderApi, EXAMPLE_MODEL } from "@brainpilot/protocol";
 
@@ -243,6 +244,12 @@ export async function createProfile(
   return profile;
 }
 
+export class ProviderBindingError extends Error {
+  constructor() {
+    super("Enter an API key for the new provider address or protocol.");
+  }
+}
+
 export async function updateProfile(
   dataDir: string,
   id: string,
@@ -251,7 +258,17 @@ export async function updateProfile(
   const file = await readProviders(dataDir);
   const profile = file.profiles.find((p) => p.id === id);
   if (!profile) return undefined;
-  // apiKey omitted in patch → keep existing (UI sends masked key, not the real one).
+  // Both settings routes edit this registry. A masked display value must
+  // neither replace a secret nor authorize carrying it to a different endpoint.
+  const key = patch.apiKey?.trim();
+  const replacement = key && !/^env:\$|\*{3,}|…|•{3,}/.test(key) ? key : undefined;
+  const currentApi = profile.api ?? deriveProviderApi(profile.adapter) ?? "anthropic-messages";
+  const nextApi = patch.api ?? profile.api ?? deriveProviderApi(patch.adapter ?? profile.adapter) ?? "anthropic-messages";
+  const changed = !sameProviderBaseUrl(profile.baseUrl, patch.baseUrl ?? profile.baseUrl) ||
+    currentApi !== nextApi;
+  if (changed && (profile.apiKey || profile.apiKeyEnv) && !replacement) {
+    throw new ProviderBindingError();
+  }
   const writable = profile as unknown as Record<string, unknown>;
   for (const k of ["name", "baseUrl", "api", "adapter", "models", "reasoningModels", "icon", "iconColor", "notes"] as const) {
     if (patch[k] !== undefined) writable[k] = patch[k];
@@ -265,8 +282,8 @@ export async function updateProfile(
   if (patch.models !== undefined && patch.reasoningModels === undefined) {
     profile.reasoningModels = [...patch.models];
   }
-  if (typeof patch.apiKey === "string" && patch.apiKey.length > 0) {
-    profile.apiKey = patch.apiKey;
+  if (replacement) {
+    profile.apiKey = replacement;
     // #65: the user is now intentionally persisting a key in Settings — drop the
     // env reference so the stored key (not the env var) is the source of truth.
     delete profile.apiKeyEnv;

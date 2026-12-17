@@ -1,3 +1,4 @@
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, it, expect, vi } from "vitest";
 
 // No jsdom/@testing-library in the monorepo (deps not installable here), so we
@@ -216,7 +217,7 @@ describe("SystemMessageBubble — 4 levels", () => {
 });
 
 describe("AskUserCard — structure", () => {
-  it("renders a record (options listed, no live inputs) when open", () => {
+  it("folds the pending question and its options, leaving only the composer interactive", () => {
     // #272: the card is a record only; interaction moved to the composer
     // takeover. Options are listed for context but there are no buttons/inputs.
     const html = renderToStaticMarkup(
@@ -232,10 +233,18 @@ describe("AskUserCard — structure", () => {
     expect(html).not.toContain("ask-user__input");
     expect(html).not.toContain("<button");
     expect(html).toContain("ask-user__pending");
-    expect(html).toContain("chat.ask.pending.withFreeText");
+    expect(html).toMatch(/^<details\b/);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    const summary = html.match(/<summary[^>]*>(.*?)<\/summary>/s)?.[1] ?? "";
+    expect(summary).toContain("chat.ask.title");
+    expect(summary).not.toContain("Pick");
+    expect(html.slice(html.indexOf("</summary>"))).toContain(">Pick<");
+    expect(html.match(/ask-user__option-record/g)).toHaveLength(2);
+    expect(html).toContain("chat.ask.pendingInComposer");
+    expect(html).not.toMatch(/<input|<textarea|role="listbox"/);
   });
 
-  it("uses option-only instructions when free text is disabled", () => {
+  it("keeps option-only questions read-only on replay and answers only in the composer", () => {
     const html = renderToStaticMarkup(
       <AskUserCard
         view={{
@@ -247,7 +256,15 @@ describe("AskUserCard — structure", () => {
         }}
       />,
     );
-    expect(html).toContain("chat.ask.pending.optionsOnly");
+    expect(html).toContain("chat.ask.pendingInComposer");
+    expect(html).not.toMatch(/<button|<input|<textarea|role="listbox"/);
+    const composer = renderToStaticMarkup(
+      <AskUserComposer view={{ requestId: "r-options", agent: "principal", question: "Pick", options: ["A", "B"], allowFreeText: false }} onSubmit={() => {}} />,
+    );
+    expect((html + composer).match(/role="listbox"/g)).toHaveLength(1);
+    expect(composer.match(/role="option"/g)).toHaveLength(2);
+    expect(composer).not.toContain("<input");
+    expect(composer.match(/class="ask-user-composer__submit"/g)).toHaveLength(1);
     expect(html).not.toContain("chat.ask.pending.withFreeText");
   });
 
@@ -256,6 +273,9 @@ describe("AskUserCard — structure", () => {
       <AskUserCard view={{ requestId: "r1", agent: "principal", question: "Pick", answer: "A" }} />,
     );
     expect(html).toContain("ask-user--answered");
+    expect(html).toContain("chat.ask.answered");
+    expect(html).toContain("&quot;answer&quot;:&quot;A&quot;");
+    expect(html).not.toMatch(/ask-user__pending|<button|<input|role="listbox"/);
     expect(html).not.toContain("ask-user__option-record");
   });
 
@@ -295,6 +315,29 @@ describe("AskUserCard — structure", () => {
 });
 
 describe("AskUserComposer — takeover picker (#272)", () => {
+  it("selects without sending, then sends only the confirmed answer", () => {
+    const submit = vi.fn();
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(<AskUserComposer
+        view={{ requestId: "choice", agent: "principal", question: "Pick", options: ["A", "B"], allowFreeText: false }}
+        onSubmit={submit}
+      />);
+    });
+    try {
+      const second = tree.root.findAllByProps({ role: "option" })[1];
+      act(() => second.props.onClick());
+      expect(second.props["aria-selected"]).toBe(true);
+      expect(submit).not.toHaveBeenCalled();
+      const confirm = tree.root.findByProps({ className: "ask-user-composer__submit" });
+      act(() => confirm.props.onClick());
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit).toHaveBeenCalledWith("choice", "B");
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
   it("renders numbered options + submit when options are present", () => {
     const html = renderToStaticMarkup(
       <AskUserComposer

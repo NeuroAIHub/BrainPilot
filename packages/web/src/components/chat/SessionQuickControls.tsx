@@ -131,10 +131,12 @@ export function SessionResourcesControl({
       <button
         aria-controls={open ? popupId : undefined}
         aria-expanded={open}
+        aria-label={t("chat.resources.button")}
         className={`session-quick-trigger ${open ? "is-active" : ""}`}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
+        title={t("chat.resources.button")}
         type="button"
       >
         <Boxes aria-hidden="true" size={16} />
@@ -230,10 +232,12 @@ export function SessionToolTogglesControl({
     <div className="session-tools-control" ref={rootRef}>
       <button
         aria-expanded={open}
+        aria-label={t("chat.resources.tools.button")}
         className={`session-quick-trigger ${open ? "is-active" : ""}`}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
         ref={triggerRef}
+        title={t("chat.resources.tools.button")}
         type="button"
       >
         <Wrench aria-hidden="true" size={15} />

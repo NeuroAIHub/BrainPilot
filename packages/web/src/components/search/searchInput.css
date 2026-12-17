@@ -1,0 +1,59 @@
+/* Search dialog input field enhancements */
+
+.search-dialog__header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-dialog__input {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  transition: border-color var(--ease-standard);
+}
+
+.search-dialog__input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.search-dialog__input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+/* The dialog renders its own labelled clear button; hide the browser's
+   built-in search cancel control so there is only one × and it is keyboard
+   reachable and localized. Scoped to this input only. */
+.search-dialog__input::-webkit-search-cancel-button,
+.search-dialog__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.search-dialog__clear {
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--ease-standard);
+}
+
+.search-dialog__clear:hover {
+  opacity: 0.8;
+}
+
+.search-dialog__clear:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}

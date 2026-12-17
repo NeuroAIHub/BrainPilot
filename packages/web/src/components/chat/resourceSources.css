@@ -1,0 +1,491 @@
+/* Session resource selector (inside the chat composer popover).
+   Scoped to .session-resources-panel so it never leaks into other dialogs. */
+
+.session-resources-panel {
+  display: flex;
+  flex: 1 1 auto;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--color-text);
+}
+
+.session-resources-panel .session-resources-panel__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 6px;
+}
+
+.session-resources-panel .session-resources-panel__header strong {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.session-resources-panel .session-resources-panel__close {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.session-resources-panel .session-resources-panel__close:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.session-resources-panel .session-resources-panel__close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.session-resources-panel .session-resources-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 14px 8px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.session-resources-panel .session-resources-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--color-border);
+  scrollbar-width: none;
+}
+
+.session-resources-panel .session-resources-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.session-resources-panel .session-resources-tabs button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 34px;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.session-resources-panel .session-resources-tabs button:hover {
+  color: var(--color-text);
+}
+
+.session-resources-panel .session-resources-tabs button.is-active {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.session-resources-panel .session-resources-tabs button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.session-resources-panel .session-resources-search {
+  display: flex;
+  flex: 0 0 auto;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 12px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-subtle);
+  padding: 0 9px;
+}
+
+.session-resources-panel .session-resources-search:focus-within {
+  border-color: var(--color-border-strong);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.session-resources-panel .session-resources-search input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.session-resources-panel .session-resources-search input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.session-resources-panel .session-resources-list {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  gap: 0;
+  overflow-y: auto;
+  padding: 2px 6px 8px;
+}
+
+.session-resources-panel .session-resource-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.session-resources-panel .session-resource-row + .session-resource-row {
+  border-top: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.session-resources-panel .session-resource-row:hover:not(.is-disabled) {
+  background: var(--color-hover);
+}
+
+.session-resources-panel .session-resource-row + .session-resource-row:hover:not(.is-disabled) {
+  border-top-color: transparent;
+}
+
+.session-resources-panel .session-resource-row.is-disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.session-resources-panel .session-resource-row.is-failed {
+  opacity: 1;
+}
+
+.session-resources-panel .session-resource-row input[type="checkbox"],
+.session-resources-panel .skill-group__item input[type="checkbox"] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.session-resources-panel .session-resource-row.is-disabled input[type="checkbox"],
+.session-resources-panel .skill-group__item.is-disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+
+.session-resources-panel .session-resource-row__text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.session-resources-panel .session-resource-row__name {
+  display: block;
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-resources-panel .session-resource-row__inline-source {
+  margin-left: 6px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.session-resources-panel .session-resource-row__text small {
+  overflow: hidden;
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-resources-panel .session-resource-row:hover .session-resource-row__name,
+.session-resources-panel .session-resource-row:focus-within .session-resource-row__name,
+.session-resources-panel .session-resource-row:focus-within .session-resource-row__text > small,
+.session-resources-panel .skill-group__summary:hover .skill-group__name,
+.session-resources-panel .skill-group__summary:focus-within .skill-group__name,
+.session-resources-panel .skill-group__item:hover .skill-group__item-label,
+.session-resources-panel .skill-group__item:focus-within .skill-group__item-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.session-resources-panel .session-resource-row__check {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.session-resources-panel .session-resource-row__unsupported-compact {
+  flex: none;
+  max-width: 140px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.session-resources-panel .session-resource-row__failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-danger);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.session-resources-panel .session-resource-row__failure-reason {
+  color: var(--color-text-muted);
+}
+
+.session-resources-panel .session-resource-row__status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-text-subtle);
+}
+
+.session-resources-panel .session-resource-row__status-dot.is-failed {
+  background: var(--color-danger);
+}
+
+.session-resources-panel .session-resource-row__connecting {
+  color: var(--color-text-subtle);
+}
+
+.session-resources-panel .session-resource-row__settings {
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.session-resources-panel .session-resource-row__settings:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-hover);
+}
+
+.session-resources-panel .session-resource-row__settings:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Grouped built-in skills sharing one definition */
+.session-resources-panel .skill-group {
+  margin: 2px 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.session-resources-panel .skill-group__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background 0.12s ease;
+}
+
+.session-resources-panel .skill-group__summary::-webkit-details-marker {
+  display: none;
+}
+
+.session-resources-panel .skill-group__summary:hover {
+  background: var(--color-hover);
+}
+
+.session-resources-panel .skill-group__name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-resources-panel .skill-group__selected-hint {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-accent);
+}
+
+.session-resources-panel .skill-group__meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-subtle);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.session-resources-panel .skill-group__content {
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.session-resources-panel .skill-group__description {
+  margin: 8px 0 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.session-resources-panel .skill-group__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.session-resources-panel .skill-group__item:hover:not(.is-disabled) {
+  background: var(--color-hover);
+}
+
+.session-resources-panel .skill-group__item.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.session-resources-panel .skill-group__item-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.session-resources-panel .session-resources-empty {
+  margin: 0;
+  padding: 20px 14px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.session-resources-panel .session-resources-panel__footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+  padding: 9px 14px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.session-resources-panel .session-resources-panel__footer span {
+  font-variant-numeric: tabular-nums;
+}
+
+.session-resources-panel .session-resources-panel__footer button {
+  height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 0 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.session-resources-panel .session-resources-panel__footer button:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+  background: var(--color-hover);
+}
+
+.session-resources-panel .session-resources-panel__footer button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.session-resources-panel .session-resources-panel__footer button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 400px) {
+  .session-resources-panel .session-resources-tabs {
+    padding: 0 6px;
+  }
+
+  .session-resources-panel .session-resources-tabs button {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .session-resources-panel .session-resource-row__inline-source {
+    display: block;
+    margin-top: 2px;
+    margin-left: 0;
+  }
+
+  .session-resources-panel .skill-group__meta {
+    font-size: 11px;
+  }
+}

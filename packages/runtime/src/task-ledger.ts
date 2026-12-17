@@ -231,7 +231,7 @@ export class TaskLedger {
     return notification;
   }
 
-  private async mutate<T>(fn: () => T): Promise<T> {
+  private async mutate<T>(fn: () => T, shouldPersist?: (value: T) => boolean): Promise<T> {
     let result!: T;
     let failure: unknown;
     this.operations = this.operations.then(async () => {
@@ -245,7 +245,7 @@ export class TaskLedger {
       };
       try {
         result = fn();
-        await this.persist();
+        if (!shouldPersist || shouldPersist(result)) await this.persist();
       } catch (err) {
         this.nextTaskSeq = before.nextTaskSeq;
         this.nextNotificationSeq = before.nextNotificationSeq;
@@ -376,10 +376,28 @@ export class TaskLedger {
    * handoff instruction. It does not abort the current turn.
    */
   async requestWrapUp(taskId: string): Promise<TaskRecord> {
+    const claim = await this.claimWrapUp(taskId);
+    if (!claim.accepted) throw new Error(`cannot wrap task ${taskId}: ${claim.reason}`);
+    return claim.task;
+  }
+
+  /** Serialize the generation check and first request with completion and resume. */
+  async claimWrapUp(taskId: string, expectedResumeCount?: number): Promise<
+    | { accepted: true; first: boolean; task: TaskRecord }
+    | { accepted: false; reason: "no_pending_task" | "already_completed" | "not_running" }
+  > {
     return this.mutate(() => {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
-      if (!task) throw new Error(`task not found: ${taskId}`);
-      if (task.status !== "pending") throw new Error(`task ${taskId} is ${task.status}`);
+      if (!task) return { accepted: false, reason: "no_pending_task" } as const;
+      if (task.status !== "pending") return { accepted: false, reason: "already_completed" } as const;
+      if ((expectedResumeCount !== undefined && (task.resume_count ?? 0) !== expectedResumeCount)
+        || task.interrupted_at !== undefined || this.isPaused(task.assigned_to)
+        || this.pendingAssignedTo(task.assigned_to)[0]?.id !== task.id) {
+        return { accepted: false, reason: "not_running" } as const;
+      }
+      if (task.wrap_up_requested) {
+        return { accepted: true, first: false, task: this.publicTask(task) } as const;
+      }
       task.wrap_up_requested = true;
       // Effectively "one step left": the budget bar must agree with what the
       // expert is about to do, and a later resume appends from this point.
@@ -389,8 +407,8 @@ export class TaskLedger {
       // Keep the final-turn injection unclaimed so the next turn is the wrap-up
       // step even if this request landed mid-run.
       delete task.final_step_notice_step;
-      return this.publicTask(task);
-    });
+      return { accepted: true, first: true, task: this.publicTask(task) } as const;
+    }, (result) => result.accepted && result.first);
   }
 
   /**

@@ -146,7 +146,6 @@ function HfSourceGroup({
         />
         <span>{t("settings.kb.useHfMirror")}</span>
       </label>
-      <p className="kb-field-hint">{t("settings.kb.useHfMirrorHint")}</p>
 
       <label className="settings-field kb-hf-group__token">
         <span>{t("settings.kb.env.hfToken")}</span>
@@ -539,9 +538,12 @@ function GuidedStepper({
   steps: Record<"files" | "preparing" | "ready" | "error", KbGuideStepState>;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
+  const normalSteps = ["files", "preparing", "ready"] as const;
+  const hasError = steps.error === "active";
+
   return (
     <ol className="kb-guide__steps" aria-label={t("settings.kb.guide.stepsAria")}>
-      {(["files", "preparing", "ready", "error"] as const).map((step, index) => (
+      {normalSteps.map((step, index) => (
         <li className={`kb-guide__step kb-guide__step--${steps[step]}`} key={step}>
           <span className="kb-guide__step-icon" aria-hidden>
             {steps[step] === "complete" ? <Check size={13} /> : index + 1}
@@ -549,6 +551,14 @@ function GuidedStepper({
           <span>{t(`settings.kb.guide.step.${step}`)}</span>
         </li>
       ))}
+      {hasError && (
+        <li className={`kb-guide__step kb-guide__step--${steps.error}`} key="error">
+          <span className="kb-guide__step-icon" aria-hidden>
+            <AlertTriangle size={13} />
+          </span>
+          <span>{t("settings.kb.guide.step.error")}</span>
+        </li>
+      )}
     </ol>
   );
 }
@@ -1356,8 +1366,7 @@ export function KnowledgeBasePanel() {
     <section className="settings-section">
       <div className="settings-section__header">
         <div>
-          <h3 className="kb-panel__title">
-            <Database size={20} aria-hidden />
+          <h3 className="settings-section__title">
             {t("settings.kb.title")}
           </h3>
         </div>
@@ -1488,7 +1497,6 @@ export function KnowledgeBasePanel() {
       <details className="kb-technical" ref={technicalRef}>
         <summary>
           <span>{t("settings.kb.guide.advancedTitle")}</span>
-          <small>{t("settings.kb.guide.advancedHint")}</small>
         </summary>
         <div className="kb-technical__body">
 
@@ -1728,7 +1736,6 @@ ${env.kbRoot}/.venv/bin/python ${env.kbRoot}/scripts/setup_models.py`}
               <option key={opt.id} value={opt.id}>{t(opt.labelKey)}</option>
             ))}
           </select>
-          <p className="kb-field-hint">{t("settings.kb.ocrPreset.hint")}</p>
         </label>
 
         {/* Base URL + model — visible once a preset is picked. Both are

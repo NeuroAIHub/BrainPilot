@@ -14,6 +14,7 @@ import {
   parseWorkspaceFileHref,
   type WorkspaceFileTarget,
 } from "./workspaceFileLink";
+import { WorkspacePlot } from "./WorkspacePlot";
 
 interface MarkdownMessageProps {
   content: string;
@@ -26,6 +27,36 @@ interface MarkdownMessageProps {
   cloudSandbox?: boolean;
   /** Translated warning label; the host passes the active locale. */
   sandboxLocalLabel?: string;
+  /**
+   * Host opt-in for inline workspace PNGs. Only set for finished assistant
+   * messages whose session matches the workspace file session.
+   */
+  showWorkspacePlots?: boolean;
+  /** Legacy flag; inline images are disabled while a message is streaming. */
+  streaming?: boolean;
+}
+
+const WORKSPACE_ROOT = "/workspace";
+
+// An href that addresses a managed file (workspace, session file route, or the
+// /data tree) must never be rewritten into a navigable app URL when it is
+// rendered as an image source.
+function isManagedHref(src: string | undefined): boolean {
+  const trimmed = src?.trim() ?? "";
+  return trimmed.startsWith(`${WORKSPACE_ROOT}/`)
+    || trimmed.startsWith("/sessions/")
+    || trimmed.startsWith("/data/");
+}
+
+// Only an explicit /workspace/ path that still normalises under /workspace and
+// names a PNG is eligible for inline rendering. Relative paths, deep links and
+// /data files are not current-workspace images.
+function inlineWorkspaceImagePath(src: string | undefined): string | null {
+  const trimmed = src?.trim();
+  if (!trimmed || !trimmed.startsWith(`${WORKSPACE_ROOT}/`)) return null;
+  const target = parseWorkspaceFileHref(trimmed);
+  if (!target || !target.path.startsWith(`${WORKSPACE_ROOT}/`)) return null;
+  return target.path.toLowerCase().endsWith(".png") ? target.path : null;
 }
 
 function MarkdownMessageImpl({
@@ -34,17 +65,29 @@ function MarkdownMessageImpl({
   onOpenWorkspaceFile,
   cloudSandbox = false,
   sandboxLocalLabel,
+  showWorkspacePlots = false,
+  streaming = false,
 }: MarkdownMessageProps) {
   const normalizedContent = normalizeMarkdownForRendering(content);
   const localAddressLabel = sandboxLocalLabel
     ?? translate(DEFAULT_LOCALE, "chat.link.sandboxLocal");
+
+  const canShowInlineImage = showWorkspacePlots
+    && !streaming
+    && !!workspaceFileSessionId
+    && !!onOpenWorkspaceFile;
 
   return (
     <div className="message-card__content">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: true }]]}
         rehypePlugins={[rehypeHighlight, rehypeKatex]}
-        urlTransform={(url) => {
+        urlTransform={(url, key) => {
+          // Image sources are never rewritten into navigation addresses: the
+          // img renderer decides whether the file can be loaded.
+          if (key === "src") {
+            return parseWorkspaceFileHref(url) ? url : defaultUrlTransform(url);
+          }
           const target = parseWorkspaceFileHref(url);
           if (!target) return defaultUrlTransform(url);
           return workspaceFileSessionId
@@ -82,6 +125,26 @@ function MarkdownMessageImpl({
                 ) : null}
               </>
             );
+          },
+          img: ({ src, alt, node: _node, ...props }) => {
+            if (isManagedHref(src)) {
+              const path = inlineWorkspaceImagePath(src);
+              if (canShowInlineImage && path && workspaceFileSessionId) {
+                return (
+                  <WorkspacePlot
+                    path={path}
+                    alt={alt || ""}
+                    sessionId={workspaceFileSessionId}
+                    onOpenWorkspaceFile={onOpenWorkspaceFile}
+                  />
+                );
+              }
+              // Streaming, user text, cross-session and /data images: show the
+              // description only and issue no request.
+              return <span className="markdown-image-alt">{alt || ""}</span>;
+            }
+
+            return <img {...props} src={src} alt={alt} />;
           },
         }}
       >

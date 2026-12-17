@@ -84,9 +84,9 @@ describe("final-copy 4f — required researcher-facing wording", () => {
     expect(en["settings.builtinTools.restartHint"]).not.toMatch(/\bbackend\b/i);
   });
 
-  it("uses 可信度 / Confidence without a second explanatory line", () => {
-    expect(zh["trace.node.confidence"]).toBe("可信度：{level}");
-    expect(en["trace.node.confidence"]).toContain("Confidence");
+  it("describes evidence support without a second explanatory line", () => {
+    expect(zh["trace.node.confidence"]).toBe("证据支持度：{level}");
+    expect(en["trace.node.confidence"]).toBe("Evidence support: {level}");
     expect(zh["trace.node.confidenceHint"]).toBe("");
     expect(en["trace.node.confidenceHint"]).toBe("");
   });
@@ -96,11 +96,11 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — rendered surfaces 
   it("renders the settings tools body without engineering words", () => {
     locale.current = loc;
     const text = userFacingText(renderToStaticMarkup(<BuiltinToolsSection />));
-    expect(text).toContain(loc === "zh-CN" ? "按关键词查找研究技能" : "Find research skills by keyword");
+    expect(text).toContain(loc === "zh-CN" ? "查找数据分析和实验流程" : "Find research skills by keyword");
     expect(text).not.toMatch(/后端|\bbackend\b/i);
   });
 
-  it("renders 可信度 with its explanation on the node detail", () => {
+  it("keeps the evidence level and its reason in the node detail", () => {
     locale.current = loc;
     const html = renderToStaticMarkup(
       <TraceNodeDetail
@@ -111,12 +111,13 @@ describe.each(["zh-CN", "en-US"] as const)("final-copy 4f — rendered surfaces 
     );
     const text = userFacingText(html);
     if (loc === "zh-CN") {
-      expect(text).toContain("可信度：高");
+      expect(text).toContain("证据支持度：高");
       expect(text).not.toContain("表示这一步的结论有多可靠");
     } else {
-      expect(text).toContain("Confidence: High");
+      expect(text).toContain("Evidence support: High");
       expect(text).not.toMatch(/how reliable/i);
     }
+    expect(text).toContain(confidenceNode.confidenceReason);
     expect(text).not.toMatch(/系统把握|System confidence/i);
   });
 });

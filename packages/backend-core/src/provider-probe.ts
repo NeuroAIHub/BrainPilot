@@ -6,6 +6,10 @@
  * generic GET /models connectivity check cannot detect.
  */
 import type { ProviderApi } from "@brainpilot/protocol";
+import {
+  DestinationError, postProbe, probeAddress, providerBaseUrl, sameProviderBaseUrl,
+  type ResolveAddresses,
+} from "./provider-destination.js";
 
 export type ProbeStatus = "healthy" | "unavailable" | "error";
 
@@ -22,14 +26,6 @@ export interface ProbeInput {
   model?: string;
   /** Legacy profiles may omit this; the historical default is Anthropic Messages. */
   api?: ProviderApi;
-}
-
-/** Strip absolute node_modules paths from any error text before surfacing it. */
-function redact(text: string): string {
-  return text
-    .replace(/(?:[A-Za-z]:)?(?:[\\/][^\s:]*)?node_modules[\\/][^\s)]*/g, "<path>")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** OpenAI SDK appends resource paths directly to the configured base URL. */
@@ -114,58 +110,69 @@ function buildRequest(input: ProbeInput): {
   }
 }
 
-/** Probe a provider with its selected wire protocol. Never throws. */
-export async function probeProvider(
-  input: ProbeInput,
-  opts: { fetchFn?: typeof fetch; timeoutMs?: number } = {},
-): Promise<ProbeResult> {
+interface ProbeOptions {
+  /** Test-only injection. Never supplied by the HTTP request. */
+  fetchFn?: typeof fetch;
+  resolve?: ResolveAddresses;
+  timeoutMs?: number;
+  /** Server-side configuration only. */
+  trustedBaseUrls?: readonly string[];
+}
+
+/** Probe the saved provider. Never reflect raw gateway, DNS or transport errors. */
+export async function probeProvider(input: ProbeInput, opts: ProbeOptions = {}): Promise<ProbeResult> {
   if (!input.baseUrl?.trim()) {
     return { status: "error", message: "No base URL configured for this provider." };
   }
+  if (!input.model?.trim()) return { status: "error", message: "No model configured for this provider." };
 
-  let request: ReturnType<typeof buildRequest>;
-  try {
-    request = buildRequest(input);
-  } catch (e) {
-    return { status: "error", message: redact((e as Error).message) };
-  }
-
-  const fetchFn = opts.fetchFn ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 5000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const signal = AbortSignal.timeout(timeoutMs);
   const startedAt = Date.now();
   try {
-    const response = await fetchFn(request.url, {
-      method: "POST",
-      headers: request.headers,
-      body: JSON.stringify(request.body),
-      signal: controller.signal,
-    });
-    const latencyMs = Date.now() - startedAt;
-    if (response.ok) return { status: "healthy", latencyMs };
-
-    let detail = "";
-    try {
-      detail = redact((await response.text()).slice(0, 300));
-    } catch {
-      // The status code still provides a useful error when the body is unreadable.
+    const base = providerBaseUrl(input.baseUrl);
+    if (base.href.includes("?") && (input.api !== "azure-openai-responses" ||
+        base.searchParams.size !== 1 || !base.searchParams.get("api-version"))) {
+      throw new DestinationError();
     }
-    const authHint =
-      response.status === 401 || response.status === 403 ? " Check the API key." : "";
-    return {
-      status: "error",
-      message: `Provider request failed (HTTP ${response.status}).${authHint}${detail ? ` ${detail}` : ""}`,
-      latencyMs,
+    const request = buildRequest({ ...input, baseUrl: base.href });
+    const url = new URL(request.url);
+    if (url.origin !== base.origin) throw new DestinationError();
+    const trusted = opts.trustedBaseUrls?.some((value) => sameProviderBaseUrl(value, input.baseUrl)) ?? false;
+    // The runtime client's injected fetch is only a unit-test seam here.
+    // Deployed servers must always use the address-pinned transport below.
+    const transport = process.env.NODE_ENV === "test" && opts.fetchFn !== globalThis.fetch
+      ? opts.fetchFn : undefined;
+    const send = async () => {
+      const target = await probeAddress(url, trusted, opts.resolve ?? (transport ? null : undefined));
+      signal.throwIfAborted();
+      const body = JSON.stringify(request.body);
+      if (transport) {
+        const response = await transport(url.href, {
+          method: "POST", headers: request.headers, body, signal, redirect: "error",
+        });
+        if (response.redirected) throw new DestinationError();
+        return response.status;
+      }
+      if (!target) throw new DestinationError();
+      return postProbe(url, target, request.headers, body, signal);
     };
+    // Bound resolution as well as transport. A late DNS answer must not send.
+    const status = await Promise.race([
+      send(),
+      new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+    ]);
+    const latencyMs = Date.now() - startedAt;
+    if (status >= 200 && status < 300) return { status: "healthy", latencyMs };
+    const hint = status === 401 || status === 403 ? " Check the API key."
+      : status === 404 ? " Check for a wrong endpoint or model." : "";
+    return { status: "error", message: `Provider request failed (HTTP ${status}).${hint}`, latencyMs };
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
-    const raw =
-      (err as Error)?.name === "AbortError"
-        ? `Timed out after ${timeoutMs}ms.`
-        : (err as Error)?.message ?? String(err);
-    return { status: "unavailable", message: redact(raw), latencyMs };
-  } finally {
-    clearTimeout(timer);
+    if (err instanceof DestinationError) return { status: "error", message: err.message, latencyMs };
+    const message = signal.aborted ? `Timed out after ${timeoutMs}ms.`
+      : err instanceof Error && /\bENOTFOUND\b/.test(err.message) ? "Provider host unavailable (ENOTFOUND)."
+      : "Provider connection failed.";
+    return { status: "unavailable", message, latencyMs };
   }
 }

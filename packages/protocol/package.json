@@ -1,6 +1,6 @@
 {
   "name": "@brainpilot/protocol",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "engines": {
     "node": ">=22"
   },

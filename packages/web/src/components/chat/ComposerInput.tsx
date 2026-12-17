@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ChangeEvent, ClipboardEvent, SyntheticEvent } from "react";
-import { useDraft } from "../../contexts/draftStore";
+import { useDraft, draftStore } from "../../contexts/draftStore";
 import { useT } from "../../i18n/useT";
 import { MentionPicker } from "./MentionPicker";
 import { offerClipboardImages } from "./clipboardImages";
@@ -15,6 +15,15 @@ import {
   type MentionQuery,
   type SourceStatus,
 } from "./mentionLogic";
+import {
+  composeDraftPayload,
+  splitDraftPayload,
+  useWorkspaceReferences,
+  workspaceReferenceStore,
+  type WorkspaceReference,
+} from "./workspaceReferences";
+import { FileText, X } from "lucide-react";
+import "./workspaceReferences.css";
 
 /**
  * D01: the placeholder no longer carries the whole `@` tutorial. The first
@@ -22,6 +31,9 @@ import {
  * per browser without touching the `@` feature itself.
  */
 const MENTION_HINT_SEEN_KEY = "brainpilot.mention-hint.seen.v1";
+
+/** Stable empty list for draft payloads that carry no usable reference suffix. */
+const NO_REFERENCES: readonly WorkspaceReference[] = [];
 
 export type MentionSources = {
   plugins: SourceStatus<MentionPlugin>;
@@ -62,9 +74,21 @@ export function ComposerInput({
   onPasteImages,
 }: ComposerInputProps) {
   const t = useT();
-  const [draft, setDraft] = useDraft(sessionId);
+  const [draftPayload, setDraftPayload] = useDraft(sessionId);
+  const [workspaceRefs, removeWorkspaceRef] = useWorkspaceReferences(sessionId);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listboxId = useId();
+
+  /**
+   * The payload is `body + "\n" + referenceSuffix`. Only an exact suffix match
+   * is split apart; on mismatch the whole payload is the body and the stored
+   * references are not shown, so no user text can be hidden behind a chip.
+   */
+  const { body: draftBody, matched: referencesMatch } = useMemo(
+    () => splitDraftPayload(draftPayload, workspaceRefs),
+    [draftPayload, workspaceRefs],
+  );
+  const activeReferences = referencesMatch ? workspaceRefs : NO_REFERENCES;
 
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -170,12 +194,31 @@ export function ComposerInput({
     textarea.style.height = `${textarea.scrollHeight}px`;
   };
 
-  // Resize on draft change (covers store-driven updates: slash menu /
+  // Resize on body change (covers store-driven updates: slash menu /
   // suggestions / switching sessions) and initial mount with a pre-existing
   // draft (e.g. user typed, switched tabs, switched back).
   useEffect(() => {
     autoResize();
-  }, [draft]);
+  }, [draftBody]);
+
+  /**
+   * A payload that does not end with the exact reference suffix cannot be
+   * attributed to the chips (legacy storage, a suggestion rewrote the draft, a
+   * manual clear). The full text stays visible; the stale metadata is retired
+   * on the next tick so a same-handler payload + metadata hand-off settles
+   * first and is never mistaken for a mismatch.
+   */
+  useEffect(() => {
+    if (!sessionId || referencesMatch || workspaceRefs.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const refs = workspaceReferenceStore.get(sessionId);
+      if (refs.length === 0) return;
+      if (!splitDraftPayload(draftStore.get(sessionId), refs).matched) {
+        workspaceReferenceStore.clear(sessionId);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [sessionId, referencesMatch, workspaceRefs]);
 
   const syncMentionFromCaret = (text: string, caret: number) => {
     if (!mentionSources) {
@@ -203,7 +246,9 @@ export function ComposerInput({
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value;
-    setDraft(value);
+    // The textarea only ever shows the body; the reference suffix is rebuilt
+    // verbatim so typing can never duplicate or rewrite it.
+    setDraftPayload(composeDraftPayload(value, activeReferences));
     autoResize();
     syncMentionFromCaret(value, event.target.selectionStart ?? value.length);
   };
@@ -217,8 +262,8 @@ export function ComposerInput({
     if (!mention || !sessionId) return;
     const item = items[index];
     if (!item || !item.selectable) return;
-    const { text, caret } = applyMention(draft, mention, item.insertion);
-    setDraft(text);
+    const { text, caret } = applyMention(draftBody, mention, item.insertion);
+    setDraftPayload(composeDraftPayload(text, activeReferences));
     setMention(null);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -286,6 +331,24 @@ export function ComposerInput({
     if (offerClipboardImages(event.clipboardData, onPasteImages)) event.preventDefault();
   };
 
+  const removeReference = (path: string) => {
+    if (!sessionId || !referencesMatch) return;
+    // Rebuild only this session's payload from the untouched body plus the
+    // remaining references. Nothing is searched, replaced, trimmed or collapsed
+    // in the user's text.
+    const remaining = workspaceRefs.filter((ref) => ref.path !== path);
+    setDraftPayload(composeDraftPayload(draftBody, remaining));
+    removeWorkspaceRef(path);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const caret = el.value.length;
+      el.setSelectionRange(caret, caret);
+      autoResize();
+    });
+  };
+
   const activeOptionId =
     menuOpen && activeIndex >= 0 && items[activeIndex]
       ? `${listboxId}-${activeIndex}`
@@ -296,11 +359,38 @@ export function ComposerInput({
       <label className="sr-only" htmlFor="prompt-input">
         {ariaLabel}
       </label>
+      {activeReferences.length > 0 ? (
+        <div className="workspace-references" role="group" aria-label={t("chat.workspaceReferences.label")}>
+          {activeReferences.map((ref) => (
+            <span
+              className="workspace-reference-chip"
+              key={ref.path}
+              title={`${t("chat.workspaceReferences.tooltip")} ${ref.path}`}
+            >
+              <FileText size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span className="workspace-reference-chip__label">
+                {t("chat.workspaceReferences.prefix")} {ref.displayName}
+              </span>
+              <button
+                type="button"
+                className="workspace-reference-chip__remove"
+                aria-label={t("chat.workspaceReferences.remove", { name: ref.displayName })}
+                onClick={() => removeReference(ref.path)}
+              >
+                <X size={14} strokeWidth={1.75} />
+              </button>
+            </span>
+          ))}
+          <span className="workspace-references__hint">
+            {t("chat.workspaceReferences.hint")}
+          </span>
+        </div>
+      ) : null}
       <textarea
         ref={textareaRef}
         id="prompt-input"
         rows={1}
-        value={draft}
+        value={draftBody}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}

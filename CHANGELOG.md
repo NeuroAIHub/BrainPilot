@@ -3,7 +3,23 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
-## [0.3.1] - Unreleased
+## [0.3.3] - Unreleased
+
+[Release notes · 中文 / English](release-notes/v0.3.3.md)
+
+This preview includes changes prepared for 0.3.2, which was not released separately. The latest stable release remains 0.3.1.
+
+- Check a paired plot against the [synthetic CSV](assets/readme/033/paired-example.csv) and [example figure](assets/readme/033/theta-example.png). Three mice in group B contribute baseline values and two contribute paired changes. The follow-up for B03 is missing.
+- Hover over the message-box icons to identify an action. **Attach file** uploads a local file. **Reference** includes an existing workspace path with a question. Removing a reference keeps the original file. Search for a step or filename, fit the graph to the view and zoom in to read the selected step.
+- In **Resources**, leaving a category empty keeps its available scope. A selection narrows only that category for this conversation. It cannot enable an unconfigured service. Datasets are listed for reference and cannot be selected per conversation. For local paper searches, check that retrieval is enabled and the index is ready.
+- Conversations created in this version keep the model service and model chosen when they were created, even after you change the default.
+- Expand one activity row per turn to inspect each assistant’s actions. Questions and errors stay visible. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence.
+- Compare automated review records with the current plan. Open linked reports or read the original replies. Report numbers and draft numbers are independent. An earlier pass does not establish that a revision has been reviewed.
+- If a model rejects a tool name, **Switch model** carries the question into a new draft for you to send. Long or incompatible external tool names get short aliases. Calls still reach the original tools, and existing records stay intact. Support varies by provider.
+- Returning to a conversation refreshes its history. A timeout preserves the draft when delivery is uncertain. Check the queue before retrying. Duplicate protection for an unchanged retry on the same page does not extend to retyping after refresh or sending from another tab.
+- Re-enter a service key after changing its address or protocol. Administrators specify private model endpoints. File links respect access restrictions.
+
+## [0.3.1] - 2026-12-15
 
 - Choose knowledge bases, analysis skills, and external tools for each conversation in **Resources**. External tools show their connection state and failure reason.
 - While an expert is working, use **Deliver now** to see what is done, what is still missing, and a suggested next step. Select **Continue** to resume with the same expert, and completed results stay in a collapsed card.
@@ -13,9 +29,13 @@ history, follow the comparison links for each version.
 
 ### Packaging and upgrade
 
-- After publication, install or upgrade directly with `npm install -g @brainpilot/app@0.3.1`, then restart with the same data and knowledge-base roots. You do not need to install 0.3.0 first. Ordinary users install only `@brainpilot/app`.
-- The release covers 13 public npm packages and matching CPU and GPU sandbox images. Docker sandbox images are runtime sandboxes for the BrainPilot main process or a hosted cloud layer, not standalone web applications. Use matching 0.3.1 images. Cloud is released separately.
+- Install or upgrade directly with `npm install -g @brainpilot/app@0.3.1`, then restart with the same data and knowledge-base roots. You do not need to install 0.3.0 first. Ordinary users install only `@brainpilot/app`.
+- This release includes 13 public npm packages and matching CPU and GPU sandbox images. Docker sandbox images are runtime sandboxes for the BrainPilot main process or a hosted cloud layer, not standalone web applications. Use matching 0.3.1 images. Cloud is released separately.
 - Plugin manifests declare compatibility with BrainPilot `>=0.3.1 <0.4.0`.
+
+### Preview note
+
+The first time a hosted sandbox starts, **Resources** may show no skills. Once the workspace is ready, refresh the page and open **Resources** again. See the [verification notes](release-notes/v0.3.1.md#release-verification) for the tested setup.
 
 ### Maintainer details
 
@@ -306,7 +326,8 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
-[0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...codex/brainpilot-031
+[0.3.3]: release-notes/v0.3.3.md
+[0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5
 [0.2.3]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.1...v0.2.2

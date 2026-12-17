@@ -8,6 +8,12 @@ description: Audit scientific implementation, exported-model equivalence, depend
 Inspect existing files and test outputs read-only. Do not execute the scientific
 pipeline or manufacture missing validation evidence.
 
+For saved scripts and figures, match the producer's successful command and
+inputs to the final saved revision after the last fix. Check the regenerated
+files open and match the stated quantities, denominators, axes and labels.
+An inline workaround or run of a prior version leaves reproducibility
+`unverified`. Request missing evidence from the producer through PI.
+
 ## Checks
 
 1. Trace critical values across data loading, preprocessing, fitting, export, and

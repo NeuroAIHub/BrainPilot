@@ -1,0 +1,203 @@
+/* Analytics tab: research-focused display with token bar charts */
+.agent-analytics {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.agent-analytics__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 20px;
+  color: var(--color-text-muted);
+}
+
+.agent-analytics__chart {
+  display: grid;
+  gap: 12px;
+}
+
+.agent-analytics__chart-title {
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.agent-analytics__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.agent-analytics__token-total {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-analytics__token-chart {
+  display: grid;
+  gap: 8px;
+}
+
+.agent-analytics__token-bars {
+  display: grid;
+  gap: 16px;
+}
+
+.agent-analytics__token-bar-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.agent-analytics__token-bar-name {
+  font-size: 13px;
+  color: var(--color-text);
+  line-height: 1.3;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.agent-analytics__token-bar-tracks {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-analytics__token-bar-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 50px;
+  gap: 8px;
+  align-items: center;
+  min-height: 18px;
+}
+
+.agent-analytics__token-bar-fill {
+  height: 8px;
+  border-radius: 2px;
+  min-width: 0;
+  transition: width 200ms ease;
+}
+
+.agent-analytics__token-bar-fill--input {
+  background: linear-gradient(to right, var(--color-info) 75%, var(--color-info) 90%);
+  opacity: 0.85;
+}
+
+.agent-analytics__token-bar-fill--output {
+  background: linear-gradient(to right, var(--color-success) 75%, var(--color-success) 90%);
+  opacity: 0.85;
+}
+
+.agent-analytics__token-bar-value {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agent-analytics__svg {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  overflow: visible;
+}
+
+.agent-analytics__bar-label {
+  fill: var(--color-text);
+  font-size: 11px;
+  dominant-baseline: middle;
+}
+
+.agent-analytics__bar-value {
+  fill: var(--color-text-muted);
+  font-size: 10px;
+  dominant-baseline: middle;
+}
+
+.agent-analytics__legend {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.agent-analytics__legend--top {
+  margin-bottom: 8px;
+}
+
+.agent-analytics__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-analytics__legend-swatch {
+  width: 16px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.agent-analytics__legend-swatch--input {
+  background: linear-gradient(to right, var(--color-info) 75%, var(--color-info) 90%);
+  opacity: 0.85;
+}
+
+.agent-analytics__legend-swatch--output {
+  background: linear-gradient(to right, var(--color-success) 75%, var(--color-success) 90%);
+  opacity: 0.85;
+}
+
+.agent-analytics__diagnostics {
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.agent-analytics__diagnostics-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  transition: background var(--ease-standard), color var(--ease-standard);
+}
+
+.agent-analytics__diagnostics-summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-analytics__diagnostics-summary:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.agent-analytics__diagnostics-summary svg {
+  transition: transform 120ms ease;
+}
+
+.agent-analytics__diagnostics[open] .agent-analytics__diagnostics-summary svg {
+  transform: rotate(180deg);
+}
+
+.agent-analytics__diagnostics-content {
+  display: grid;
+  gap: 20px;
+  padding-top: 12px;
+}

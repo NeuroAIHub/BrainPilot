@@ -30,6 +30,7 @@ import { makeTaskContextExt } from "./extensions/task-context.js";
 import { makeRouterSkillGuardExt } from "./extensions/router-skill-guard.js";
 import { makeManagedPathGuardExt } from "./extensions/managed-path-guard.js";
 import { makeOpenAiToolSchemaCompatExt } from "./extensions/openai-tool-schema-compat.js";
+import { makeMcpHistoryExt, needsMcpHistoryProjection } from "./mcp-tool-names.js";
 import { makeAzureResponsesStatelessExt } from "./extensions/azure-responses-stateless.js";
 import { makePrincipalWorkflowGuardExt } from "./extensions/principal-workflow-guard.js";
 import { makeCompatHooksExt } from "./compat-hooks.js";
@@ -203,6 +204,10 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
       }),
     );
   }
+  const sessionManager = SessionManager.open(params.historyPath);
+  if (needsMcpHistoryProjection(sessionManager)) {
+    extensionFactories.push(makeMcpHistoryExt(params.allowedToolNames));
+  }
   // #452: keep this LAST. Pi has already combined built-in, custom, MCP, and
   // extension tools when before_provider_request runs, so one final rewrite
   // fixes every active tool source without changing their canonical schemas.
@@ -231,7 +236,7 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
     customTools,
     resourceLoader,
     settingsManager,
-    sessionManager: SessionManager.open(params.historyPath),
+    sessionManager,
     thinkingLevel: params.thinkingLevel,
     ...(model ? { model } : {}),
     ...(modelRuntime ? { modelRuntime } : {}),
@@ -456,6 +461,7 @@ function adaptTool(defineTool: PiSdk["defineTool"], tool: SystemTool): unknown {
     label: tool.name,
     description: tool.description,
     parameters: tool.parameters,
+    ...(tool.prepareArguments ? { prepareArguments: tool.prepareArguments } : {}),
     execute: async (_toolCallId: string, params: Record<string, unknown>) => {
       const res = await tool.execute(params ?? {});
       // Pi's AgentToolResult has NO `isError`; failures are signalled by
@@ -760,9 +766,13 @@ interface PiSdk {
     label: string;
     description: string;
     parameters: Record<string, unknown>;
+    prepareArguments?: (input: unknown) => unknown;
     execute: (toolCallId: string, params: Record<string, unknown>) => Promise<unknown>;
   }): unknown;
-  SessionManager: { open(path: string): unknown; inMemory(cwd?: string): unknown };
+  SessionManager: {
+    open(path: string): Parameters<typeof needsMcpHistoryProjection>[0];
+    inMemory(cwd?: string): unknown;
+  };
   SettingsManager: {
     create(
       cwd: string,

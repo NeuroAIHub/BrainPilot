@@ -48,6 +48,9 @@ import {
 import { FilePreviewView, PreviewSource } from "./FilePreviewView";
 import { PluginPreviewHost } from "./PluginPreviewHost";
 import { matchEnabledPreviewer, type EnabledPreviewer } from "./previewerRegistry";
+import { ReviewNotice } from "./ReviewNotice";
+import "./fileFeedback.css";
+import "./workspace-panels.css";
 
 /** #305: in-flight persistent-library upload state for the progress row. */
 type DataUploadState = {
@@ -121,6 +124,31 @@ const MAX_FILE_SIDEBAR_WIDTH = 680;
 const MIN_PREVIEW_WIDTH = 360;
 const MAX_PREVIEW_WIDTH = 900;
 const DEFAULT_PREVIEW_WIDTH = 560;
+
+/**
+ * Below this width the tree and a readable preview cannot share the row: the
+ * preview takes over the files column and the tree steps aside until the
+ * user returns to it. Must stay in sync with the matching media query in
+ * fileFeedback.css.
+ */
+const COMPACT_PREVIEW_QUERY = "(max-width: 1199px)";
+
+function useCompactPreviewLayout(): boolean {
+  const [isCompact, setIsCompact] = useState(
+    () => typeof window !== "undefined"
+      && typeof window.matchMedia === "function"
+      && window.matchMedia(COMPACT_PREVIEW_QUERY).matches,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(COMPACT_PREVIEW_QUERY);
+    const apply = () => setIsCompact(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
+  return isCompact;
+}
 
 // #257: the panel shows TWO addressable roots as distinct top-level nodes —
 // the per-session workspace (`/workspace`) and the shared cross-session
@@ -211,16 +239,24 @@ function prunePathsUnder(paths: Set<string>, deleted: string): Set<string> {
 }
 
 function FileIcon({ node }: { node: FileNode }) {
+  const iconSize = 16;
+  const iconStroke = 1.75;
   if (node.type === "folder" || node.type === "symlink") {
-    return <Folder size={16} />;
+    return <Folder size={iconSize} strokeWidth={iconStroke} />;
   }
-  if (/\.(md|txt|py|yaml|yml|csv|json|ts|tsx|js|jsx)$/i.test(node.name)) {
-    return <FileText size={16} />;
+  if (/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(node.name)) {
+    return <FileImage size={iconSize} strokeWidth={iconStroke} />;
   }
-  if (/\.(svg|png|jpg|jpeg|gif|webp)$/i.test(node.name)) {
-    return <FileImage size={16} />;
+  if (/\.(md|txt)$/i.test(node.name)) {
+    return <FileText size={iconSize} strokeWidth={iconStroke} />;
   }
-  return <File size={16} />;
+  if (/\.(csv|json|yaml|yml)$/i.test(node.name)) {
+    return <Database size={iconSize} strokeWidth={iconStroke} />;
+  }
+  if (/\.(py|ts|tsx|js|jsx)$/i.test(node.name)) {
+    return <Package size={iconSize} strokeWidth={iconStroke} />;
+  }
+  return <File size={iconSize} strokeWidth={iconStroke} />;
 }
 
 function sortNodes(nodes: FileNode[]): FileNode[] {
@@ -272,7 +308,8 @@ export function FileSidebar({
   width,
 }: FileSidebarProps) {
   const { currentSandbox } = useSandbox();
-  const { currentSession, messages } = useSessions();
+  // `tasks` is the current session's ledger only; older hosts may not provide it.
+  const { currentSession, messages, tasks } = useSessions();
   // The runtime always addresses a workspace by session id (workspaces/<sid>/),
   // never by container id — in both local and remote mode. A container can host
   // several sessions, and the file tree shows the *current session's* workspace.
@@ -304,6 +341,14 @@ export function FileSidebar({
   const [isDeletingSelection, setIsDeletingSelection] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPreviewMaximized, setIsPreviewMaximized] = useState(false);
+  // Compact layout (≤1199px): the preview occupies the files column. Stowing
+  // it brings the tree back *with* its selection and expansion intact; on a
+  // wide viewport closing the preview keeps the established deselect behavior.
+  const isCompactPreview = useCompactPreviewLayout();
+  const [isPreviewStowed, setIsPreviewStowed] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const previewPanelRef = useRef<HTMLElement | null>(null);
+  const previewWasVisibleRef = useRef(false);
   const [restoreNotice, setRestoreNotice] = useState<WorkspaceRestoreNotice | null>(null);
   const handledRestoreRef = useRef<{ restoreKey: string | null; paths: Set<string> }>({
     restoreKey: null,
@@ -397,6 +442,7 @@ export function FileSidebar({
       setEditError(null);
       setConflictContent(null);
       setSelectedDownloadPaths(new Set());
+      setIsPreviewStowed(false);
     }
   }, [currentSandbox?.status, isOpen, sandboxId, setSelection]);
 
@@ -671,8 +717,37 @@ export function FileSidebar({
       setEditError(null);
       setConflictContent(null);
       setIsPreviewMaximized(false);
+      setIsPreviewStowed(false);
     }
   }, [currentSandbox?.status, isOpen, loadDirectory, setSelection]);
+
+  const previewVisible = Boolean(isOpen && selectedFile && !isPreviewStowed);
+
+  // Leaving the compact layout restores the regular desktop overlay behavior.
+  useEffect(() => {
+    if (!isCompactPreview) setIsPreviewStowed(false);
+  }, [isCompactPreview]);
+
+  // Keyboard continuity: in the compact layout the tree is hidden while the
+  // preview replaces its column, so move focus into the preview when it opens
+  // and back to the selected file row when the tree returns.
+  useLayoutEffect(() => {
+    const wasVisible = previewWasVisibleRef.current;
+    previewWasVisibleRef.current = previewVisible;
+    if (!isCompactPreview) return;
+    if (previewVisible && !wasVisible) {
+      previewPanelRef.current?.focus();
+      return;
+    }
+    // Only hand focus back to the tree while the pane itself stays open;
+    // closing the whole pane must not park focus in a hidden sidebar.
+    if (!previewVisible && wasVisible && isOpen) {
+      const target = sidebarRef.current?.querySelector<HTMLElement>(
+        ".file-row.is-selected .file-row__open",
+      ) ?? sidebarRef.current?.querySelector<HTMLElement>(".file-tier__toggle");
+      target?.focus();
+    }
+  }, [isCompactPreview, isOpen, previewVisible]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -1022,6 +1097,40 @@ export function FileSidebar({
   }, [isDirty, t]);
 
   /**
+   * Compact layout only: put the preview aside and bring the tree back with
+   * its selection, expansion and scroll intact. Nothing is deselected, so the
+   * same row reopens the preview and the address bar stays truthful.
+   */
+  const stowPreview = () => {
+    if (!confirmDiscard()) return;
+    setIsPreviewMaximized(false);
+    setIsPreviewStowed(true);
+  };
+
+  /**
+   * Closing in the compact layout returns to the tree *without* dropping the
+   * selection; on a wide viewport the established close (deselect + clear the
+   * location) is unchanged.
+   */
+  const closePreview = () => {
+    if (!confirmDiscard()) return;
+    if (isCompactPreview) {
+      setIsPreviewMaximized(false);
+      setIsPreviewStowed(true);
+      return;
+    }
+    beginSelectionRequest();
+    onSelectionLocationChange?.(null);
+    setSelection(null);
+    setSelectedContent(null);
+    setDraftContent("");
+    setIsEditing(false);
+    setEditError(null);
+    setConflictContent(null);
+    setIsPreviewMaximized(false);
+  };
+
+  /**
    * `discardConfirmed`: the caller already ran the unsaved-changes prompt.
    * `publishLocation`: report the new selection to the host so it can update the
    * URL. Off for a link-driven open, whose URL the host wrote before asking.
@@ -1030,9 +1139,12 @@ export function FileSidebar({
 
   const selectFile = async (node: FileNode, line?: number, options: SelectFileOptions = {}) => {
     const { discardConfirmed = false, publishLocation = true } = options;
-    if (node.path === selectedPath) {
+    const isSamePath = node.path === selectedPath;
+    if (isSamePath) {
       // Re-selecting the open file keeps whatever line target it already has
       // (a plain tree click carries none), so a deep link's line is not lost.
+      // In the compact layout it also reopens a preview stowed for the tree.
+      setIsPreviewStowed(false);
       if (line !== undefined) setRequestedLine(line);
       if (publishLocation) {
         onSelectionLocationChange?.({ path: node.path, line: line ?? requestedLine });
@@ -1042,6 +1154,7 @@ export function FileSidebar({
     if (!discardConfirmed && !confirmDiscard()) return;
     const seq = beginSelectionRequest();
     setSelection(node.path);
+    setIsPreviewStowed(false);
     setSelectedContent(null);
     setDraftContent("");
     setIsEditing(false);
@@ -1154,6 +1267,26 @@ export function FileSidebar({
    * inline error) only apply while that exact selection (session, file,
    * selection generation) is still on screen.
    */
+  const retryLoadSelectedFile = useCallback(() => {
+    if (!sandboxId || !selectedFile) return;
+    const seq = selectionRequestRef.current;
+    setEditError(null);
+    const kind = getPreviewKind(selectedFile.name);
+
+    if (kind === "text" && selectedFile.size <= ONE_MB) {
+      void api.sandbox.readFile(sandboxId, selectedFile.path)
+        .then((loaded) => {
+          if (!isLatestSelectionRequest(seq)) return;
+          setSelectedContent(loaded);
+          setDraftContent(loaded.content);
+        })
+        .catch((err) => {
+          if (!isLatestSelectionRequest(seq)) return;
+          setEditError(err instanceof Error ? err.message : t("files.error.previewFailed"));
+        });
+    }
+  }, [sandboxId, selectedFile, isLatestSelectionRequest, t]);
+
   const saveSelectedFile = async (force = false) => {
     if (!sandboxId || !selectedFile || !selectedContent || !isInlineEditable(selectedFile.name)) return;
     // Reject a duplicate for this file before React can disable the button.
@@ -1346,7 +1479,12 @@ export function FileSidebar({
 
   return (
     <>
-      <aside aria-hidden={!isOpen} aria-label={t("files.aria.sidebar")} className={`file-sidebar ${isOpen ? "is-open" : ""}`}>
+      <aside
+        aria-hidden={!isOpen || (isCompactPreview && previewVisible)}
+        aria-label={t("files.aria.sidebar")}
+        className={`file-sidebar ${isOpen ? "is-open" : ""}`}
+        ref={sidebarRef}
+      >
         <div
           aria-label={t("files.aria.resizeSidebar")}
           className="file-sidebar__resize-handle"
@@ -1456,7 +1594,7 @@ export function FileSidebar({
         conflictContent={conflictContent}
         draftContent={draftContent}
         editError={editError}
-        file={isOpen ? selectedFile : null}
+        file={isOpen && !isPreviewStowed ? selectedFile : null}
         isDirty={isDirty}
         isEditing={isEditing}
         isMaximized={isPreviewMaximized}
@@ -1468,20 +1606,10 @@ export function FileSidebar({
             ? restoreNotice
             : null
         }
-        onClose={() => {
-          // A canceled discard prompt must leave every bit of state — including
-          // the URL and the in-flight read guard — exactly as it was.
-          if (!confirmDiscard()) return;
-          beginSelectionRequest();
-          onSelectionLocationChange?.(null);
-          setSelection(null);
-          setSelectedContent(null);
-          setDraftContent("");
-          setIsEditing(false);
-          setEditError(null);
-          setConflictContent(null);
-          setIsPreviewMaximized(false);
-        }}
+        compact={isCompactPreview}
+        onClose={closePreview}
+        onShowTree={stowPreview}
+        panelRef={previewPanelRef}
         onDraftChange={setDraftContent}
         onEdit={() => setIsEditing(true)}
         onPreview={() => setIsEditing(false)}
@@ -1493,8 +1621,12 @@ export function FileSidebar({
           setConflictContent(null);
           setEditError(null);
         }}
+        onRetry={retryLoadSelectedFile}
         onSave={(force) => void saveSelectedFile(force)}
         onUseInConversation={onUseInConversation && selectedFile ? useSelectedFileInConversation : undefined}
+        // Review notes belong to a real session's own workspace: no session
+        // (draft / local sandbox fallback) means no ledger to speak for the file.
+        reviewTasks={currentSession ? tasks ?? [] : null}
         sandboxId={sandboxId}
         toDisplayPath={toDisplayPath}
         onToggleMaximize={() => setIsPreviewMaximized((current) => !current)}
@@ -1516,14 +1648,19 @@ function FilePreviewPanel({
   requestedLine,
   restoreRequest,
   restoreNotice,
+  compact,
   onClose,
+  onShowTree,
+  panelRef,
   onDraftChange,
   onEdit,
   onPreview,
   onRestoreReloaded,
   onReloadConflict,
+  onRetry,
   onSave,
   onUseInConversation,
+  reviewTasks,
   sandboxId,
   toDisplayPath,
   onToggleMaximize,
@@ -1540,14 +1677,22 @@ function FilePreviewPanel({
   requestedLine?: number;
   restoreRequest: WorkspaceRestorePreviewRequest | null;
   restoreNotice: WorkspaceRestoreNotice | null;
+  /** Narrow layout: preview owns the files column; show the return controls. */
+  compact: boolean;
   onClose: () => void;
+  /** Return to the tree while keeping the selection (compact layout). */
+  onShowTree: () => void;
+  panelRef: React.RefObject<HTMLElement>;
   onDraftChange: (content: string) => void;
   onEdit: () => void;
   onPreview: () => void;
   onRestoreReloaded: (request: WorkspaceRestorePreviewRequest) => void;
   onReloadConflict: () => void;
+  onRetry: () => void;
   onSave: (force: boolean) => void;
   onUseInConversation?: () => void;
+  /** Current session's task ledger, or null when no session owns the file. */
+  reviewTasks: React.ComponentProps<typeof ReviewNotice>["tasks"];
   sandboxId: string | null;
   toDisplayPath: (virtualPath: string) => string;
   onToggleMaximize: () => void;
@@ -1558,6 +1703,8 @@ function FilePreviewPanel({
   const [isResizingPreview, setIsResizingPreview] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [blobError, setBlobError] = useState<string | null>(null);
+  const [blobRetry, setBlobRetry] = useState(0);
+  const retryLoadBlob = () => setBlobRetry(n => n + 1);
   const [isDownloading, setIsDownloading] = useState(false);
   const [enabledPreviewers, setEnabledPreviewers] = useState<EnabledPreviewer[]>([]);
   const previewResizeStartRef = useRef<{ pointerX: number; width: number } | null>(null);
@@ -1638,7 +1785,7 @@ function FilePreviewPanel({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [onRestoreReloaded, pluginPreviewer, previewKind, previewLoadKey, sandboxId]);
+  }, [blobRetry, file, onRestoreReloaded, pluginPreviewer, previewKind, previewLoadKey, restoreRequest, sandboxId, t]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -1684,7 +1831,28 @@ function FilePreviewPanel({
           ? { kind: "download" }
           : file.size > ONE_MB
             ? { kind: "tooLarge" }
-            : { kind: "text", text: content?.content ?? t("files.preview.loading") };
+            : content
+              ? { kind: "text", text: content.content }
+              : editError
+                ? { kind: "unreadable" }
+                : { kind: "loading", fileName: file.name };
+
+  // The review note is shown only above a loaded, read-only Markdown preview of
+  // this session's own /workspace/docs/ — never while editing, loading, failing,
+  // reloading a restore, in a plugin preview, or for /data and other files.
+  const showReviewNotice = Boolean(
+    reviewTasks
+    && content
+    && !isEditing
+    && !editError
+    && !conflictContent
+    && !restoreRequest
+    && !pluginPreviewer
+    && previewKind === "text"
+    && file.size <= ONE_MB
+    && isMarkdown(file.name)
+    && file.path.startsWith(`${WORKSPACE_ROOT_PATH}/docs/`),
+  );
 
   const downloadFile = async () => {
     if (!sandboxId) {
@@ -1705,7 +1873,20 @@ function FilePreviewPanel({
       className={`file-preview-panel is-open ${isMaximized ? "is-maximized" : ""} ${
         isResizingPreview ? "is-resizing" : ""
       }`}
+      onKeyDown={(event) => {
+        // Escape is scoped to the panel and only in the narrow layout: wide
+        // viewports keep whatever global Escape handling already exists.
+        if (!compact || event.key !== "Escape") return;
+        event.stopPropagation();
+        if (isMaximized) {
+          onToggleMaximize();
+          return;
+        }
+        onClose();
+      }}
+      ref={panelRef}
       style={{ "--preview-panel-width": `${previewWidth}px` } as React.CSSProperties}
+      tabIndex={-1}
     >
       <div
         aria-label={t("files.preview.ariaResize")}
@@ -1725,13 +1906,25 @@ function FilePreviewPanel({
           <h3>{file.name}</h3>
         </div>
         <div className="file-preview__actions">
+          {compact ? (
+            <button
+              className="file-preview__mode file-preview__tree"
+              onClick={onShowTree}
+              title={t("files.preview.backToTree")}
+              type="button"
+            >
+              <ChevronRight size={16} strokeWidth={1.75} style={{ transform: "rotate(180deg)" }} />
+              <span>{t("files.preview.backToTree")}</span>
+            </button>
+          ) : null}
           {onUseInConversation ? (
             <button
               className="file-preview__use"
               onClick={onUseInConversation}
+              title={t("files.preview.useInConversationHint")}
               type="button"
             >
-              <MessageSquarePlus size={14} />
+              <MessageSquarePlus size={16} strokeWidth={1.75} />
               <span>{t("files.preview.useInConversation")}</span>
             </button>
           ) : null}
@@ -1742,7 +1935,7 @@ function FilePreviewPanel({
                 onClick={onPreview}
                 type="button"
               >
-                <Eye size={14} />
+                <Eye size={16} strokeWidth={1.75} />
                 <span>{t("files.editor.preview")}</span>
               </button>
               <button
@@ -1750,7 +1943,7 @@ function FilePreviewPanel({
                 onClick={onEdit}
                 type="button"
               >
-                <Pencil size={14} />
+                <Pencil size={16} strokeWidth={1.75} />
                 <span>{t("files.editor.edit")}</span>
               </button>
               <button
@@ -1759,32 +1952,43 @@ function FilePreviewPanel({
                 onClick={() => onSave(false)}
                 type="button"
               >
-                <Save size={14} />
+                <Save size={16} strokeWidth={1.75} />
                 <span>{isSaving ? t("files.editor.saving") : t("files.editor.save")}</span>
               </button>
             </>
           ) : null}
-          <button className="file-preview__download" disabled={!sandboxId || isDownloading} onClick={() => void downloadFile()} type="button">
-            <Download size={14} />
-            <span>{isDownloading ? t("files.preview.downloading") : t("files.preview.download")}</span>
-          </button>
-          <IconButton label={isMaximized ? t("files.preview.restore") : t("files.preview.maximize")} onClick={onToggleMaximize}>
-            {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          <IconButton label={isDownloading ? t("files.preview.downloading") : t("files.preview.download")} disabled={!sandboxId || isDownloading} onClick={() => void downloadFile()}>
+            <Download size={16} strokeWidth={1.75} />
           </IconButton>
+          {compact ? (
+            <button
+              className="file-preview__mode file-preview__size"
+              onClick={onToggleMaximize}
+              title={isMaximized ? t("files.preview.restoreSize") : t("files.preview.expand")}
+              type="button"
+            >
+              {isMaximized ? <Minimize2 size={16} strokeWidth={1.75} /> : <Maximize2 size={16} strokeWidth={1.75} />}
+              <span>{isMaximized ? t("files.preview.restoreSize") : t("files.preview.expand")}</span>
+            </button>
+          ) : (
+            <IconButton label={isMaximized ? t("files.preview.restore") : t("files.preview.maximize")} onClick={onToggleMaximize}>
+              {isMaximized ? <Minimize2 size={16} strokeWidth={1.75} /> : <Maximize2 size={16} strokeWidth={1.75} />}
+            </IconButton>
+          )}
           <IconButton label={t("files.preview.close")} onClick={onClose}>
-            <X size={15} />
+            <X size={16} strokeWidth={1.75} />
           </IconButton>
         </div>
       </div>
 
       {restoreNotice ? (
         <div className="file-preview__restored" role="status">
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={14} strokeWidth={1.75} />
           <span>{t("files.preview.restoredVersion", { time: new Date(restoreNotice.restoredAt).toLocaleString() })}</span>
         </div>
       ) : null}
 
-      <DetailsSection className="file-preview__information" summary={<>{t("files.preview.info")} · {formatBytes(file.size)} · {formatModified(file.modified, language)}</>}>
+      <DetailsSection className="file-preview__information" summary={<>{formatBytes(file.size)} · {formatModified(file.modified, language)}</>}>
       <dl className="file-preview__meta">
         <div>
           <dt>{t("files.preview.path")}</dt>
@@ -1805,8 +2009,17 @@ function FilePreviewPanel({
       </dl>
       </DetailsSection>
 
+      {showReviewNotice && content ? (
+        <ReviewNotice
+          relativePath={workspaceRelativePath(file.path)}
+          tasks={reviewTasks}
+          text={editable ? draftContent : content.content}
+          unsaved={isDirty}
+        />
+      ) : null}
+
       <div className="file-preview__body">
-        {editError ? <p className="file-editor__error" role="alert">{editError}</p> : null}
+        {editError && previewSource.kind !== "unreadable" ? <p className="file-editor__error" role="alert">{editError}</p> : null}
         {conflictContent ? (
           <div className="file-editor__conflict" role="alert">
             <p>{t("files.editor.conflict")}</p>
@@ -1846,6 +2059,7 @@ function FilePreviewPanel({
             t={t}
             onDownload={sandboxId ? () => void downloadFile() : undefined}
             isDownloading={isDownloading}
+            onRetry={(previewKind === "image" || previewKind === "pdf") ? retryLoadBlob : onRetry}
           />
         )}
       </div>

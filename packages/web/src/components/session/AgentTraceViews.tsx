@@ -1,7 +1,6 @@
-import { DetailsSection } from "../primitives/DetailsSection";
-import { displayAgentName } from "../chat/agentName";
+import { workspaceAgentName } from "../chat/agentName";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FilterX, Maximize2, MessageSquarePlus, Network, Pause, Play, RefreshCw, Route, Search, X } from "lucide-react";
+import { AlertCircle, FilterX, Maximize2, MessageSquarePlus, Network, Pause, Play, History, RefreshCw, Route, Search, SlidersHorizontal, X } from "lucide-react";
 import { TraceNode } from "../../contracts/backend";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
@@ -14,6 +13,7 @@ import { AgentNetwork } from "./AgentNetwork";
 import { TraceGraphView } from "./TraceGraphView";
 import { TraceNodeDetail } from "./TraceNodeDetail";
 import { AuditReportsPanel } from "./AuditReportsPanel";
+import { ResearchAgentSummary, ResearchTeamBar } from "./ResearchTeamBar";
 import {
   formatTraceNodeTitle,
   getNodeKind,
@@ -28,6 +28,8 @@ import {
   traceControlsEffective,
   traceEmptyLabelKey,
 } from "./traceEmptyState";
+import type { TraceBookmark } from "./tracePosition";
+import { hasLastTurnPrincipalFailure, getLastTurnFailureHint } from "./lastTurnFailure";
 
 /** Materialize collapsible V2 episode group nodes without mutating session state. */
 export function withEpisodeGroups(nodes: TraceNode[], episodes: Array<{ id: string; title: string }> | undefined, collapsed: boolean): TraceNode[] {
@@ -97,7 +99,7 @@ export function AgentsPanel() {
     currentSession,
     agentFilters,
     setAgentFilter,
-    messages,
+    messages = [],
     messageFilters,
     setMessageFilterEnabled,
     hiddenErrorsCount,
@@ -105,14 +107,14 @@ export function AgentsPanel() {
     setCurrentView,
   } = useSessions();
   const t = useT();
+  const hasFailed = Boolean(currentSession) && hasLastTurnPrincipalFailure(messages);
+  const failureHint = hasFailed ? getLastTurnFailureHint(messages) : undefined;
 
   return (
     <section className="workspace-panel" aria-labelledby="agents-panel-heading">
       <div className="workspace-panel__inner workspace-panel__inner--trace">
-        <header className="workspace-panel__header">
-          <div>
-            <h2 id="agents-panel-heading">{t("trace.agents.title")}</h2>
-          </div>
+        <header className="sr-only">
+          <h2 id="agents-panel-heading">{t("trace.agents.title")}</h2>
         </header>
 
         {!currentSession ? (
@@ -142,6 +144,9 @@ export function AgentsPanel() {
             messageFilters={messageFilters}
             onSetMessageFilterEnabled={setMessageFilterEnabled}
             hiddenErrorsCount={hiddenErrorsCount}
+            hasFailed={hasFailed}
+            failureHint={failureHint}
+            onViewChat={() => setCurrentView("chat")}
           />
         )}
       </div>
@@ -149,22 +154,33 @@ export function AgentsPanel() {
   );
 }
 
-export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: string) => void } = {}) {
+export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { onSelectArtifact?: (path: string) => void; isActive?: boolean; bookmark?: TraceBookmark } = {}) {
   // #79: trace is now live — seeded + kept current by SessionContext via SSE
   // (CUSTOM:trace_node), so this panel reads it instead of polling.
-  const { currentSession, currentTrace, refreshTrace, workActive, messages, startDraftSession, setCurrentView } = useSessions();
+  const { currentSession, currentTrace, refreshTrace, workActive, messages = [], tasks, startDraftSession, setCurrentView } = useSessions();
   const t = useT();
   const trace = currentTrace;
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const hasFailed = Boolean(currentSession) && hasLastTurnPrincipalFailure(messages);
+  const failureHint = hasFailed ? getLastTurnFailureHint(messages) : undefined;
+  const [initialPosition] = useState(() => bookmark?.current);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(() => initialPosition?.selectedNodeId ?? null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [direction, setDirection] = useState<"LR" | "TB">("LR");
-  const [zoom, setZoom] = useState(1);
+  // On narrow desktops the four levels fit vertically at readable size.
+  const [initialDirection] = useState<"LR" | "TB">(() =>
+    initialPosition?.direction ?? (typeof window !== "undefined" && window.innerWidth < 1180 ? "TB" : "LR")
+  );
+  const [direction, setDirection] = useState(initialDirection);
+  const [zoom, setZoom] = useState(initialPosition?.zoom ?? 1);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [playbackIndex, setPlaybackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackOpen, setPlaybackOpen] = useState(false);
+  const playbackTrigger = useRef<HTMLButtonElement>(null);
   const [fitToken, setFitToken] = useState(0);
+  const [inspected, setInspected] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [showProposedDependencies, setShowProposedDependencies] = useState(true);
   const [collapseEpisodes, setCollapseEpisodes] = useState(false);
   const latestWorkspaceRestore = useMemo(() => {
@@ -192,7 +208,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
   const formatNodeTitle = (node: TraceNode) =>
     getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const formatAgent = (agent: string) =>
-    agent === "host" ? t("trace.origin.system") : displayAgentName(agent, t);
+    agent === "host" ? t("trace.origin.system") : workspaceAgentName(agent, t);
   const newConversation = () => {
     startDraftSession();
     setCurrentView("chat");
@@ -215,6 +231,8 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
       const searchText = [
         node.id,
         node.title,
+        formatNodeTitle(node),
+        node.agent ? formatAgent(node.agent) : undefined,
         node.description,
         node.summary,
         node.reason,
@@ -261,6 +279,12 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
     return graphNodes.find((node) => node.id === selectedNodeId) ?? graphNodes[0] ?? null;
   }, [graphNodes, selectedNodeId, trace]);
 
+  // 过滤条件或折叠分组变化后，回到“按图中选中节点”展示，避免先前点开的
+  // 无匹配助手残留导致步骤详情不出现。实时追加节点不触发，保留用户选择。
+  useEffect(() => {
+    setInspected(null);
+  }, [query, statusFilter, typeFilter, collapseEpisodes]);
+
   // #317: distinguish empty corpus (0/0) from filter/playback zero-results.
   const controlsEffective = traceControlsEffective(allNodes.length);
   const emptyReason = resolveTraceGraphEmpty(allNodes.length, visibleNodes.length);
@@ -268,6 +292,11 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
   const emptyLabel = emptyLabelKey ? t(emptyLabelKey) : undefined;
   const layoutToggle = layoutToggleState(direction, controlsEffective);
 
+  const filtersAdjusted = statusFilter !== "all" || typeFilter !== "all" ||
+    !showProposedDependencies || collapseEpisodes || direction !== initialDirection;
+  const filterLabel = filtersAdjusted
+    ? `${t("trace.details.controls")} · ${t("trace.details.adjusted")}`
+    : t("trace.details.controls");
   const handleRefresh = async () => {
     if (!currentSession) return;
     setIsRefreshing(true);
@@ -281,6 +310,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
   // Keep a selection valid as nodes stream in: default to the first node, and
   // hold the current selection while it still exists.
   useEffect(() => {
+    if (allNodes.length === 0) return;
     setSelectedNodeId((current) => {
       if (current && allNodes.some((node) => node.id === current)) return current;
       return allNodes[0]?.id ?? null;
@@ -298,6 +328,8 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
     prevNodeCountRef.current = allNodes.length;
     wasUserAdjustedRef.current = false;
     setIsPlaying(false);
+    setPlaybackOpen(false);
+    setInspected(null);
   }, [currentSession?.id]);
 
   useEffect(() => {
@@ -319,7 +351,7 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
   }, [allNodes.length, playbackIndex]);
 
   useEffect(() => {
-    if (!isPlaying || allNodes.length === 0) {
+    if (!isPlaying || allNodes.length === 0 || !isActive) {
       return;
     }
     const interval = window.setInterval(() => {
@@ -333,7 +365,13 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
       setFitToken((token) => token + 1);
     }, 800);
     return () => window.clearInterval(interval);
-  }, [isPlaying, allNodes.length]);
+  }, [isPlaying, allNodes.length, isActive]);
+
+  useEffect(() => {
+    if (!isActive && isPlaying) {
+      setIsPlaying(false);
+    }
+  }, [isActive, isPlaying]);
 
   const togglePlayback = () => {
     if (allNodes.length === 0) {
@@ -344,37 +382,43 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
     }
     wasUserAdjustedRef.current = false;
     setIsPlaying((current) => !current);
+    setInspected(null);
   };
 
+  const closePlayback = () => {
+    setIsPlaying(false);
+    setPlaybackOpen(false);
+    playbackTrigger.current?.focus();
+  };
   const handleSliderChange = (value: number) => {
     setIsPlaying(false);
-    wasUserAdjustedRef.current = true;
+    wasUserAdjustedRef.current = value !== allNodes.length;
     setPlaybackIndex(value);
+    setInspected(null);
+  };
+
+  // 统一选择入口：点图或右侧其它步骤都走这里，选中助手由 selectedNode.agent 同步。
+  const handleSelectNode = (id: string) => {
+    setSelectedNodeId(id);
+    setInspected(null);
+  };
+
+  // 点助手横栏定位节点：仅定位当前 graphNodes 里的节点，不清筛选、
+  // 不改变回放范围、不展示隐藏节点；计数递增触发自动平移并暂停播放。
+  const handleFocusNode = (id: string) => {
+    const node = graphNodes.find((item) => item.id === id);
+    if (!node) return;
+    setSelectedNodeId(id);
+    setInspected(node.agent ?? null);
+    setFocusRequest((value) => value + 1);
+    setIsPlaying(false);
   };
 
   return (
-    <section className="workspace-panel" aria-labelledby="trace-panel-heading">
+    <section className="workspace-panel trace-panel" aria-labelledby="trace-panel-heading">
       <div className="workspace-panel__inner workspace-panel__inner--trace">
-        <header className="workspace-panel__header trace-header">
-          <div>
-            <h2 id="trace-panel-heading">{t("trace.title")}</h2>
-          </div>
-          <div className="trace-toolbar">
-            <button
-              aria-label={t("trace.fitGraph")}
-              className="trace-fit-button"
-              disabled={visibleNodes.length === 0}
-              onClick={() => setFitToken((value) => value + 1)}
-              title={t("trace.fitGraph")}
-              type="button"
-            >
-              <Maximize2 size={16} aria-hidden="true" />
-              {t("trace.fitGraph")}
-            </button>
-            <IconButton className={isRefreshing ? "is-active" : ""} disabled={!currentSession} label={t("trace.aria.refresh")} onClick={() => void handleRefresh()}>
-              <RefreshCw size={15} />
-            </IconButton>
-          </div>
+        <header className="sr-only">
+          <h2 id="trace-panel-heading">{t("trace.title")}</h2>
         </header>
 
         {latestWorkspaceRestore ? (
@@ -394,16 +438,29 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
           </div>
         ) : null}
 
+        {currentSession && !trace ? (
+          <IconButton label={t("trace.aria.refresh")} disabled={isRefreshing} onClick={() => void handleRefresh()}>
+            <RefreshCw size={15} aria-hidden="true" />
+          </IconButton>
+        ) : null}
+
+        {currentSession && (trace || workActive?.active) ? (
+          <ResearchTeamBar
+            nodes={graphNodes}
+            selectedNode={selectedNode}
+            onFocusNode={handleFocusNode}
+            onInspect={(name) => {
+              setIsPlaying(false);
+              setInspected(name);
+            }}
+            inspected={inspected}
+          />
+        ) : null}
+
         {trace ? (
           <>
-            <div className="trace-meta">
-              <span>{trace.meta.projectName || currentSession?.title || t("trace.untitled")}</span>
-              {trace.meta.currentFocus ? <span>{t("trace.focus", { focus: String(trace.meta.currentFocus) })}</span> : null}
-
-            </div>
-
-            <div className={`trace-controls ${controlsEffective ? "" : "is-inert"}`.trim()}>
-              <label className="trace-search">
+            <div className="trace-controls trace-controls--compact">
+              <div className="trace-search">
                 <Search size={14} />
                 <input
                   aria-label={t("trace.searchPlaceholder")}
@@ -423,81 +480,191 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                     <X size={13} />
                   </button>
                 ) : null}
-              </label>
-              <DetailsSection className="trace-filter-options" summary={<>{t("trace.details.controls")}{statusFilter !== "all" || typeFilter !== "all" || !showProposedDependencies || collapseEpisodes || direction !== "LR" ? ` · ${t("trace.details.adjusted")}` : ""}</>}>
-            <div className="trace-segmented" role="group" aria-label={t("trace.aria.layoutDir")}>
+              </div>
+              <details className="details-section trace-filter-options">
+                <summary title={filterLabel} aria-label={filterLabel}>
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  {filtersAdjusted && <span>{t("trace.details.adjusted")}</span>}
+                </summary>
+                <div className="details-section__body">
+                  <div className="trace-segmented" role="group" aria-label={t("trace.aria.layoutDir")}>
+                    <button
+                      type="button"
+                      className={layoutToggle.lr.pressed ? "is-active" : ""}
+                      aria-pressed={layoutToggle.lr.pressed}
+                      disabled={layoutToggle.lr.disabled}
+                      onClick={() => setDirection("LR")}
+                    >
+                      {t("trace.layout.horizontal")}
+                    </button>
+                    <button
+                      type="button"
+                      className={layoutToggle.tb.pressed ? "is-active" : ""}
+                      aria-pressed={layoutToggle.tb.pressed}
+                      disabled={layoutToggle.tb.disabled}
+                      onClick={() => setDirection("TB")}
+                    >
+                      {t("trace.layout.vertical")}
+                    </button>
+                  </div>
+                  <div className="trace-control">
+                    <span>{t("trace.status")}</span>
+                    <CustomSelect
+                      ariaLabel={t("trace.aria.statusFilter")}
+                      className="trace-control__select"
+                      disabled={!controlsEffective}
+                      onChange={setStatusFilter}
+                      options={[
+                        { label: t("trace.allStatus"), value: "all" },
+                        ...statusOptions.map((status) => {
+                          const key = getStatusLabelKey(status);
+                          return { label: key ? t(key) : t("trace.status.other"), value: status };
+                        }),
+                      ]}
+                      value={statusFilter}
+                    />
+                  </div>
+                  <div className="trace-control">
+                    <span>{t("trace.type")}</span>
+                    <CustomSelect
+                      ariaLabel={t("trace.aria.typeFilter")}
+                      className="trace-control__select"
+                      disabled={!controlsEffective}
+                      onChange={setTypeFilter}
+                      options={[
+                        { label: t("trace.allTypes"), value: "all" },
+                        ...typeOptions.map((type) => ({ label: formatNodeKind(type), value: type })),
+                      ]}
+                      value={typeFilter}
+                    />
+                  </div>
+                  <label className="trace-control trace-control--toggle">
+                    <input disabled={!controlsEffective} checked={showProposedDependencies} onChange={(event) => setShowProposedDependencies(event.target.checked)} type="checkbox" />
+                    <span>{t("trace.toggle.candidates")}</span>
+                  </label>
+                  <label className="trace-control trace-control--toggle">
+                    <input disabled={!controlsEffective} checked={collapseEpisodes} onChange={(event) => setCollapseEpisodes(event.target.checked)} type="checkbox" />
+                    <span>{t("trace.toggle.episodes")}</span>
+                  </label>
+                </div>
+              </details>
               <button
                 type="button"
-                className={layoutToggle.lr.pressed ? "is-active" : ""}
-                aria-pressed={layoutToggle.lr.pressed}
-                disabled={layoutToggle.lr.disabled}
-                onClick={() => setDirection("LR")}
+                className="trace-fit-button"
+                aria-label={t("trace.fitGraph")}
+                title={t("trace.fitGraph")}
+                disabled={visibleNodes.length === 0}
+                onClick={() => setFitToken((value) => value + 1)}
               >
-                {t("trace.layout.horizontal")}
+                <Maximize2 size={15} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className={layoutToggle.tb.pressed ? "is-active" : ""}
-                aria-pressed={layoutToggle.tb.pressed}
-                disabled={layoutToggle.tb.disabled}
-                onClick={() => setDirection("TB")}
+                className="trace-playback-trigger"
+                ref={playbackTrigger}
+                title={t("trace.aria.playbackControls")}
+                aria-label={t("trace.aria.playbackControls")}
+                aria-expanded={playbackOpen}
+                aria-controls={playbackOpen ? "trace-playback" : undefined}
+                disabled={allNodes.length === 0}
+                onClick={() => playbackOpen ? closePlayback() : setPlaybackOpen(true)}
               >
-                {t("trace.layout.vertical")}
+                <History size={15} aria-hidden="true" />
+                {!playbackOpen && playbackIndex < allNodes.length && (
+                  <span>{playbackIndex} / {allNodes.length}</span>
+                )}
               </button>
-            </div>
-              <div className="trace-control">
-                <span>{t("trace.status")}</span>
-                <CustomSelect
-                  ariaLabel={t("trace.aria.statusFilter")}
-                  className="trace-control__select"
-                  disabled={!controlsEffective}
-                  onChange={setStatusFilter}
-                  options={[
-                    { label: t("trace.allStatus"), value: "all" },
-                    ...statusOptions.map((status) => {
-                      const key = getStatusLabelKey(status);
-                      return { label: key ? t(key) : t("trace.status.other"), value: status };
-                    }),
-                  ]}
-                  value={statusFilter}
-                />
-              </div>
-              <div className="trace-control">
-                <span>{t("trace.type")}</span>
-                <CustomSelect
-                  ariaLabel={t("trace.aria.typeFilter")}
-                  className="trace-control__select"
-                  disabled={!controlsEffective}
-                  onChange={setTypeFilter}
-                  options={[
-                    { label: t("trace.allTypes"), value: "all" },
-                    ...typeOptions.map((type) => ({ label: formatNodeKind(type), value: type })),
-                  ]}
-                  value={typeFilter}
-                />
-              </div>
-              <label className="trace-control trace-control--toggle">
-                <input checked={showProposedDependencies} onChange={(event) => setShowProposedDependencies(event.target.checked)} type="checkbox" />
-                <span>{t("trace.toggle.candidates")}</span>
-              </label>
-              <label className="trace-control trace-control--toggle">
-                <input checked={collapseEpisodes} onChange={(event) => setCollapseEpisodes(event.target.checked)} type="checkbox" />
-                <span>{t("trace.toggle.episodes")}</span>
-              </label>
-              </DetailsSection>
+              <IconButton
+                className={isRefreshing ? "is-active" : ""}
+                disabled={!currentSession || isRefreshing}
+                label={t("trace.aria.refresh")}
+                onClick={() => void handleRefresh()}
+              >
+                <RefreshCw size={15} />
+              </IconButton>
+              {playbackOpen && allNodes.length > 0 ? (
+                <div
+                  id="trace-playback"
+                  className="trace-playback-bar"
+                  role="group"
+                  aria-label={t("trace.aria.playbackControls")}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      closePlayback();
+                    }
+                  }}
+                >
+                  <button
+                    aria-label={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
+                    className="trace-playback-bar__button"
+                    onClick={togglePlayback}
+                    title={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
+                    type="button"
+                  >
+                    {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                  </button>
+                  <input
+                    aria-label={t("trace.aria.playbackProgress")}
+                    title={t("trace.aria.playbackProgress")}
+                    className="trace-playback-bar__slider"
+                    max={allNodes.length}
+                    min={0}
+                    onChange={(e) => handleSliderChange(Number(e.target.value))}
+                    type="range"
+                    value={playbackIndex}
+                  />
+                  <span className="trace-playback-bar__count">
+                    {playbackIndex} / {allNodes.length}
+                  </span>
+                </div>
+              ) : null}
             </div>
 
-            {query || statusFilter !== "all" || typeFilter !== "all" ? <button className="trace-fit-button" type="button" onClick={() => { setQuery(""); setStatusFilter("all"); setTypeFilter("all"); }}><FilterX size={16} aria-hidden="true" />{t("trace.resetFilters")}</button> : null}
+            {query || statusFilter !== "all" || typeFilter !== "all" ? (
+              <button
+                className="trace-reset-filters"
+                type="button"
+                onClick={() => { setQuery(""); setStatusFilter("all"); setTypeFilter("all"); }}
+                aria-label={t("trace.resetFilters")}
+              >
+                <FilterX size={14} aria-hidden="true" />
+                {t("trace.resetFilters")}
+              </button>
+            ) : null}
+
+            {hasFailed ? (
+              <div className="trace-failure-banner" role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>
+                  {t("trace.lastTurn.failed")}
+                  {failureHint === "toolName" ? ` ${t("trace.lastTurn.toolNameHint")}` : ""}
+                </span>
+                <button
+                  className="trace-failure-banner__action"
+                  onClick={() => setCurrentView("chat")}
+                  type="button"
+                >
+                  {t("trace.lastTurn.viewChat")}
+                </button>
+              </div>
+            ) : null}
+
             <div className="trace-layout">
-              <div className="trace-map" aria-label={t("trace.aria.graph")}>
+              <div className="trace-map" role="group" aria-label={t("trace.aria.graph")}>
                 <TraceGraphView
+                  compact
                   nodes={graphNodes}
                   direction={direction}
                   selectedNodeId={selectedNode?.id ?? null}
-                  onSelectNode={setSelectedNodeId}
+                  onSelectNode={handleSelectNode}
+                  focusRequest={focusRequest}
+                  highlightedAgent={inspected ?? selectedNode?.agent ?? undefined}
                   zoom={zoom}
                   onZoomChange={setZoom}
-                  fitToken={fitToken}
+                  // The initial playback frame has no nodes. Fit once the
+                  // session is populated, without resetting a user's zoom on SSE.
+                  fitToken={graphNodes.length ? `${currentSession?.id}:${direction}:${fitToken}` : undefined}
                   emptyLabel={emptyLabel}
                   emptyAction={
                     emptyReason === "no-nodes" ? (
@@ -520,42 +687,44 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                     zoomIn: t("trace.aria.zoomIn"),
                     zoomOut: t("trace.aria.zoomOut"),
                     reset: t("trace.aria.resetZoom"),
+                    fitAll: t("trace.viewport.fitAll"),
+                    focusSelected: t("trace.viewport.focusSelected"),
+                    minimap: t("trace.viewport.minimap"),
+                    closeMinimap: t("trace.viewport.closeMinimap"),
+                    showMinimap: t("trace.viewport.showMinimap"),
                   }}
+                  initialPosition={initialPosition}
+                  filtering={Boolean(query.trim()) || statusFilter !== "all" || typeFilter !== "all" || collapseEpisodes}
+                  onViewportChange={
+                    isActive &&
+                    !Boolean(query.trim()) &&
+                    statusFilter === "all" &&
+                    typeFilter === "all" &&
+                    !collapseEpisodes &&
+                    !isPlaying &&
+                    currentSession &&
+                    bookmark &&
+                    selectedNode?.id
+                      ? (position) => {
+                          bookmark.current = position;
+                        }
+                      : undefined
+                  }
                 />
-                {allNodes.length > 0 ? (
-                  <div className="trace-playback-bar" aria-label={t("trace.aria.playbackControls")}>
-                    <button
-                      aria-label={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
-                      className="trace-playback-bar__button"
-                      onClick={togglePlayback}
-                      title={isPlaying ? t("trace.aria.pause") : t("trace.aria.play")}
-                      type="button"
-                    >
-                      {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                    </button>
-                    <input
-                      aria-label={t("trace.aria.playbackProgress")}
-                      title={t("trace.aria.playbackProgress")}
-                      className="trace-playback-bar__slider"
-                      max={allNodes.length}
-                      min={0}
-                      onChange={(e) => handleSliderChange(Number(e.target.value))}
-                      type="range"
-                      value={playbackIndex}
-                    />
-                    <span className="trace-playback-bar__count">
-                      {playbackIndex} / {allNodes.length}
-                    </span>
-                  </div>
-                ) : null}
               </div>
 
               <article className="trace-detail">
+                {inspected ? (
+                  // selectedNode 透传给助手摘要，供 R1/R2 对齐当前步骤。
+                  <ResearchAgentSummary name={inspected} nodes={graphNodes} {...{ selectedNode }} />
+                ) : null}
+                {/* inspected 与当前步骤不匹配时不展示无关步骤详情，避免杜撰对应关系。 */}
+                {inspected && selectedNode?.agent !== inspected ? null : (
                 <TraceNodeDetail
                   node={selectedNode}
                   nodes={allNodes}
                   graph={trace}
-                  onSelectNode={setSelectedNodeId}
+                  onSelectNode={handleSelectNode}
                   onSelectArtifact={onSelectArtifact}
                   formatKind={formatNodeKind}
                   t={t}
@@ -568,7 +737,14 @@ export function TracePanel({ onSelectArtifact }: { onSelectArtifact?: (path: str
                     await refreshTrace(currentSession.id);
                   }}
                 />
-                <AuditReportsPanel sessionId={currentSession?.id} revision={trace?.revision} t={t} />
+                )}
+                <AuditReportsPanel
+                  sessionId={currentSession?.id}
+                  revision={trace?.revision}
+                  tasks={tasks}
+                  onSelectArtifact={onSelectArtifact}
+                  t={t}
+                />
               </article>
             </div>
           </>

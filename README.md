@@ -17,7 +17,7 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
   <a href="https://github.com/NeuroAIHub/BrainPilot/stargazers"><img src="https://img.shields.io/github/stars/NeuroAIHub/BrainPilot?style=flat-square" alt="Stars"/></a>
   <br/>
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22"/>
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.19.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22.19.0"/>
   <img src="https://img.shields.io/badge/Hono-4-E36002?style=flat-square&logo=hono&logoColor=white" alt="Hono"/>
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=white" alt="React"/>
   <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite"/>
@@ -43,7 +43,9 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ## 📰 News
 
-- **Unreleased** — [BrainPilot v0.3.1](release-notes/v0.3.1.md) Lab meeting starts soon and your analysis is still running? Select **Deliver now** to see what’s ready and what’s missing. Choose **Continue** on a partial result card to have the same expert pick up where it left off. You can also choose the knowledge bases, skills, and tools for each conversation in **Resources**. [See all changes](CHANGELOG.md#031---unreleased)
+- **Unreleased** — [BrainPilot v0.3.3](release-notes/v0.3.3.md) **Three mice in group B, but only two lines?** Compare the [synthetic records](assets/readme/033/paired-example.csv) with the [plot](assets/readme/033/theta-example.png). B03 has no follow-up. In **Research process**, select the plotting step to check the linked table and script. To try another view, choose **Reference** in the file preview and ask a follow-up. [All changes](CHANGELOG.md#033---unreleased)
+
+- **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) Lab meeting starts soon and your analysis is still running? When **Deliver now** appears, use it to see what’s ready and what’s missing. Choose **Continue** on a partial result card to resume with the same expert. In **Resources**, choose the skills, knowledge bases and external tools for this conversation. Each task keeps its own step budget, even when the same expert handles several in a row. [See all changes](CHANGELOG.md#031---2026-12-15)
 
 - **2026-09-08** — [BrainPilot v0.2.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.2.3) expands research datasets, connects desktop data and evidence workflows, and updates bilingual guides. See the [changelog](CHANGELOG.md#023---2026-09-08).
 
@@ -65,7 +67,9 @@ Give BrainPilot the position recordings and ask a narrower question.
 
 > Before comparing place-field stability, plot each mouse’s trajectory, list the recording durations, and mark regions visited by only one group. If any required data are missing, tell me what you need first.
 
-Use the plots and tables to decide which regions to compare. Open **Process** to review the steps and **Open files** to inspect the scripts and figures. You decide whether the method fits the question and what the evidence supports.
+Use the plots and tables to decide which regions to compare. Expand the activity row in the conversation and select an assistant to see which files it read. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence. Choose **Open files** and compare each mouse’s recording duration with the script and plots.
+
+If the plan went through several automated reviews, expand **Automated review records** and compare the comments with the current plan. Choose **Open report** when available. Reports and drafts are numbered separately. Compare your saved drafts to establish what changed, then decide what the evidence supports.
 
 ### Highlights
 
@@ -121,6 +125,8 @@ These cases use real neuroscience data and retain the limits of the evidence.
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
 
+The screenshot and installation command below show the current stable v0.3.1 release.
+
 <p align="center">
   <img src="assets/readme/workspace-0.3.1.png" alt="BrainPilot 0.3.1 local workspace home screen with research question suggestions and an Add model entry" width="100%"/>
 </p>
@@ -129,7 +135,7 @@ First time here? Select **Add model** to connect a model provider.
 
 ### Prerequisites
 
-- **[Node.js](https://nodejs.org/en/download/)** ≥ 22
+- **[Node.js](https://nodejs.org/en/download/)** ≥ 22.19.0
 - A model provider **API key** — or `BP_MOCK=1` for a no-key smoke run
 
 ### 1. Install and launch
@@ -167,6 +173,10 @@ brainpilot init --api-key <key> --base-url https://your-gateway.example.com/api 
 
 For multi-provider setups, OpenAI-compatible endpoints, custom headers, and config file
 details, see **[Providers](https://brainpilot.chat/docs/providers)**.
+
+Re-enter the service key after changing its address or protocol. Ask your administrator to specify private network model addresses. If a model rejects a tool name, choose **Switch model** and review the draft before sending. Your original conversation stays available.
+
+History catches up when you return to a conversation. After a timeout, check the conversation and queue before retrying the original message on the same page. Re-entering it after a refresh or sending from another tab can duplicate the request.
 
 ### 3. Useful commands
 
@@ -243,13 +253,9 @@ Globally install the @brainpilot/app npm package, then run brainpilot up and giv
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot skill-library and knowledge-base statistics" width="100%"/>
 </p>
 
-**Per-conversation resources.** The **Resources** menu next to the composer has tabs for
-**Skills**, **Knowledge**, **Datasets**, and **External tools**, and controls which skills,
-knowledge bases, and external tools a conversation can use. The **Tools** menu controls the
-built-in tools for that conversation. Leave resources unselected and the full catalog stays
-available. Selecting a subset restricts that conversation only. External tools show their
-connection state and failure reason, with a shortcut to Settings. Dataset selection per
-conversation is not yet available.
+**Per-conversation resources.** In **Resources**, leaving a category empty keeps its available scope. A selection narrows only that category for this conversation. It cannot enable an unconfigured service. Datasets are listed for reference and cannot be selected per conversation. For local paper searches, check that retrieval is enabled and the index is ready. The tabs cover **Skills**, **Knowledge**, **Datasets** and **External tools**. The separate **Tools** menu controls built-in tools. External tools show their connection status and any failure reason, with a shortcut to **Settings**.
+
+In the v0.3.3 preview, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact. For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
 
 ### Built-in skills library
 
@@ -359,7 +365,7 @@ new research** prepares a draft without starting an analysis.
 
 See **[Research datasets](https://brainpilot.chat/docs/datasets)** for checksum recovery,
 resumable files and storage paths, and **[Research workspace](https://brainpilot.chat/docs/research-workspace)**
-for persistent inputs and opening evidence from Trace. The expanded workflow requires 0.2.3
+for persistent inputs and opening evidence from **Research process**. File links only open permitted files. The expanded workflow requires 0.2.3
 or its source revision; hosted Cloud does not provide this local download manager.
 
 ### Knowledge & paper base
@@ -426,7 +432,7 @@ namespaced as `mcp__<server>__<tool>`. Three transports are supported: **stdio**
 > 💡 **Recommended:** [Tavily](https://www.tavily.com/) for agent web search.
 
 The easiest way to add a server is the **Settings UI** after launch: open
-**Settings → MCP**, click **Add Server**, pick a transport, and fill in the command or URL.
+**Settings → Tools**, click **Add** under **External tools**, pick a transport, and fill in the command or URL.
 You can edit and remove servers from the same tab.
 
 Prefer config files? BrainPilot reads `mcp_servers.json` from your data dir, usually
@@ -495,13 +501,12 @@ Open <http://localhost:9001> (or your `BP_MAIN_PORT`). Stop with `docker compose
 The default source build targets the **CPU** sandbox stage. GPU mode uses
 `docker-compose.gpu.yml` and requires an NVIDIA GPU, driver, and NVIDIA Container Toolkit.
 
-Official `linux/amd64` sandbox images are also available anonymously. Pin the release tag in
-production; `latest` follows the newest release.
+Use the public GHCR registry for `linux/amd64` sandbox images. You can also use the ACR mirror if your network and access permissions allow it. Pin the version in production because `latest` can change.
 
-| Variant | Global | Mainland China |
+| Variant | GHCR | Alibaba Cloud ACR (access required) |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

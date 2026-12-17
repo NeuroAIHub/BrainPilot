@@ -8,6 +8,14 @@ description: Audit numeric, artifact, log, citation, and cross-report claims aga
 Build a claim-to-evidence map from the supplied target. Plausibility is not
 evidence, and absence of evidence is `unverified`, not confirmation.
 
+## External sources
+
+For each material citation identify the retrieved record and check separately
+its metadata, eligibility and the passage supporting the claim. A formatted
+reference, plausible link, model recollection or consistency between documents
+does not verify any of these. Mark unavailable evidence `unverified`, including
+after an interrupted search. Never mark the affected claim as passed.
+
 ## Checks
 
 1. Verify every decision-relevant number and every quantitative or completion
