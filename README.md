@@ -43,7 +43,7 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ## 📰 News
 
-- **Unreleased** — [BrainPilot v0.3.3](release-notes/v0.3.3.md) **Three mice in group B, but only two lines?** Compare the [synthetic records](assets/readme/033/paired-example.csv) with the [plot](assets/readme/033/theta-example.png). B03 has no follow-up. In **Research process**, select the plotting step to check the linked table and script. To try another view, choose **Reference** in the file preview and ask a follow-up. [All changes](CHANGELOG.md#033---unreleased)
+- **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **Three mice in group B, but only two lines?** Compare the [synthetic records](assets/readme/033/paired-example.csv) with the [plot](assets/readme/033/theta-example.png). B03 has no follow-up. In **Research process**, select the plotting step to check the linked table and script. To try another view, choose **Reference** in the file preview and ask a follow-up. [All changes](CHANGELOG.md#release-0-3-3)
 
 - **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) Lab meeting starts soon and your analysis is still running? When **Deliver now** appears, use it to see what’s ready and what’s missing. Choose **Continue** on a partial result card to resume with the same expert. In **Resources**, choose the skills, knowledge bases and external tools for this conversation. Each task keeps its own step budget, even when the same expert handles several in a row. [See all changes](CHANGELOG.md#031---2026-12-15)
 
@@ -125,13 +125,13 @@ These cases use real neuroscience data and retain the limits of the evidence.
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
 
-The screenshot and installation command below show the current stable v0.3.1 release.
+Start a new conversation in BrainPilot 0.3.3 by typing a research question or choosing an example. The screenshot shows a local workspace with synthetic conversations.
 
 <p align="center">
-  <img src="assets/readme/workspace-0.3.1.png" alt="BrainPilot 0.3.1 local workspace home screen with research question suggestions and an Add model entry" width="100%"/>
+  <img src="assets/readme/033/workspace-synthetic-en.png" alt="BrainPilot 0.3.3 workspace with a new conversation and sample research questions" width="100%"/>
 </p>
 
-First time here? Select **Add model** to connect a model provider.
+To connect your first model service, open **Settings → Model services → Add**.
 
 ### Prerequisites
 
@@ -141,7 +141,7 @@ First time here? Select **Add model** to connect a model provider.
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot up
 ```
 
@@ -255,7 +255,7 @@ Globally install the @brainpilot/app npm package, then run brainpilot up and giv
 
 **Per-conversation resources.** In **Resources**, leaving a category empty keeps its available scope. A selection narrows only that category for this conversation. It cannot enable an unconfigured service. Datasets are listed for reference and cannot be selected per conversation. For local paper searches, check that retrieval is enabled and the index is ready. The tabs cover **Skills**, **Knowledge**, **Datasets** and **External tools**. The separate **Tools** menu controls built-in tools. External tools show their connection status and any failure reason, with a shortcut to **Settings**.
 
-In the v0.3.3 preview, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact. For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
+In v0.3.3, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact. For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
 
 ### Built-in skills library
 
@@ -505,8 +505,8 @@ Use the public GHCR registry for `linux/amd64` sandbox images. You can also use 
 
 | Variant | GHCR | Alibaba Cloud ACR (access required) |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.3` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.3` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

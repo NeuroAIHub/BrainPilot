@@ -27,10 +27,10 @@ If the result is below `v22.19.0`, install a newer Node.js release before contin
 
 ## 2. Install and launch BrainPilot
 
-These commands use the current stable release. Install `@brainpilot/app` globally, check that the version is `0.3.1`, then start BrainPilot.
+Install `@brainpilot/app` globally, check that the version is `0.3.3`, then start BrainPilot.
 
 ```bash
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot --version
 brainpilot up
 ```
@@ -47,7 +47,7 @@ Mock mode is a product smoke test. It does not provide a real model for research
 
 ## 3. Configure and test a model service
 
-Open **Settings → Model services → Add model service**. In the v0.3.3 preview, the button reads **Add**. Enter the values from the service’s official documentation.
+Open **Settings → Model services → Add**. Enter the values from the provider’s official documentation.
 
 | Field | What to enter |
 | --- | --- |
@@ -102,7 +102,7 @@ For real work, a useful task normally contains five parts.
 4. **Deliverables** — code, figures, tables, reports, logs, or machine-readable results.
 5. **Review gates** — choices the agent must explain or pause before executing.
 
-In the v0.3.3 preview, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact.
+In v0.3.3, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact.
 
 Use **Resources** to narrow the skills, knowledge bases and external tools for this conversation. **Tools** controls built-in tools. Datasets are listed for reference only. See the resource section below for details.
 
@@ -110,7 +110,7 @@ For a small practice task, try a synthetic table of mice measured twice. Ask for
 
 ## 5. Review the work, not only the final answer
 
-In the v0.3.3 preview, expand the activity row for a turn and select an assistant to see which files it read. Questions and errors stay visible. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence.
+In v0.3.3, expand the activity row for a turn and select an assistant to see which files it read. Questions and errors stay visible. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence.
 
 For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
 
