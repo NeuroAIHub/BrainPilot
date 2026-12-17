@@ -15,12 +15,12 @@ After a dataset download completes, **Use in new research** adds the selected da
 
 ## Choose what a conversation can use
 
-The **Resources** menu next to the input box affects only the current conversation. When nothing is selected, the panel says **All are used when none are selected** and the full catalog remains available. Selecting a subset narrows the scope for this conversation. The panel supports search, the footer shows how many items are selected, and **Clear** removes those resource selections. Selected resources appear as chips above the input box and can be removed one by one.
+Choose **Resources** beside the message box to narrow access for this conversation. Each category works independently. Leave a category empty to keep its available resources. Selecting a skill limits the skills used here and leaves your knowledge bases and external tools unchanged. A selection cannot enable an unconfigured service. You can search the list, check the selected count at the bottom, remove individual items above the message box or choose **Clear** to reset the selection.
 
 The four kinds of resources serve different purposes.
 
 - **Skills** are structured methodological documents, either built in or installed. They describe methods, steps, and checks. They leave data and tool connections to other resources. An agent reads a relevant skill when the task calls for it.
-- **Knowledge** is your local searchable library of uploaded and indexed papers, used for literature and methods. Uploading, preparing the environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source.
+- **Knowledge** is your local searchable library of uploaded and indexed papers, used for literature and methods. Uploading, preparing the environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source. Enabling search alone does not build the index.
 - **External tools** are command-line tools or services connected through MCP. The menu shows connection status. A tool that failed to connect cannot be selected. The row gives a short reason such as connection refused, connection timed out, command not found, or authentication failed, and **Settings** opens **Settings → Tools**. After fixing the configuration, start a new conversation and try again.
 - **Datasets** shows catalog entries for reference, but the rows are disabled and labeled **Datasets cannot be selected per conversation yet**. To use data in an analysis, put the files in the long-term library or the conversation files and reference them with `@`. For a downloaded dataset, you can also use **Use in new research** to bring its path into a draft.
 
@@ -30,15 +30,37 @@ A separate **Tools** menu next to the input box controls built-in tools for this
 
 Session files live under `<BP_DATA_DIR>/workspaces/<session-id>/`. The Files panel shows them under **Current session**, and they are kept after the conversation ends. Reusable inputs live under `<BP_DATA_DIR>/data/`, shown as **Long-term library**, kept across conversations, and presented to the runtime through `/data/…`. In a local draft, the Files panel can show the long-term library before a session exists, and its files can be used for the first question.
 
-Use the paperclip (**Add file**) or type `@` to reference a file instead of guessing its path. The `@` list marks whether a file belongs to the **Current session** or the **Long-term library**. Opening a downloaded dataset selects its folder in Files. It does not copy the full dataset into every conversation. In a remote installation, these files belong to the server's data directory rather than the Downloads folder on your computer. **Copy directory** also copies a path on the backend machine, which may differ from the machine in front of you.
+In the v0.3.3 preview, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact.
+
+You can also type `@` to find an existing file. The `@` list marks whether a file belongs to the **Current session** or the **Long-term library**. Opening a downloaded dataset selects its folder in Files. It does not copy the full dataset into every conversation. In a remote installation, these files belong to the server's data directory rather than the Downloads folder on your computer. **Copy directory** also copies a path on the backend machine, which may differ from the machine in front of you.
 
 ## Inspect the result
 
-Open **Process**, select the step that produced the number or figure, and use a file action to open the associated output in Files. That connects the recorded action to its saved artifact. Internal recovery checkpoints are kept separate from the user artifact count.
+In a paired plot, three baseline points and two lines can both be correct. If B03 lacks a follow-up, use only the other two mice to calculate mean change. Keep the missing cell blank. Save the source table and script with the figure.
+
+For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
+
+Open **Research process**, select the step that produced the number or figure, and use a file action to open the associated output in Files. That connects the recorded action to its saved artifact. Internal recovery checkpoints are kept separate from the user artifact count.
 
 Check that the file contains the expected result and that the reported numbers match it. In the ERP example, the condition means and error bars in the figure should agree with n, the condition means, the paired difference, and a recomputation from the input CSV. A recorded action, a completed task, a downloadable result, or an artifact that passed its verification status is not scientific approval.
 
 If a file has been moved or removed since the process event, recover it from your retained files or rerun the necessary step. The event record itself is not a replacement for the artifact.
+
+File links only open permitted files. If a link fails, check the location and access permissions.
+
+## Which comments does the revision address?
+
+You have a third draft for lab meeting. Did the authors add the source of the effect size? In the v0.3.3 preview, follow these steps.
+
+1. Expand the activity row for the relevant turn and select the assistant that reviewed the plan. Read the original feedback.
+2. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence. Expand **Automated review records** to compare assessments. Choose **Open report** when available. For feedback in the conversation, choose **View original reply**.
+3. Choose **Open files** to compare the plan, input table and script. Check the original paper to decide whether the effect size applies to these participants.
+
+R2 identifies the second report. Drafts are numbered separately. An earlier pass does not establish that the third draft was reviewed. A file with the same name may have changed. Compare your saved drafts to confirm the edits.
+
+## Did my follow-up arrive while I was in another conversation?
+
+Switching conversations leaves ongoing work running. The history updates when you return. If you see **Delivery unconfirmed. Draft kept**, the message may still have arrived. Check the conversation and queue before retrying the original message on the same page. Re-entering it after a refresh, using another tab or retrying an older message with no receipt can still duplicate work.
 
 ## Timeouts
 
@@ -48,7 +70,7 @@ The `bash` tool's `timeout` argument is optional. It defaults to 120 seconds and
 
 ## Stop and return later
 
-Two controls in the running bar do different things. **Deliver now** asks the expert to wrap up early, keep the files it has already written, and hand back the finished part. The current turn finishes normally. **Stop task** requests cancellation without waiting for the expert to organize a handoff. Cancellation can take a moment, so wait for it to settle before sending a revised request. If scripts are running, the script panel lists them above the input box and offers **Stop script** for a script that can be cancelled and **Stop task** for the whole task. If a script cannot stop alone or does not stop within 10 seconds, the page asks you to stop the task.
+When the running bar offers **Deliver now**, selecting it asks the expert to wrap up early, keep the files it has already written, and hand back the finished part. The current turn finishes normally. **Stop task** requests cancellation without waiting for the expert to organize a handoff. Cancellation can take a moment, so wait for it to settle before sending a revised request. If scripts are running, the script panel lists them above the input box and offers **Stop script** for a script that can be cancelled and **Stop task** for the whole task. If a script cannot stop alone or does not stop within 10 seconds, the page asks you to stop the task.
 
 Reopen the conversation to inspect its saved history and files. Retain the same BrainPilot data directory across restarts and upgrades.
 
@@ -68,7 +90,7 @@ If the handoff text cannot be split into the three non-empty sections in order, 
 
 **Continue** keeps the original request, the conversation history, and the files, and adds more steps for the same expert. If resuming fails, the card shows **Could not continue: …** and keeps the existing result so you can retry after fixing the cause.
 
-To check what the expert actually did, open **Process**. Delegations, tool kinds, and written files are recorded automatically, and each has an icon. Then open the linked files and check that the numbers in the answer match them.
+To check what the expert actually did, open **Research process**. Delegations, tool kinds, and written files are recorded automatically, and each has an icon. Then open the linked files and check that the numbers in the answer match them.
 
 ## Local and Cloud availability
 

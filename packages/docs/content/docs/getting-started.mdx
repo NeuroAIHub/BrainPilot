@@ -13,7 +13,7 @@ This guide takes you from a new installation to one small, reviewable task. Allo
 
 You need:
 
-- **Node.js 22 or later**
+- **Node.js 22.19.0 or later**
 - **npm**, included with Node.js
 - A model service API key, unless you start with the no-key mock mode
 
@@ -23,11 +23,11 @@ Check the Node.js version:
 node -v
 ```
 
-If the result is below `v22`, install a newer Node.js release before continuing.
+If the result is below `v22.19.0`, install a newer Node.js release before continuing.
 
 ## 2. Install and launch BrainPilot
 
-Install `@brainpilot/app` globally, check that the version is `0.3.1`, then start BrainPilot.
+These commands use the current stable release. Install `@brainpilot/app` globally, check that the version is `0.3.1`, then start BrainPilot.
 
 ```bash
 npm install -g @brainpilot/app@0.3.1
@@ -47,7 +47,7 @@ Mock mode is a product smoke test. It does not provide a real model for research
 
 ## 3. Configure and test a model service
 
-Open **Settings → Model services → Add model service**, then enter values from the model service's official documentation.
+Open **Settings → Model services → Add model service**. In the v0.3.3 preview, the button reads **Add**. Enter the values from the service’s official documentation.
 
 | Field | What to enter |
 | --- | --- |
@@ -76,6 +76,8 @@ After saving, do three things.
 
 The animation uses an intentionally fake URL and key. Never copy secrets into prompts, screenshots, feedback messages, or repositories. See [Configure model services](https://brainpilot.chat/docs/providers) for CLI setup, protocol details, and configuration paths.
 
+After changing the service address or protocol, re-enter the key for that service. Ask your administrator to specify the address for a model on a private network.
+
 ## 4. Run a small first task
 
 Start with a small question whose output is easy to review. Select **New chat**, check the model shown beside the message box, then state the goal, expected output, and any step that requires your approval. Send the request and keep the page open while the session starts.
@@ -100,16 +102,24 @@ For real work, a useful task normally contains five parts.
 4. **Deliverables** — code, figures, tables, reports, logs, or machine-readable results.
 5. **Review gates** — choices the agent must explain or pause before executing.
 
-Before sending, look at the **Resources** and **Tools** menus next to the message box. **Resources** controls which skills, knowledge bases, datasets, and external tools a conversation can use. **Tools** controls its built-in tools. The section below explains the scope.
+In the v0.3.3 preview, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact.
+
+Use **Resources** to narrow the skills, knowledge bases and external tools for this conversation. **Tools** controls built-in tools. Datasets are listed for reference only. See the resource section below for details.
+
+For a small practice task, try a synthetic table of mice measured twice. Ask for a line between each mouse’s two measurements and a single point for a missing follow-up. Check that the number of lines matches the number of complete pairs.
 
 ## 5. Review the work, not only the final answer
+
+In the v0.3.3 preview, expand the activity row for a turn and select an assistant to see which files it read. Questions and errors stay visible. From the conversation, open **Research process** to see the assistants and a zoomable graph together. Select an assistant to locate a matching step if one is visible. Select a step to see who handled it and check the available files and evidence.
+
+For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
 
 BrainPilot makes the work inspectable. It does not guarantee that a scientific conclusion is correct. A clean figure or a fluent answer is not evidence on its own. Before you rely on a result, look at four places.
 
 - **Chat** — requests, clarifications, intermediate decisions, and the final response.
 - **Files** — uploaded inputs, generated code, figures, tables, reports, and logs.
-- **Agents** — which specialist roles participated and how their responsibilities differed.
-- **Process** — important steps, tool calls, outputs, and artifacts.
+- **Assistants** — which specialist roles participated and how their responsibilities differed.
+- **Process graph** — important steps, tool calls, outputs, and artifacts.
 
 For a research task, verify at least the following.
 
@@ -119,7 +129,7 @@ For a research task, verify at least the following.
 - citations against their original sources.
 - claims that still require human judgment or independent reproduction.
 
-When a number or figure looks off, open **Process**, select the step that produced it, and open the linked file from that step. Check that the command, input, and saved output agree.
+When a number or figure looks off, open **Research process**, select the step that produced it, and open the linked file from that step. Check that the command, input, and saved output agree.
 
 The public [Demos](https://brainpilot.chat/demos) page contains completed runs you can inspect without uploading your own data.
 
@@ -142,7 +152,7 @@ Only then move to larger files or longer tasks.
 | Symptom | First check |
 | --- | --- |
 | `brainpilot: command not found` | Confirm the global npm install and npm binary path |
-| Node.js version error | Install Node.js 22 or later |
+| Node.js version error | Install Node.js 22.19.0 or later |
 | Port already in use | Run `brainpilot up --port 9010` |
 | Model service returns 401/403 | Recheck the key and account/model permissions |
 | Model service returns 404 | Compare the Base URL, protocol, and Model ID with its docs |
@@ -154,14 +164,16 @@ Read [Troubleshooting](./troubleshooting) for commands and detailed diagnosis. W
 
 If a conversation reports **Authentication failed**, **Model unavailable**, **Insufficient balance**, or **Request timed out**, check the corresponding model service, quota, or network before retrying.
 
+If a model rejects a tool name, choose **Switch model**. Review the draft in the new conversation, choose a model and send when ready. The original conversation stays available. If you see **Delivery unconfirmed. Draft kept**, check the conversation and queue first. See [Research workspace](./research-workspace).
+
 ## Choose what a conversation can use
 
-The **Resources** menu next to the message box affects only the current conversation. When nothing is selected, the panel says **All are used when none are selected** and the full catalog stays available. Selecting a subset narrows the scope for this conversation. The panel supports search, its footer shows how many items are selected, and **Clear** removes those resource selections. Selected resources appear as chips above the input box and can be removed one by one.
+Choose **Resources** beside the message box to narrow access for this conversation. Each category works independently. Leave a category empty to keep its available resources. Selecting a skill limits the skills used here and leaves your knowledge bases and external tools unchanged. A selection cannot enable an unconfigured service. You can search the list, check the selected count at the bottom, remove individual items above the message box or choose **Clear** to reset the selection.
 
 The four kinds of resources serve different purposes.
 
 - **Skills** are built-in or installed methodological documents that an agent reads when relevant. They describe how to do something and do not supply data.
-- **Knowledge** is your searchable library of uploaded and indexed papers. Uploading, preparing the local environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source.
+- **Knowledge** is your searchable library of uploaded and indexed papers. Uploading, preparing the local environment, and building the index are covered in [Skills and Knowledge Base](./skills-knowledge-base). Until indexing finishes, it is not a retrieval source. Enabling search alone does not build the index.
 - **External tools** are command-line tools or services connected through MCP. The menu shows connection status. A tool that failed to connect cannot be selected. The row gives a short reason, and **Settings** opens **Settings → Tools**. After fixing the configuration, start a new conversation and try again.
 - **Datasets** shows catalog entries for reference, but **Datasets cannot be selected per conversation yet** and the rows are disabled. To use data in an analysis, put the files in the long-term library or the conversation files and reference them with `@`. For a downloaded dataset, you can also use **Use in new research** to bring its path into a draft.
 

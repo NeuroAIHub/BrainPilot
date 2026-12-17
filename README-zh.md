@@ -17,7 +17,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
   <a href="https://github.com/NeuroAIHub/BrainPilot/stargazers"><img src="https://img.shields.io/github/stars/NeuroAIHub/BrainPilot?style=flat-square" alt="Stars"/></a>
   <br/>
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22"/>
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.19.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22.19.0"/>
   <img src="https://img.shields.io/badge/Hono-4-E36002?style=flat-square&logo=hono&logoColor=white" alt="Hono"/>
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=white" alt="React"/>
   <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite"/>
@@ -43,7 +43,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 📰 最新动态
 
-- **待发布** — [BrainPilot v0.3.2](release-notes/v0.3.2.md) 如果模型没能识别分析工具，点「切换模型」，就能在新对话里核对刚才的问题。原对话仍会保留。想复核分析过程时，展开这轮的工作记录，看看每位助手读了哪些文件。[查看全部更新](CHANGELOG.md#032---unreleased)
+- **待发布** — [BrainPilot v0.3.3](release-notes/v0.3.3.md) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#033---unreleased)
 
 - **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) 组会快到了，分析还没跑完？看到「先交付」时，点一下就能查看做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选择技能、知识库和外部工具。同一位专家排着做几项分析时，交回第一项结果不会再占用下一项的分析步骤。[查看全部更新](CHANGELOG.md#031---2026-12-15)
 
@@ -68,7 +68,9 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 > 先别比较两组的稳定性。帮我画出每只小鼠的活动轨迹，列出记录时长，标出哪些区域只有一组小鼠去过。要是缺了必要的数据，先告诉我缺什么。
 
-看过这些图和表，你再决定哪些区域适合放在一起比较。打开「过程」可以查看分析步骤，点「打开文件」可以检查生成的脚本、图和表。决定是否采用这个分析方法、证据能支持什么结论，仍然需要你的判断。
+看过这些图和表，你再决定哪些区域适合放在一起比较。展开对话中这一轮的工作记录，选一位助手，查看它读了哪些文件。从对话打开「研究过程」，参与助手和可缩放的过程图在同一页。点一位助手，图中有对应的可见步骤时就会定位到该步骤。点选步骤，查看谁负责、用了哪些文件、有哪些证据。点「打开文件」，对照脚本和图表核对每只小鼠的记录时长。
+
+如果方案经过多次自动复核，展开「本次对话的复核」，对照每次意见和当前方案。有链接时点「打开报告」。报告编号和方案稿号分别计算。要确认改动，请比较保存的两稿，再判断证据能支持什么结论。
 
 ## ✨ 亮点
 
@@ -123,6 +125,8 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
+以下首页截图和安装命令对应当前的 0.3.1 正式版。
+
 <p align="center">
   <img src="assets/readme/workspace-0.3.1-zh.png" alt="BrainPilot 0.3.1 本地工作台首屏，包含科研问题输入框、示例研究问题和添加模型入口" width="100%"/>
 </p>
@@ -131,7 +135,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 
 ### 环境要求
 
-- **[Node.js](https://nodejs.org/en/download/)** ≥ 22
+- **[Node.js](https://nodejs.org/en/download/)** ≥ 22.19.0
 - 一个模型服务商 **API Key**；如果只是冒烟测试，可以使用 `BP_MOCK=1`
 
 ### 1. 安装并启动
@@ -166,6 +170,10 @@ brainpilot init --api-key <key> --base-url https://your-gateway.example.com/api 
 
 多服务商、OpenAI 兼容端点、自定义 header 和配置文件细节，见
 **[模型服务商文档](https://brainpilot.chat/docs/zh-cn/providers)**。
+
+更改服务地址或协议后，请重新填写该服务的密钥。内网模型地址需由管理员指定。若模型拒绝工具名称，点「切换模型」，在新对话中核对问题后再发送。原对话仍会保留。
+
+切回对话时会补读记录。如果发送超时，先查看对话和排队状态，再决定是否在当前页面重试原消息。刷新后重输或在另一标签页发送可能重复提交。
 
 ### 3. 常用命令
 
@@ -236,10 +244,9 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
   <img src="assets/readme/brainpilot-kb-stats.png" alt="BrainPilot 技能库与知识库统计" width="100%"/>
 </p>
 
-**按对话选择资源。** 输入框旁的「资源」菜单有「技能」「知识库」「数据集」和「外部工具」几栏，
-用来指定这次对话可用的技能、知识库和外部工具。「工具」菜单控制这次对话的内置工具。不勾选时
-保持全部可用，勾选后只影响当前对话。外部工具会显示连接状态和失败原因，并提供「设置」入口。
-数据集暂不支持按对话选择。
+**按对话选择资源。** 在**资源**中，每类不选时沿用该类已可用的资源。勾选只缩小当前对话中这一类的范围，不会启用未配置的服务。数据集只能查看目录，不能按对话勾选。检索本地论文前，还要确认已开启检索并建好索引。 面板分为「技能」「知识库」「数据集」和「外部工具」。旁边的「工具」控制内置工具。外部工具会显示连接状态和失败原因，并提供「设置」入口。
+
+在 v0.3.3 候选版里，把鼠标停在输入框旁的图标上可以查看用途。电脑上的新文件用回形针（**添加文件**）上传。文件已在工作区时，打开预览，点**引用**，核对输入框上方的文件名。发送问题时会带上路径，无需再次上传。移除引用会保留原文件。 步骤多时，打开**研究过程**，按文件名或步骤名搜索。点**全图**看前后顺序，再放大并点**定位步骤**，读清选中步骤的标题，核对关联文件。
 
 ### 内置技能库
 
@@ -339,7 +346,7 @@ repo-to-skill、批量提取流水线和公开技能合集。
 
 [研究数据集指南](https://brainpilot.chat/docs/zh-cn/datasets)说明校验恢复、断点续传和
 保存位置；[研究工作区指南](https://brainpilot.chat/docs/zh-cn/research-workspace)说明持久输入
-与从轨迹打开证据。扩展工作流需要 0.2.3 或对应源码版本；托管 Cloud 不提供本机下载管理器。
+与从「研究过程」打开证据。文件链接只能打开允许访问的文件。扩展工作流需要 0.2.3 或对应源码版本；托管 Cloud 不提供本机下载管理器。
 
 ### 知识库与论文库
 
@@ -393,7 +400,7 @@ BrainPilot 可以把 **Model Context Protocol** 工具暴露给智能体。配�
 
 > 💡 **推荐：** 用 [Tavily](https://www.tavily.com/) 给智能体做联网搜索。
 
-最简单的添加方式是启动后用 **Settings UI**：打开 **Settings → MCP**，点击 **添加服务器**，选择
+启动后打开**设置 → 工具**，在「外部工具」中点击**添加**，选择
 传输方式，然后填写命令或 URL。同一标签页里也可以编辑或移除服务器。
 
 更想用配置文件？BrainPilot 会从数据目录读取 `mcp_servers.json`，通常位于
