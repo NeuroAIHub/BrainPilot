@@ -43,7 +43,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 📰 最新动态
 
-- **待发布** — [BrainPilot v0.3.3](release-notes/v0.3.3.md) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#033---unreleased)
+- **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#release-0-3-3)
 
 - **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) 组会快到了，分析还没跑完？看到「先交付」时，点一下就能查看做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选择技能、知识库和外部工具。同一位专家排着做几项分析时，交回第一项结果不会再占用下一项的分析步骤。[查看全部更新](CHANGELOG.md#031---2026-12-15)
 
@@ -125,13 +125,13 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
-以下首页截图和安装命令对应当前的 0.3.1 正式版。
+下面是 0.3.3 工作台的合成示例。新建对话后，可以输入研究问题或选择示例。
 
 <p align="center">
-  <img src="assets/readme/workspace-0.3.1-zh.png" alt="BrainPilot 0.3.1 本地工作台首屏，包含科研问题输入框、示例研究问题和添加模型入口" width="100%"/>
+  <img src="assets/readme/033/workspace-synthetic-zh.png" alt="BrainPilot 0.3.3 中文工作台，新对话、问题输入框和四个示例" width="100%"/>
 </p>
 
-首次使用时，点击**添加模型**，连接模型服务商后即可提问。
+首次使用时，打开**设置 → 模型服务 → 添加**，连接模型服务后再提问。
 
 ### 环境要求
 
@@ -141,7 +141,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot up
 ```
 
@@ -246,7 +246,7 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 **按对话选择资源。** 在**资源**中，每类不选时沿用该类已可用的资源。勾选只缩小当前对话中这一类的范围，不会启用未配置的服务。数据集只能查看目录，不能按对话勾选。检索本地论文前，还要确认已开启检索并建好索引。 面板分为「技能」「知识库」「数据集」和「外部工具」。旁边的「工具」控制内置工具。外部工具会显示连接状态和失败原因，并提供「设置」入口。
 
-在 v0.3.3 候选版里，把鼠标停在输入框旁的图标上可以查看用途。电脑上的新文件用回形针（**添加文件**）上传。文件已在工作区时，打开预览，点**引用**，核对输入框上方的文件名。发送问题时会带上路径，无需再次上传。移除引用会保留原文件。 步骤多时，打开**研究过程**，按文件名或步骤名搜索。点**全图**看前后顺序，再放大并点**定位步骤**，读清选中步骤的标题，核对关联文件。
+在 v0.3.3 中，把鼠标停在输入框旁的图标上可以查看用途。电脑上的新文件用回形针（**添加文件**）上传。文件已在工作区时，打开预览，点**引用**，核对输入框上方的文件名。发送问题时会带上路径，无需再次上传。移除引用会保留原文件。 步骤多时，打开**研究过程**，按文件名或步骤名搜索。点**全图**看前后顺序，再放大并点**定位步骤**，读清选中步骤的标题，核对关联文件。
 
 ### 内置技能库
 
@@ -472,8 +472,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | GHCR | 阿里云 ACR（需有访问权限） |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.3` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.3` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语

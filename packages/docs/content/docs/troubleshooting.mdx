@@ -34,7 +34,7 @@ npm list -g @brainpilot/app --depth=0
 npm prefix -g
 ```
 
-If you just installed 0.3.1, look for `@brainpilot/app@0.3.1` in the list. Run `brainpilot --version` in the same terminal to check which version starts.
+If you just installed 0.3.3, look for `@brainpilot/app@0.3.3` in the list. Run `brainpilot --version` in the same terminal to check which version starts.
 
 - macOS/Linux: add `$(npm prefix -g)/bin` to `PATH`.
 - Windows: add the prefix directory itself (often `%APPDATA%\npm`) to the user `PATH`, then open a new terminal.
@@ -47,7 +47,7 @@ Do not fix this with `sudo npm install -g`; it creates root-owned files and futu
 ```bash
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 ```
 
 On Windows, run the terminal as your user, not as Administrator, and check that `%APPDATA%\npm` is writable.

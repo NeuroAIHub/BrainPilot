@@ -3,11 +3,13 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
-## [0.3.3] - Unreleased
+<a id="release-0-3-3"></a>
+
+## [0.3.3] - 2026-12-17
 
 [Release notes · 中文 / English](release-notes/v0.3.3.md)
 
-This preview includes changes prepared for 0.3.2, which was not released separately. The latest stable release remains 0.3.1.
+Version 0.3.3 includes the changes planned for 0.3.2. There was no separate 0.3.2 release.
 
 - Check a paired plot against the [synthetic CSV](assets/readme/033/paired-example.csv) and [example figure](assets/readme/033/theta-example.png). Three mice in group B contribute baseline values and two contribute paired changes. The follow-up for B03 is missing.
 - Hover over the message-box icons to identify an action. **Attach file** uploads a local file. **Reference** includes an existing workspace path with a question. Removing a reference keeps the original file. Search for a step or filename, fit the graph to the view and zoom in to read the selected step.
