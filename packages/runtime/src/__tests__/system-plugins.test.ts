@@ -135,11 +135,13 @@ describe("bundled system plugins", () => {
     const hostVersion = (JSON.parse(
       readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
     ) as { version: string }).version;
+    const [major, minor] = hostVersion.split(".").map(Number);
+    const nextBreaking = major === 0 ? `0.${minor! + 1}.0` : `${major! + 1}.0.0`;
     const plugins = loadBundledSystemPlugins({}, hostVersion);
     expect(plugins).toHaveLength(4);
     for (const plugin of plugins) {
       expect(plugin.manifest.version).toBe(hostVersion);
-      expect(plugin.manifest.engines?.brainpilot).toBe(`>=${hostVersion} <0.4.0`);
+      expect(plugin.manifest.engines?.brainpilot).toBe(`>=${hostVersion} <${nextBreaking}`);
       expect(isBrainPilotVersionCompatible(plugin.manifest.engines?.brainpilot, hostVersion)).toBe(true);
     }
   });
