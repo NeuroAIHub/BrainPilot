@@ -39,9 +39,9 @@ KEEP_STAGING=0
 export npm_config_cache="${npm_config_cache:-/tmp/piup-npm-cache}"
 EXPECT_UNDICI="${EXPECT_UNDICI:-8.12.4}"
 EXPECT_BRACE="${EXPECT_BRACE:-5.0.12}"
-EXPECT_MINIMATCH="${EXPECT_MINIMATCH:-11.0.3}"
+EXPECT_MINIMATCH="${EXPECT_MINIMATCH:-11.0.10}"
 EXPECT_PROTOBUFJS="${EXPECT_PROTOBUFJS:-7.6.6}"
-EXPECT_LOCK_NODES="${EXPECT_LOCK_NODES:-122}"
+EXPECT_LOCK_NODES="${EXPECT_LOCK_NODES:-121}"
 export EXPECT_UNDICI EXPECT_BRACE EXPECT_MINIMATCH EXPECT_PROTOBUFJS EXPECT_LOCK_NODES
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -167,10 +167,21 @@ const want = {
   undici: process.env.EXPECT_UNDICI,
   "brace-expansion": process.env.EXPECT_BRACE,
   minimatch: process.env.EXPECT_MINIMATCH,
+  "cross-spawn": "7.1.2",
+  "@earendil-works/pi-mcp": "1.8.0",
+  semver: "7.8.6",
   protobufjs: process.env.EXPECT_PROTOBUFJS,
 };
 const versions = {};
 let bad = 0;
+for (const key of keys) {
+  const name = nameOf(key);
+  if (["cross-spawn", "minimatch", "semver", "@earendil-works/pi-mcp"].includes(name) &&
+      lock.packages[key].version !== want[name]) {
+    console.error(`unexpected nested version of ${name} at ${key}`);
+    bad++;
+  }
+}
 for (const [name, expected] of Object.entries(want)) {
   const entry = lock.packages["node_modules/" + name];
   const actual = entry && entry.version;

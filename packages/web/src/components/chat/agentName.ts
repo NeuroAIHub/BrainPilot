@@ -8,6 +8,7 @@ export type Translator = (key: string, vars?: TranslateVars) => string;
  */
 export function displayAgentName(agent: string | undefined, t: Translator): string {
   if (!agent) return "";
+  if (/^bp-review-/i.test(agent.trim()) || agent === "independent-review") return t("chat.agent.auditor");
   if (agent === "principal") return t("chat.agent.principal");
   if (agent === "trace") return t("chat.agent.trace");
   return agent;

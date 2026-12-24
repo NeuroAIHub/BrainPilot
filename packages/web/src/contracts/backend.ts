@@ -1,3 +1,4 @@
+import { internalReviewer, parseProgress, type ResearchProgress } from "./researchProgress";
 // ---------------------------------------------------------------------------
 // Protocol is the single source of truth for wire/domain types.
 //
@@ -1067,13 +1068,16 @@ export function normalizeTraceNode(rawValue: unknown): TraceNode {
  * shape. Used by `api.sessions.state()` and by the `CUSTOM:session_state`
  * SSE event consumer.
  */
-export function normalizeSessionState(rawValue: unknown): SessionStateSnapshot {
+export function normalizeSessionState(rawValue: unknown): Omit<SessionStateSnapshot, "researchProgress"> & {
+  researchProgress?: ResearchProgress;
+  runState: { canAdjust?: boolean };
+} {
   const raw = asDict(rawValue);
   const camelized = camelizeObject(raw) as Record<string, unknown>;
   const rs = (camelized.runState ?? {}) as Record<string, unknown>;
   const ws = (camelized.workState ?? {}) as Record<string, unknown>;
   const agentsRaw = Array.isArray(camelized.agents) ? camelized.agents : [];
-  const agents: AgentStatus[] = agentsRaw.map((entry) => {
+  const agents: AgentStatus[] = agentsRaw.filter(entry => !internalReviewer(asDict(entry).name)).map((entry) => {
     const a = asDict(entry);
     const retry = asDict(a.retry);
     const attempt = optionalNumber(retry.attempt);
@@ -1130,10 +1134,14 @@ export function normalizeSessionState(rawValue: unknown): SessionStateSnapshot {
       error: optionalString(child.error),
     };
   });
-  const out: SessionStateSnapshot = {
+  const progress = parseProgress(camelized.researchProgress);
+  const out: ReturnType<typeof normalizeSessionState> = {
+    ...(progress ? { researchProgress: progress } : {}),
     runState: {
       active: rs.active === true,
       runId: optionalString(rs.runId) ?? null,
+      ...(rs.canAdjust === true && rs.active === true && optionalString(rs.runId)?.trim()
+        ? { canAdjust: true } : {}),
     },
     workState: {
       // Compatibility fallback for runtimes where runState was aggregate.
@@ -1288,6 +1296,18 @@ export function normalizeAgUiEvent(rawValue: unknown): AgUiEvent {
   const raw = asDict(rawValue);
   // The whole payload is flat — camelize every key, including nested messages.
   const camelized = camelizeObject(raw) as Record<string, unknown>;
+  // Private reviewer traffic must not become a chat message, activity step
+  // or graph participant on replay, including pre-redaction history.
+  if (internalReviewer(camelized.agentName) || internalReviewer(camelized.name) ||
+      (camelized.type === "CUSTOM" && internalReviewer(asDict(camelized.value).agent))) {
+    return { type: "PING" };
+  }
+  if (camelized.type === "CUSTOM" && camelized.name === "session_state") {
+    const value = asDict(camelized.value);
+    if (Array.isArray(value.agents)) {
+      value.agents = value.agents.filter(agent => !internalReviewer(asDict(agent).name));
+    }
+  }
   return camelized as AgUiEvent;
 }
 

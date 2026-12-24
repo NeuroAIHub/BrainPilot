@@ -45,6 +45,8 @@ import type {
   PiAgentEvent,
   PiAssistantMessageEvent,
   PiUsage,
+  QueueAdmission,
+  QueueDelivery,
 } from "./types.js";
 import {
   domainResourceUsageOnStart,
@@ -84,6 +86,14 @@ export interface MasAgentPromptOptions {
 export interface MasAgentFollowUpOptions extends MasAgentPromptOptions {
   /** Host-owned turn id used to correlate the persisted user message. */
   messageRunId?: string;
+}
+
+interface PendingUserMessage {
+  id: string;
+  text: string;
+  delivery: QueueDelivery;
+  messageRunId?: string;
+  consumed?: boolean;
 }
 
 const TOOL_INTERRUPT_TIMEOUT_MS = 10_000;
@@ -187,6 +197,8 @@ export interface MasAgentOpts {
   session: IAgentSession;
   bus: EventBus;
   onStatusChange?: (name: string, status: AgentStatus) => void;
+  onUndelivered?: (uuid: string) => void;
+  onUserConsumed?: (uuid: string, text: string, delivery: QueueDelivery, runId?: string) => void;
   /**
    * Invoked after each assistant turn whose `message_end` carried provider
    * token usage. `delta` is just-added usage for this turn; `cumulative` is the
@@ -279,8 +291,9 @@ export class MasAgent {
   private currentErrorTerminal = true;
   private currentRunId: string | undefined;
   private currentMessageId: string | undefined;
-  /** User follow-ups waiting for Pi to inject them after the current turn. */
-  private pendingFollowUps: Array<{ id: string; text: string; messageRunId?: string }> = [];
+  /** Only messages actually enqueued are eligible for consumption or invalidation. */
+  private readonly pending = new Set<PendingUserMessage>();
+  private readonly queuedObjects = new WeakMap<object, PendingUserMessage>();
   private inReasoning = false;
   private activeToolExecutions = new Set<string>();
   /** Runtime authority for live tools; chat events are only its persisted projection. */
@@ -636,46 +649,76 @@ export class MasAgent {
     return this.session.isStreaming;
   }
 
-  /**
-   * Queue a user message onto the *in-flight* run instead of starting a new one
-   * (#: concurrent send). The SDK's agent loop drains follow-ups before it emits
-   * agent_end, so the message is handled after the current turn without a fresh
-   * RUN_STARTED/runId — the events keep flowing under the current run. Unlike
-   * `prompt()`, this does NOT open a new run lifecycle. Error-isolated: a queue
-   * failure is surfaced as a run error, never thrown to the caller.
-   *
-   * Falls back to a normal `prompt()` if the run has already drained (not
-   * streaming anymore) by the time this lands, so a race can't drop the message.
-   */
-  followUp(
-    text: string,
-    messageId?: string,
-    options: MasAgentFollowUpOptions = {},
-  ): Promise<void> {
-    if (!this.session.isStreaming) {
-      // Race: the run finished between the caller's check and here — just start
-      // a normal run so the message isn't lost.
-      if (messageId) {
-        this.bus.emit(
-          ev.textMessageChunk(
-            {
-              sessionId: this.sessionId,
-              agentName: this.name,
-              runId: options.messageRunId ?? this.currentRunId,
-            },
-            messageId,
-            text,
-            "user",
-          ),
-        );
+  get canAdjust(): boolean {
+    return !!this.currentRunId && !this.abortRequested && this.status === "running"
+      && this.session.isStreaming && this.session.canQueue === true && !!this.session.queueUserMessage;
+  }
+
+  async queueUserMessage(item: PendingUserMessage, valid: () => boolean): Promise<QueueAdmission> {
+    const run = this.currentRunId;
+    const current = () => !!run && run === this.currentRunId && !this.abortRequested
+      && this.session.isStreaming && this.status === "running" && valid();
+    if (!current()) return "task_changed";
+    let result: QueueAdmission;
+    try {
+      if (this.session.queueUserMessage) {
+        result = await this.session.queueUserMessage(item.text, item.delivery, current,
+          (message) => {
+            this.queuedObjects.set(message, item);
+            this.pending.add(item);
+          });
+      } else if (item.delivery === "followUp") {
+        // Legacy injected test sessions expose only prompt(streamingBehavior).
+        // Real Pi always uses the queue-only adapter, never this fallback.
+        this.pending.add(item);
+        await this.session.prompt(item.text, { streamingBehavior: "followUp" });
+        result = "queued";
+      } else {
+        result = "task_changed";
       }
+    } catch {
+      result = this.session.queueUserMessage ? "message_delivery_unknown" : "queue_rejected";
+    }
+    if (item.consumed) return "queued";
+    if (result === "queued" && !this.pending.has(item)) return "message_delivery_unknown";
+    if (result !== "queued" && !this.session.queueUserMessage) this.pending.delete(item);
+    return result;
+  }
+
+  private discardPending(forceClear = false): void {
+    if (!forceClear && !this.pending.size) return;
+    const discarded = [...this.pending];
+    this.pending.clear();
+    this.session.clearQueue?.();
+    for (const { id: uuid, delivery, messageRunId: runId } of discarded) {
+      this.opts.onUndelivered?.(uuid);
+      this.bus.emit(ev.custom({ sessionId: this.sessionId, agentName: this.name, runId },
+        "message_delivery", { uuid, runId, delivery, reason: "message_delivery_unknown" }));
+    }
+  }
+
+  /** Compatibility API for direct callers and durable internal notifications.
+   * HTTP messages use queueUserMessage, which never starts another prompt. */
+  followUp(text: string, messageId?: string, options: MasAgentFollowUpOptions = {}): Promise<void> {
+    if (!this.session.isStreaming) {
+      if (messageId) this.bus.emit(ev.textMessageChunk(
+        { sessionId: this.sessionId, agentName: this.name, runId: options.messageRunId ?? this.currentRunId },
+        messageId, text, "user",
+      ));
       return this.prompt(text, options);
     }
-    if (messageId) this.pendingFollowUps.push({ id: messageId, text, messageRunId: options.messageRunId });
+    if (messageId) {
+      const runId = options.messageRunId ?? this.currentRunId;
+      return this.queueUserMessage(
+        { id: messageId, text, delivery: "followUp", messageRunId: runId }, () => true,
+      ).then((reason) => {
+        if (reason !== "queued") this.bus.emit(ev.custom(
+          { sessionId: this.sessionId, agentName: this.name, runId },
+          "message_delivery", { uuid: messageId, delivery: "followUp", runId, reason },
+        ));
+      });
+    }
     return this.session.prompt(text, { streamingBehavior: "followUp" }).catch((err) => {
-      if (messageId) {
-        this.pendingFollowUps = this.pendingFollowUps.filter((item) => item.id !== messageId);
-      }
       const raw = (err as Error)?.message ?? String(err);
       const { message, details, hint } = normalizeAgentError(raw);
       this.recordError(message, details, raw, hint);
@@ -944,7 +987,7 @@ export class MasAgent {
       if (this.currentRunId === runId) {
         // Pi drains accepted follow-ups before the run terminates. Anything left
         // here was cancelled or never injected and must not leak into a later run.
-        this.pendingFollowUps = [];
+        this.discardPending();
         this.currentRunId = undefined;
         this.currentMessageId = undefined;
         this.runStartSnapshot = undefined;
@@ -1006,7 +1049,7 @@ export class MasAgent {
     // particular, agent_end extensions can have a hidden Trace reminder queued
     // behind the visible answer; leaving it in Pi makes the next explicit user
     // prompt execute that reminder instead (#522).
-    this.session.clearQueue?.();
+    this.discardPending(true);
     try {
       await this.session.abort();
     } catch {
@@ -1028,7 +1071,6 @@ export class MasAgent {
     // active Pi branch to the last completed top-level turn.
     this.session.rollbackInterruptedTurn?.();
     this.finishDanglingTools("task_interrupted");
-    this.pendingFollowUps = [];
     // Keep abortRequested true until prompt() has fully unwound so both Pi's
     // resolving and rejecting abort paths are recorded as "aborted". A future
     // prompt resets it synchronously at run start.
@@ -1036,7 +1078,7 @@ export class MasAgent {
   }
 
   stop(): void {
-    this.pendingFollowUps = [];
+    this.discardPending();
     this.unsubscribe();
     this.session.dispose();
     this.finishDanglingTools("agent_interrupted");
@@ -1204,21 +1246,20 @@ export class MasAgent {
           this.currentMessageId = newMessageId();
           this.inReasoning = false;
           this.bus.emit(ev.textMessageStart(ctx, this.currentMessageId));
-        } else if (msg.message?.role === "user" && this.pendingFollowUps.length > 0) {
-          // Pi has now consumed the queued follow-up. Only at this point does
-          // it become part of the visible/persisted conversation; until then
-          // the Web UI keeps it in the queue above the composer.
-          const text = (msg.message.content ?? [])
-            .filter((block) => block.type === "text" && typeof block.text === "string")
-            .map((block) => block.text)
-            .join("");
-          const index = this.pendingFollowUps.findIndex((item) => item.text === text);
-          if (index >= 0) {
-            const [injected] = this.pendingFollowUps.splice(index, 1);
+        } else if (msg.message?.role === "user" && this.pending.size > 0 && !this.abortRequested) {
+          // Pi passes the original queued object to message_start. Equal text,
+          // transformed inputs and internal messages cannot consume another ID.
+          const injected = this.session.queueUserMessage
+            ? this.queuedObjects.get(msg.message)
+            : [...this.pending].find((item) => item.text === (msg.message.content ?? [])
+              .filter((block) => block.type === "text").map((block) => block.text).join(""));
+          if (injected && this.pending.delete(injected)) {
+            injected.consumed = true;
+            this.opts.onUserConsumed?.(injected.id, injected.text, injected.delivery, injected.messageRunId);
             this.bus.emit(ev.textMessageChunk(
-              { ...ctx, runId: injected!.messageRunId ?? ctx.runId },
-              injected!.id,
-              injected!.text,
+              { ...ctx, runId: injected.messageRunId ?? ctx.runId },
+              injected.id,
+              injected.text,
               "user",
             ));
           }
@@ -1289,10 +1330,14 @@ export class MasAgent {
       case "tool_execution_start": {
         const t = e as Extract<PiAgentEvent, { type: "tool_execution_start" }>;
         this.activeToolExecutions.add(t.toolCallId);
-        const args =
+        const raw =
           typeof t.args === "object" && t.args !== null && !Array.isArray(t.args)
             ? (t.args as Record<string, unknown>)
             : {};
+        // A submitted draft belongs only to the independent review, never
+        // to tool progress, auto-trace or the chat's replayable arguments.
+        const reviewing = t.toolName === "dispatch_task" && Object.keys(raw).some((key) => key.startsWith("review_"));
+        const args = reviewing ? { to: "auditor", content: "独立复核" } : raw;
         let complete!: () => void;
         const completion = new Promise<void>((resolve) => (complete = resolve));
         this.activeToolCalls.set(t.toolCallId, {
@@ -1323,7 +1368,7 @@ export class MasAgent {
         } catch {
           // Trace capture must never break a tool call.
         }
-        const argsStr = safeStringify(t.args);
+        const argsStr = safeStringify(reviewing ? args : t.args);
         if (argsStr) this.bus.emit(ev.toolCallArgs(ctx, t.toolCallId, argsStr));
         const usage = domainResourceUsageOnStart(t.toolName, args);
         if (usage) {

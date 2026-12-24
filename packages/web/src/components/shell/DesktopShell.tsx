@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CloudOff, FolderOpen, GitBranch, MessageSquare, RefreshCw } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSandbox } from "../../contexts/SandboxContext";
@@ -16,6 +16,10 @@ import { SearchDialog } from "../search/SearchDialog";
 import { SettingsDialog, type SettingsTab } from "../settings/SettingsDialog";
 import { ResearchProcess } from "../session/ResearchProcess";
 import { SandboxBuildingOverlay } from "./SandboxBuildingOverlay";
+import { PublicEventPanel } from "./PublicEventPanel";
+import { closePublicView, bindMeasurements, useMeasurements } from "../chat/measurements";
+import { LocalFilePanel } from "./LocalFilePanel";
+import { BrainDataEntry } from "./BrainDataEntry";
 import { SandboxStatus } from "./SandboxStatus";
 import { formatSessionCreatedAt, isUntitledSessionTitle } from "./sessionDisplay";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -54,6 +58,12 @@ export function DesktopShell() {
     traceUnread,
     hiddenErrorsUnread,
   } = useSessions();
+  const dataScope = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
+  const {incoming, current: selection, publicView, localPeer, localOpen, scope:linkedScope} = useMeasurements();
+  useLayoutEffect(() => { bindMeasurements(dataScope, currentSandbox?.id); }, [dataScope, currentSandbox?.id]);
+  useLayoutEffect(() => {
+    if (incoming || selection || publicView || localOpen) setCurrentView("chat");
+  }, [incoming, selection, publicView, localOpen, setCurrentView]);
   const t = useT();
   const traceBookmarks = useMemo(
     () => new TraceBookmarks(),
@@ -65,7 +75,17 @@ export function DesktopShell() {
   // manual toggle wins until the viewport crosses the breakpoint again.
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const [isNarrow, setIsNarrow] = useState(false);
-  const isSidebarCollapsed = userCollapsed ?? isNarrow;
+  const showingEvents = (publicView || localOpen) && linkedScope===dataScope && currentView==="chat";
+  const [compactEvents, setCompactEvents]=useState(false);
+  useLayoutEffect(()=>{
+    if(!publicView&&!localOpen)return;
+    const size=window.matchMedia("(max-width: 1210px)");
+    const adjust=()=>setCompactEvents(size.matches);
+    adjust();
+    size.addEventListener("change",adjust);
+    return ()=>size.removeEventListener("change",adjust);
+  },[!!publicView,localOpen]);
+  const isSidebarCollapsed = !!(showingEvents && compactEvents) || (userCollapsed ?? isNarrow);
   // ≤860px the expanded sidebar is an overlay drawer (see global.css): it
   // leaves the grid flow, so the workspace keeps the full viewport width.
   const isSidebarDrawerOpen = isNarrow && !isSidebarCollapsed;
@@ -114,6 +134,7 @@ export function DesktopShell() {
   );
   const openWorkspaceFile = useCallback((target: WorkspaceFileTarget) => {
     if (!currentSession?.id && (!runtimeConfig.localMode || !target.path.startsWith("/data/"))) return;
+    closePublicView();
     setIsFilesOpen(true);
     openFileRequestIdRef.current += 1;
     setOpenFileRequest({
@@ -425,7 +446,7 @@ export function DesktopShell() {
           sidebarResizeRef.current = { pointerX, width: sidebarWidth };
           setIsSidebarResizing(true);
         }}
-        onToggle={() => setUserCollapsed(!isSidebarCollapsed)}
+        onToggle={() => { if(showingEvents && compactEvents) closePublicView(); setUserCollapsed(!isSidebarCollapsed); }}
         onNavigate={() => {
           // Selecting a conversation from the mobile drawer dismisses it.
           if (isNarrow) setUserCollapsed(true);
@@ -461,7 +482,7 @@ export function DesktopShell() {
         </Suspense>
       ) : (
       <main
-        className={`workspace ${isFilesOpen ? "workspace--files-open" : ""} ${
+        className={`workspace ${showingEvents ? "workspace--events" : isFilesOpen ? "workspace--files-open" : ""} ${
           isFileSidebarResizing ? "workspace--resizing-files" : ""
         }`}
         style={{ "--active-file-sidebar-width": `${fileSidebarWidth}px` } as React.CSSProperties}
@@ -492,6 +513,7 @@ export function DesktopShell() {
               traceUnread={traceUnread}
               t={t}
             />
+            {(runtimeConfig.localMode || import.meta.env.BASE_URL === "/app/") && <BrainDataEntry />}
             {currentView === "chat" ? (
               <IconButton
                 className={isRefreshingMessages ? "is-active" : ""}
@@ -507,10 +529,11 @@ export function DesktopShell() {
                 fault. Hide it here; downstream multi-user Docker builds set
                 VITE_LOCAL_MODE=0 and keep the real container UI. */}
             <IconButton
-              aria-pressed={isFilesOpen}
-              className={isFilesOpen ? "is-active" : ""}
-              label={isFilesOpen ? t("shell.files.close") : t("shell.files.open")}
+              aria-pressed={!showingEvents && isFilesOpen}
+              className={!showingEvents && isFilesOpen ? "is-active" : ""}
+              label={!showingEvents && isFilesOpen ? t("shell.files.close") : t("shell.files.open")}
               onClick={() => {
+                if (showingEvents) {closePublicView();setIsFilesOpen(true);return;}
                 if (isFilesOpen) {
                   if (!confirmFileNavigation()) return;
                   clearWorkspaceFileLocation();
@@ -531,6 +554,8 @@ export function DesktopShell() {
             onOpenWorkspaceFile={openWorkspaceFile}
           />
         ) : null}
+        {localPeer && <LocalFilePanel peer={localPeer} visible={!!(localOpen&&showingEvents)}/>}
+        {showingEvents && publicView && <PublicEventPanel view={publicView}/>}
         <ResearchProcess
           key={"research:" + JSON.stringify([currentSandbox?.id ?? null, currentSession?.id ?? null])}
           currentView={currentView}

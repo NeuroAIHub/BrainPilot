@@ -16,7 +16,7 @@
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
-import type { AgentSessionFactory, IAgentSession, PiAgentEvent, PromptOptions, SystemTool } from "./types.js";
+import type { AgentSessionFactory, IAgentSession, PiAgentEvent, PromptOptions, QueueAdmission, QueueDelivery, SystemTool } from "./types.js";
 import { MockAgentSession } from "./mock-agent.js";
 import {
   resolveCompactionSettings,
@@ -516,6 +516,56 @@ export class RealAgentSession implements IAgentSession {
       }
     });
   }
+  get canQueue(): boolean {
+    const signal = this.s.agent?.signal;
+    return this.s.isStreaming && !!signal && !signal.aborted
+      && typeof this.s.steer === "function" && typeof this.s._queueSteer === "function";
+  }
+
+  async queueUserMessage(
+    text: string, delivery: QueueDelivery, current: () => boolean, onQueued: (message: object) => void,
+  ): Promise<QueueAdmission> {
+    const session = this.s;
+    const signal = session.agent?.signal;
+    if (!signal || signal.aborted || !current()) return "task_changed";
+    // Pi 1.7 awaits input hooks, then writes the display queue and enqueues a
+    // user object synchronously. Scope both checks to this invocation so a
+    // concurrent internal notification cannot be mistaken for this UUID.
+    // No SDK globals, prototype changes or injected markers in model context.
+    const hook = delivery === "steer" ? "_queueSteer" : "_queueFollowUp";
+    const append = session[hook];
+    if (typeof append !== "function") return "queue_rejected";
+    let changed = false;
+    let attempted = false;
+    let queued = false;
+    const scoped: PiSession = Object.create(session, {
+      [hook]: { value: (...args: unknown[]) => {
+        if (signal.aborted || session.agent.signal !== signal || !current()) {
+          changed = true;
+          return;
+        }
+        return append.apply(scoped, args);
+      } },
+      agent: { value: Object.create(session.agent, {
+        [delivery]: { value: (message: object) => {
+          attempted = true;
+          session.agent[delivery](message);
+          queued = true;
+          onQueued(message);
+        } },
+      }) },
+    });
+    try {
+      const result = await scoped[delivery](text);
+      if (changed) return "task_changed";
+      // A hook can handle a command itself. It may have caused side effects,
+      // so a second execution is unsafe even though the queue did not grow.
+      return result === "queued" && queued ? "queued" : "message_delivery_unknown";
+    } catch {
+      return attempted ? "message_delivery_unknown" : "queue_rejected";
+    }
+  }
+
   setThinkingLevel(level: import("@brainpilot/protocol").ThinkingLevel): void {
     this.s.setThinkingLevel(level);
   }
@@ -561,6 +611,15 @@ export class RealAgentSession implements IAgentSession {
 
 /* ---- Minimal structural types for the Pi SDK (avoids hard type-coupling) ---- */
 interface PiSession {
+  readonly agent: {
+    readonly signal?: AbortSignal;
+    steer(message: object): void;
+    followUp(message: object): void;
+  };
+  steer(text: string): Promise<"handled" | "queued">;
+  followUp(text: string): Promise<"handled" | "queued">;
+  _queueSteer(...args: unknown[]): Promise<void>;
+  _queueFollowUp(...args: unknown[]): Promise<void>;
   readonly sessionId: string;
   readonly isStreaming: boolean;
   readonly sessionManager: {

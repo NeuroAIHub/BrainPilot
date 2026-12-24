@@ -1720,6 +1720,7 @@ function FilePreviewPanel({
     const handleSaveShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
+        if (editorRef.current?.closest(".workspace--events")) return;
         if (isDirty && !isSaving) onSave(false);
       }
     };

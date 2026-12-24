@@ -29,6 +29,9 @@ export interface PromptOptions {
   streamingBehavior?: StreamingBehavior;
 }
 
+export type QueueDelivery = "steer" | "followUp";
+export type QueueAdmission = "queued" | "queue_rejected" | "task_changed" | "message_delivery_unknown";
+
 export interface IAgentSession {
   readonly sessionId: string;
   /**
@@ -41,6 +44,11 @@ export interface IAgentSession {
   subscribe(listener: (event: PiAgentEvent) => void): () => void;
   /** Send a prompt. Resolves when the run completes (or is aborted). */
   prompt(text: string, opts?: PromptOptions): Promise<void>;
+  /** Queue only, never start a prompt. Observe the same object Pi will consume. */
+  readonly canQueue?: boolean;
+  queueUserMessage?(
+    text: string, delivery: QueueDelivery, current: () => boolean, onQueued: (message: object) => void,
+  ): Promise<QueueAdmission>;
   /** Update the shared Pi reasoning effort for future turns. */
   setThinkingLevel(level: ThinkingLevel): void;
   /**
@@ -258,6 +266,7 @@ export type AgentSessionFactory = (params: {
   renderTaskContext?: () => string;
   /** Principal-only, host-owned mandatory delegation guard. Omitted for other roles. */
   principalWorkflowGuard?: {
+    epoch?: () => string;
     renderState: () => string;
     hasQualifyingDelegation: () => boolean;
     claimReminder: () => boolean | Promise<boolean>;

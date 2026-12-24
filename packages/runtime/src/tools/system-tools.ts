@@ -32,6 +32,7 @@ export interface ToolDeps {
   trace: GraphOfTrace;
   checkpoints?: WorkspaceCheckpointStore;
   dispatchTask: (to: string, content: string, options?: DispatchTaskOptions) => Promise<TaskRecord>;
+  dispatchReview?: (params: Record<string, unknown>) => Promise<string[]>;
   cancelTask?: (taskId: string, reason: string) => Promise<TaskRecord>;
   completeTask: (taskId: string, reply: string, options?: CompleteTaskOptions) => Promise<TaskRecord>;
   resumeTask?: (taskId: string, additionalSteps: number, instruction?: string) => Promise<ResumeTaskResult>;
@@ -169,6 +170,8 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
       "(for example \"return after finding 3 usable papers\"), and (2) the required delivery format and artifact path. " +
       "The task has a soft model-turn budget; when it runs out the expert returns its best current result marked partial and can be resumed in place. " +
       "To replace your own pending task, pass supersedes_task_id so the old execution is cancelled before the replacement is dispatched. " +
+      "For formal review, the Principal must dispatch to auditor with review_task_id (a current final expert handoff) " +
+      "or review_text (the exact draft), plus review_scopes. File evidence must be UTF-8 up to 16 KiB each. " +
       "After dispatching, stop the turn and wait for the result before claiming completion.",
     parameters: {
       type: "object",
@@ -186,6 +189,9 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
           maximum: 200,
           description: "Optional soft model-turn budget for this task; overrides the expert default. One step = one model turn including its tool calls.",
         },
+        review_task_id: { type: "string", description: "Exact current expert handoff to check." },
+        review_text: { type: "string", description: "Exact Principal draft to review, up to 16 KiB." },
+        review_scopes: { type: "array", items: { type: "string", enum: ["data", "methods", "sources"] } },
         supersedes_task_id: { type: "string", description: "Optional pending task created by this agent to cancel before replacement" },
         supersede_reason: { type: "string", description: "Optional user-facing reason for replacing the task" },
       },
@@ -206,6 +212,13 @@ export function createDispatchTaskTool(deps: ToolDeps): SystemTool {
         return { ...ok("Auditor reports are user-gated and cannot be sent directly to PI"), isError: true };
       }
       try {
+        if (Object.keys(params).some((key) => key.startsWith("review_"))) {
+          if (deps.fromAgent !== "principal" || to !== "auditor" || !deps.dispatchReview || supersedesTaskId) {
+            return { ...ok("Only the Principal may request a scoped Auditor review."), isError: true };
+          }
+          const ids = await deps.dispatchReview(params);
+          return ok(`Review assignments: ${ids.join(", ")}. Wait for all requested checks; this is still a draft.`);
+        }
         await deps.ensureAgent(to);
         if (supersedesTaskId) {
           if (!deps.cancelTask) return { ...ok("task cancellation is unavailable"), isError: true };

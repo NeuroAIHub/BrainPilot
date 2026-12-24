@@ -201,14 +201,23 @@ export const UserInputResponseBodySchema = z.object({
   answer: z.string().trim().min(1).max(10_000),
 });
 
-/**
- * POST /sessions/:id/messages accepts EITHER a normal message OR an ask_user
- * reply. The answer body is matched by its `type` literal; everything else is
- * treated as a content message.
- */
+/** No content fallback: older runtimes must reject this request. */
+export const AdjustTaskRequestSchema = z.object({
+  type: z.literal("adjust_task"),
+  session_id: z.string().min(1),
+  run_id: z.string().min(1),
+  adjustment: z.string().refine((text) => text.trim().length > 0),
+  data: z.object({
+    uuid: z.string().refine((id) => id.trim().length > 0),
+    timestamp: z.string().optional(),
+  }).strict(),
+}).strict();
+export type AdjustTaskRequest = z.infer<typeof AdjustTaskRequestSchema>;
+
 export const SendMessageRequestSchema = z.union([
+  AdjustTaskRequestSchema,
   UserInputResponseBodySchema,
-  SendMessageContentSchema,
+  SendMessageContentSchema.extend({ type: z.literal("user_message").optional(), adjustment: z.undefined().optional() }),
 ]);
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
 export type UserInputResponseBody = z.infer<typeof UserInputResponseBodySchema>;
@@ -217,8 +226,11 @@ export const SendMessageResponseSchema = z.object({
   accepted: z.boolean(),
   /** Run id started/queued for this message, if synchronously known. */
   runId: z.string().optional(),
-  /** True when Pi accepted the message into an in-flight follow-up queue. */
+  /** Admission only. Consumption is a user event with the original UUID. */
   queued: z.boolean().optional(),
+  delivery: z.enum(["steer", "followUp"]).optional(),
+  duplicate: z.literal(true).optional(),
+  reason: z.enum(["message_id_conflict", "message_delivery_unknown", "task_changed", "queue_rejected"]).optional(),
 });
 export type SendMessageResponse = z.infer<typeof SendMessageResponseSchema>;
 

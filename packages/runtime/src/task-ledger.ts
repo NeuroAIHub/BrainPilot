@@ -6,6 +6,10 @@ import type { TaskOutcome } from "@brainpilot/protocol";
 export type TaskStatus = "pending" | "replied" | "cancelled";
 
 export interface TaskRecord {
+  goal_id?: string;
+  goal_revision?: number;
+  review_scope?: "data" | "methods" | "sources";
+  review_version?: string;
   id: string;
   seq: number;
   created_by: string;
@@ -55,6 +59,7 @@ export type TaskNotificationKind =
   | "trace";
 
 export interface DispatchTaskOptions {
+  goal?: { id: string; revision: number };
   maxSteps?: number;
 }
 
@@ -91,6 +96,10 @@ interface StoredLedger {
   next_notification_seq: number;
   tasks: StoredTask[];
   notifications: TaskNotification[];
+  // Legacy readers see only their original business task and mailbox schema.
+  task_goals?: Record<string, { goal_id: string; goal_revision: number }>;
+  review_records?: StoredTask[];
+  review_notices?: TaskNotification[];
   delivery_paused: boolean;
   paused_agents: string[];
 }
@@ -122,8 +131,16 @@ function validateStoredLedger(value: unknown): StoredLedger {
   if (!isRecord(value)) throw new Error("root must be an object");
   const nextTaskSeq = value.next_task_seq;
   const nextNotificationSeq = value.next_notification_seq;
-  const tasks = value.tasks;
-  const notifications = value.notifications;
+  const records = value.review_records ?? [];
+  const notices = value.review_notices ?? [];
+  if (!Array.isArray(records) || !Array.isArray(notices)
+      || records.some((task) => !isRecord(task) || !task.review_scope || typeof task.assigned_to !== "string"
+        || !/^bp-review-[a-f0-9]{32}$/.test(task.assigned_to) || task.created_by !== "principal")
+      || notices.some((item) => !isRecord(item) || item.kind !== "system" || item.to_agent !== "principal")) {
+    throw new Error("invalid independent review records");
+  }
+  const tasks = Array.isArray(value.tasks) ? [...value.tasks, ...records] : undefined;
+  const notifications = Array.isArray(value.notifications) ? [...value.notifications, ...notices] : undefined;
   if (!Number.isInteger(nextTaskSeq) || Number(nextTaskSeq) < 1) throw new Error("next_task_seq must be a positive integer");
   if (!Number.isInteger(nextNotificationSeq) || Number(nextNotificationSeq) < 1) throw new Error("next_notification_seq must be a positive integer");
   if (!Array.isArray(tasks) || !Array.isArray(notifications)) throw new Error("tasks and notifications must be arrays");
@@ -139,7 +156,10 @@ function validateStoredLedger(value: unknown): StoredLedger {
     if (status !== "pending" && status !== "replied" && status !== "cancelled") throw new Error(`invalid task status: ${task.id}`);
     if (typeof task.created_at !== "number") throw new Error(`invalid task timestamp: ${task.id}`);
     taskIds.add(task.id);
-    normalizedTasks.push({ ...task, status } as StoredTask);
+    const binding = isRecord(value.task_goals) ? value.task_goals[task.id] : undefined;
+    const goal = isRecord(binding) && typeof binding.goal_id === "string" && Number.isSafeInteger(binding.goal_revision)
+      ? { goal_id: binding.goal_id, goal_revision: Number(binding.goal_revision) } : {};
+    normalizedTasks.push({ ...task, ...goal, status } as StoredTask);
     maxTaskSeq = Math.max(maxTaskSeq, Number(task.seq));
   }
 
@@ -166,8 +186,8 @@ function validateStoredLedger(value: unknown): StoredLedger {
   return {
     next_task_seq: Number(nextTaskSeq),
     next_notification_seq: Number(nextNotificationSeq),
-    tasks: normalizedTasks,
-    notifications: normalizedNotifications,
+    tasks: normalizedTasks.sort((a, b) => a.seq - b.seq),
+    notifications: normalizedNotifications.sort((a, b) => a.seq - b.seq),
     delivery_paused: value.delivery_paused === true,
     paused_agents: [...new Set(pausedAgents)],
   };
@@ -268,8 +288,18 @@ export class TaskLedger {
     options: DispatchTaskOptions = {},
   ): Promise<TaskRecord> {
     return this.mutate(() => {
+      if (options.goal) {
+        // Serialize the check with creation. Distinct scopes can still run in
+        // parallel, even under the same owner.
+        const existing = this.tasks.find((task) => task.status === "pending"
+          && task.created_by === createdBy && task.assigned_to === assignedTo
+          && task.goal_id === options.goal!.id && task.goal_revision === options.goal!.revision
+          && task.content.trim().replace(/\s+/g, " ") === content.trim().replace(/\s+/g, " "));
+        if (existing) throw new Error(`Task ${existing.id} is already assigned. Wait for the result; do not dispatch it again.`);
+      }
       const seq = this.nextTaskSeq++;
       const task: StoredTask = {
+        ...(options.goal ? { goal_id: options.goal.id, goal_revision: options.goal.revision } : {}),
         id: this.taskId(seq),
         seq,
         created_by: createdBy,
@@ -284,6 +314,24 @@ export class TaskLedger {
       this.tasks.push(task);
       return this.publicTask(task);
     });
+  }
+
+  /** Create the entire coverage plan or none of it. Only the host launches
+   * these one-shot sessions; never route them via a named agent's mailbox. */
+  async dispatchReview(
+    goal: { id: string; revision: number }, version: string, text: string,
+    assignments: { scope: NonNullable<TaskRecord["review_scope"]>; reviewer: string }[],
+  ): Promise<TaskRecord[]> {
+    return this.mutate(() => assignments.map(({ scope, reviewer }) => {
+      const seq = this.nextTaskSeq++;
+      const task: StoredTask = {
+        id: this.taskId(seq), seq, created_by: "principal", assigned_to: reviewer,
+        goal_id: goal.id, goal_revision: goal.revision, review_scope: scope, review_version: version,
+        content: text, status: "pending", created_at: Date.now(),
+      };
+      this.tasks.push(task);
+      return this.publicTask(task);
+    }));
   }
 
   async complete(
@@ -302,7 +350,7 @@ export class TaskLedger {
         throw new Error(`task ${taskId} already has a different reply`);
       }
       if (task.status !== "pending") throw new Error(`task ${taskId} is ${task.status}`);
-      this.enqueue("replied", task.created_by, assignee, reply, task.id);
+      if (!task.review_scope) this.enqueue("replied", task.created_by, assignee, reply, task.id);
       task.status = "replied";
       task.reply = reply;
       task.completed_at = Date.now();
@@ -388,7 +436,7 @@ export class TaskLedger {
   > {
     return this.mutate(() => {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
-      if (!task) return { accepted: false, reason: "no_pending_task" } as const;
+      if (!task || task.review_scope) return { accepted: false, reason: "no_pending_task" } as const;
       if (task.status !== "pending") return { accepted: false, reason: "already_completed" } as const;
       if ((expectedResumeCount !== undefined && (task.resume_count ?? 0) !== expectedResumeCount)
         || task.interrupted_at !== undefined || this.isPaused(task.assigned_to)
@@ -420,7 +468,7 @@ export class TaskLedger {
     let outcome: ResumeTaskResult = { resumed: false, reason: "not_found" };
     await this.mutate(() => {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
-      if (!task) {
+      if (!task || task.review_scope) {
         outcome = { resumed: false, reason: "not_found" };
         return;
       }
@@ -485,7 +533,7 @@ export class TaskLedger {
   async cancel(taskId: string, requester: string, reason: string): Promise<TaskRecord> {
     return this.mutate(() => {
       const task = this.tasks.find((candidate) => candidate.id === taskId);
-      if (!task) throw new Error(`task not found: ${taskId}`);
+      if (!task || task.review_scope) throw new Error(`task not found: ${taskId}`);
       if (task.created_by !== requester) throw new Error(`task ${taskId} was created by ${task.created_by}`);
       if (task.status === "cancelled") return this.publicTask(task);
       if (task.status !== "pending") throw new Error(`task ${taskId} is ${task.status}`);
@@ -495,7 +543,7 @@ export class TaskLedger {
       this.notifications = this.notifications.filter(
         (notification) => !(notification.kind === "assigned" && notification.task_id === task.id),
       );
-      this.enqueue("cancelled", task.assigned_to, requester, reason, task.id);
+      if (!task.review_scope) this.enqueue("cancelled", task.assigned_to, requester, reason, task.id);
       return this.publicTask(task);
     });
   }
@@ -504,7 +552,7 @@ export class TaskLedger {
     return this.mutate(() => {
       const cancelled: TaskRecord[] = [];
       for (const task of this.tasks) {
-        if (task.assigned_to !== agent || task.status !== "pending") continue;
+        if (task.review_scope || task.assigned_to !== agent || task.status !== "pending") continue;
         this.enqueue("cancelled", task.created_by, "system", reason, task.id);
         task.status = "cancelled";
         task.reply = reason;
@@ -549,7 +597,7 @@ export class TaskLedger {
     return this.mutate(() => {
       const now = Date.now();
       const claimable = this.tasks.filter(
-        (task) => task.assigned_to === agent && task.status === "pending" && !task.reminded_at,
+        (task) => !task.review_scope && task.assigned_to === agent && task.status === "pending" && !task.reminded_at,
       );
       for (const task of claimable) task.reminded_at = now;
       return claimable.length > 0;
@@ -563,7 +611,7 @@ export class TaskLedger {
       for (const task of this.tasks) {
         if (
           task.assigned_to !== agent || task.status !== "pending" ||
-          !task.reminded_at || task.unhandled_notified_at
+          task.review_scope || !task.reminded_at || task.unhandled_notified_at
         ) continue;
         this.enqueue(
           "unhandled",
@@ -581,14 +629,14 @@ export class TaskLedger {
 
   pendingAssignedTo(agent: string): TaskRecord[] {
     return this.tasks
-      .filter((task) => task.assigned_to === agent && task.status === "pending")
+      .filter((task) => !task.review_scope && task.assigned_to === agent && task.status === "pending")
       .sort((a, b) => a.seq - b.seq)
       .map((task) => this.publicTask(task));
   }
 
   pendingCreatedBy(agent: string): TaskRecord[] {
     return this.tasks
-      .filter((task) => task.created_by === agent && task.status === "pending")
+      .filter((task) => !task.review_scope && task.created_by === agent && task.status === "pending")
       .sort((a, b) => a.seq - b.seq)
       .map((task) => this.publicTask(task));
   }
@@ -707,16 +755,27 @@ export class TaskLedger {
   private async persist(): Promise<void> {
     if (!this.persistPath) return;
     await mkdir(dirname(this.persistPath), { recursive: true });
+    const reviews = this.tasks.filter((task) => task.review_scope);
+    const ids = new Set(reviews.map((task) => task.id));
+    const privateNotice = (item: TaskNotification) => !!item.task_id && ids.has(item.task_id);
+    const goals: NonNullable<StoredLedger["task_goals"]> = {};
+    const business = this.tasks.filter((task) => !task.review_scope).map((task) => {
+      const { goal_id, goal_revision, ...original } = task;
+      if (goal_id && goal_revision) goals[task.id] = { goal_id, goal_revision };
+      return original;
+    });
     const snapshot: StoredLedger = {
       next_task_seq: this.nextTaskSeq,
       next_notification_seq: this.nextNotificationSeq,
-      tasks: this.tasks,
-      notifications: this.notifications,
+      tasks: business,
+      notifications: this.notifications.filter((item) => !privateNotice(item)),
+      ...(Object.keys(goals).length ? { task_goals: goals } : {}),
+      ...(reviews.length ? { review_records: reviews, review_notices: this.notifications.filter(privateNotice) } : {}),
       delivery_paused: this.deliveryPaused,
       paused_agents: [...this.pausedAgents],
     };
     const tmp = `${this.persistPath}.${process.pid}.tmp`;
-    await writeFile(tmp, JSON.stringify(snapshot, null, 2), "utf8");
+    await writeFile(tmp, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600 });
     await rename(tmp, this.persistPath);
   }
 }

@@ -3,11 +3,25 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
-## [0.3.3] - Unreleased
+<a id="release-0-4-0"></a>
+
+## [0.4.0] - Unreleased
+
+[Release notes · 中文 / English](release-notes/v0.4.0.md)
+
+- Inspect a recording with **Open local data**. Compare two windows around an event and revisit either one on the waveform. **Confirm and send** sends your question, summaries, and any comparison note to the selected model. The conversation saves these details. The file stays on your device.
+- Choose **Adjust current task** to change an active request. Press Enter for a later follow-up. When delivery is unconfirmed, check the history before resending.
+- Expand the progress row to see which data, methods, and sources were checked for the file you are reading. Check the review status again after a revision.
+- On supported hosted deployments, try two questions about public EEG, explore examples in a separate conversation or compare ECoG event windows in the original chat.
+- The four bundled plugins target `>=0.4.0 <0.5.0`. If you use Monitor, the NIfTI viewer, Superpowers, or Playwright MCP as optional plugins, check the Plugins page for versions compatible with 0.4.0 before enabling them.
+
+<a id="release-0-3-3"></a>
+
+## [0.3.3] - 2026-12-17
 
 [Release notes · 中文 / English](release-notes/v0.3.3.md)
 
-This preview includes changes prepared for 0.3.2, which was not released separately. The latest stable release remains 0.3.1.
+Version 0.3.3 includes the changes planned for 0.3.2. There was no separate 0.3.2 release.
 
 - Check a paired plot against the [synthetic CSV](assets/readme/033/paired-example.csv) and [example figure](assets/readme/033/theta-example.png). Three mice in group B contribute baseline values and two contribute paired changes. The follow-up for B03 is missing.
 - Hover over the message-box icons to identify an action. **Attach file** uploads a local file. **Reference** includes an existing workspace path with a question. Removing a reference keeps the original file. Search for a step or filename, fit the graph to the view and zoom in to read the selected step.
@@ -326,6 +340,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.4.0]: release-notes/v0.4.0.md
 [0.3.3]: release-notes/v0.3.3.md
 [0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5

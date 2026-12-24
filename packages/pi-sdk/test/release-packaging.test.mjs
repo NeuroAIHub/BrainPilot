@@ -31,7 +31,6 @@ const NO_LICENSE_PACKAGES = [
   "@earendil-works/pi-tui",
   "data-uri-to-buffer",
   "proxy-agent-negotiate",
-  "standardwebhooks",
 ];
 
 async function loadBuildModule() {
@@ -85,24 +84,34 @@ test("generated package tree contains no lockfile artifacts", () => {
   assert.deepEqual(locks, [], `unexpected lockfiles: ${locks.join(", ")}`);
 });
 
-test("THIRD_PARTY_NOTICES.md inventories the 122-package tree by license", () => {
+test("THIRD_PARTY_NOTICES.md inventories the 121-package tree by license", () => {
   const noticesPath = join(packageRoot, "THIRD_PARTY_NOTICES.md");
   assert.ok(existsSync(noticesPath), "THIRD_PARTY_NOTICES.md must exist");
   const notices = readFileSync(noticesPath, "utf8");
 
-  assert.match(notices, /122 package instances \/ 116 unique package names/);
+  assert.match(notices, /121 package instances \/ 114 unique package names/);
   assert.match(notices, /## MIT \(59\)/);
   assert.match(notices, /## Apache-2\.0 \(38\)/);
   assert.match(notices, /## BSD-3-Clause \(13\)/);
   assert.match(notices, /## ISC \(6\)/);
   assert.match(notices, /## BlueOak-1\.0\.0 \(4\)/);
-  assert.match(notices, /## Unlicense \(1\)/);
+  assert.doesNotMatch(notices, /## Unlicense/);
+  assert.equal(notices.split("\n").filter(line => line.startsWith("- `")).length, 121);
+  assert.match(notices, /- `@earendil-works\/pi-mcp@1\.8\.0` †/);
+  assert.match(notices, /- `cross-spawn@7\.1\.2`/);
+  assert.match(notices, /- `semver@7\.8\.6`/);
+  assert.match(notices, /- `minimatch@11\.0\.10`/);
   assert.match(notices, /## 0BSD \(1\)/);
 
   // Every package that ships no license file is marked in its group listing and
   // appears in the authoritative-repository table.
   const marked = notices.split("\n").filter((line) => /^- `[^`]+` †/.test(line));
-  assert.equal(marked.length, NO_LICENSE_PACKAGES.length);
+  assert.equal(marked.length, 13);
+  assert.equal(NO_LICENSE_PACKAGES.length, 12);
+  for (const version of ["1.7.0", "1.8.0"]) {
+    assert.ok(marked.some((line) => line.includes(`@earendil-works/pi-schema@${version}`)));
+    assert.ok(notices.includes(`| \`@earendil-works/pi-schema\` | ${version} |`));
+  }
   for (const name of NO_LICENSE_PACKAGES) {
     assert.ok(marked.some((line) => line.includes(`\`${name}@`)), `${name} must be marked †`);
     assert.ok(notices.includes(`| \`${name}\` |`), `${name} must be in the no-license table`);

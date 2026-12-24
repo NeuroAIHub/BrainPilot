@@ -333,6 +333,10 @@ export const TaskOutcomeSchema = z.enum(["final", "partial", "blocked"]);
 export type TaskOutcome = z.infer<typeof TaskOutcomeSchema>;
 
 export const TaskRecordSchema = z.object({
+  goal_id: z.string().optional(),
+  goal_revision: z.number().int().positive().optional(),
+  review_scope: z.enum(["data", "methods", "sources"]).optional(),
+  review_version: z.string().optional(),
   id: z.string(),
   seq: z.number().int().positive(),
   created_by: z.string(),

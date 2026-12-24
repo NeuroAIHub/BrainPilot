@@ -3,7 +3,7 @@ title: Bring your own data
 description: How NWB, BIDS, TIFF, and SpikeInterface files work in BrainPilot today, what to install, and what is still on the roadmap.
 ---
 
-BrainPilot does not hide your data behind an upload service. Inputs stay in the data directory on the machine running the backend, and agents receive paths through the Files panel or an `@` mention. The format support matrix is deliberately honest: BrainPilot has a strong file-and-tool workflow, but it is not yet a native reader for every neuroscience format.
+In the **0.4.0 candidate**, use **Open local data** to inspect supported files in your browser. **Confirm and send** sends your question, selection summaries, and any displayed comparison note to the model and saves them in the conversation. The original file stays on your device. [Walk through an example](./research-workspace). The recipes below cover full files read by code. Browser preview supports a different set of formats.
 
 ## How files reach a session
 
@@ -13,9 +13,9 @@ BrainPilot does not hide your data behind an upload service. Inputs stay in the 
 | `<BP_DATA_DIR>/workspaces/<session-id>/` | Session workspace | Tied to the session | Intermediate files, figures, summaries |
 | `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | Persistent | Files downloaded through **Plugins → Datasets** |
 
-Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the process records which artifact was read.
+To upload a file from your computer, choose the paperclip (**Attach file**). For an existing workspace file, type `@` to select it or choose **Reference** in its preview. Check the filename and path before sending.
 
-Files are read by the process that runs the agent, not by your browser. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
+For workspace paths and attachments, the process running the agent reads the file. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
 
 ## Format status
 

@@ -3,13 +3,15 @@ title: 安装
 description: 在 macOS、Linux 或 Windows 上用 npm、Docker 或源码装 BrainPilot，并验证本地服务。
 ---
 
+> 下方命令和镜像适用于公开版 0.3.3。0.4.0 仍是候选版。
+
 BrainPilot 跑在你自己的机器上。我们支持三种装法，区别主要在你愿意接管多少环境管理：
 
 | 路径 | 适合 | 需要 | 数据位置 |
 | --- | --- | --- | --- |
-| npm 包 | 单个可信用户，最快 | Node.js 22+、npm | 本地 `./brainpilot` 目录（或 `--dir`） |
+| npm 包 | 单个可信用户，最快 | Node.js 22.19.0+、npm | 本地 `./brainpilot` 目录（或 `--dir`） |
 | Docker Compose | 可复现运行时、进程隔离、GPU | Docker Engine/Desktop + Compose v2 | 挂载的 `./brainpilot` 目录 |
-| 源码 | 贡献者、要用还没发布的改动 | Node.js 22+、Git、构建工具链 | 本地数据目录 |
+| 源码 | 贡献者、要用还没发布的改动 | Node.js 22.19.0+、Git、构建工具链 | 本地数据目录 |
 
 三种方式默认都在 `http://127.0.0.1:9001` 提供同一个 Web 界面。后端用你选的端口，运行时用下一个（`port + 1`）。
 
@@ -22,7 +24,7 @@ node -v
 npm -v
 ```
 
-你需要 **Node.js 22 或更高版本**。`node -v` 显示 `v20` 或更旧，就先用包管理器，或 `nvm`/`fnm` 这类版本管理器装 Node 22。别只在一个终端里临时切版本，然后从另一个还跑旧版的终端启动 BrainPilot。
+请在启动 BrainPilot 的终端运行 `node -v`。如果低于 `v22.19.0`，先安装 Node.js 22.19.0 或更高版本，重新打开终端并核对版本。
 
 磁盘和内存看模型与数据。本地界面和对话本身很小，数据集和科学计算 Python 环境可能大得多。至少留几 GB 给应用、日志和第一份数据集。
 
@@ -43,7 +45,7 @@ brew install node@22
 node -v
 
 # 安装并启动 BrainPilot
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot up
 ```
 
@@ -66,7 +68,7 @@ export PATH="$(npm prefix -g)/bin:$PATH"
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot up --no-open
 ```
 
@@ -82,7 +84,7 @@ ssh -L 9001:127.0.0.1:9001 user@server
 ```bash
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 ```
 
 ### Windows
@@ -91,7 +93,7 @@ npm install -g @brainpilot/app@0.3.1
 
 ```powershell
 node -v
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot up
 ```
 
@@ -127,7 +129,7 @@ docker compose ps
 docker compose down
 ```
 
-不想本地构建，就在 `.env` 里把 `BP_SANDBOX_IMAGE` 设成固定镜像，例如 `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.1`，再运行 `docker compose up -d`。沙箱镜像只是运行时，不是独立 Web 应用；界面仍由主容器提供。GPU 和托管变体见 [Docker 部署](./docker)。
+不想本地构建，就在 `.env` 里把 `BP_SANDBOX_IMAGE` 设成固定镜像，例如 `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.3`，再运行 `docker compose up -d`。沙箱镜像只是运行时，不是独立 Web 应用；界面仍由主容器提供。GPU 和托管变体见 [Docker 部署](./docker)。
 
 > **端口：**`BP_MAIN_PORT` 默认 `9001`，`BP_SANDBOX_PORT` 默认 `8081`。被占用了，先在 `.env` 里改再启动。
 
@@ -201,7 +203,7 @@ brainpilot up --dir ~/brainpilot-data
 ```bash
 # 先停止，再更新
 brainpilot down
-npm install -g @brainpilot/app@0.3.1
+npm install -g @brainpilot/app@0.3.3
 brainpilot --version
 ```
 

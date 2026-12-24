@@ -201,6 +201,24 @@ export function ComposerInput({
     autoResize();
   }, [draftBody]);
 
+  // A prefilled draft may wrap without changing its text when the public
+  // viewer takes or releases the right column. Resize only on width changes.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    let shared = !!el.closest(".workspace--events");
+    const observer = new ResizeObserver(() => {
+      if (!el.clientWidth || el.clientWidth === width) return;
+      const next = !!el.closest(".workspace--events");
+      width = el.clientWidth;
+      if (shared || next) autoResize();
+      shared = next;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   /**
    * A payload that does not end with the exact reference suffix cannot be
    * attributed to the chips (legacy storage, a suggestion rewrote the draft, a
@@ -274,7 +292,12 @@ export function ComposerInput({
     });
   };
 
+  const composing=useRef(false), committed=useRef(-Infinity);
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if(event.key==="Enter"&&!event.shiftKey){
+      if(event.nativeEvent.isComposing||composing.current||event.nativeEvent.keyCode===229)return;
+      if(event.repeat||performance.now()-committed.current<100){event.preventDefault();return;}
+    }
     if (menuOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -392,6 +415,8 @@ export function ComposerInput({
         rows={1}
         value={draftBody}
         onChange={handleChange}
+        onCompositionStart={()=>{composing.current=true;}}
+        onCompositionEnd={()=>{composing.current=false;committed.current=performance.now();}}
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
         onSelect={handleSelect}
