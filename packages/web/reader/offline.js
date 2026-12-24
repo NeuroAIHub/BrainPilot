@@ -81,7 +81,7 @@ port.onmessage=async ({data:m,ports})=>{
     if(type==='ack')slot.resolve(true);
     if(type==='jump'){
       let restored=false;
-      try{restored=await view.reopen(slot.key)}catch{}
+      try { restored = await view.reopen(slot.key); } catch {}
       if(restored&&slots.get(id)===slot&&view.has(slot.key))post({type:'shown',id});
       else forget(id,true);
     }

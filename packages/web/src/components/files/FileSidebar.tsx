@@ -1834,7 +1834,7 @@ function FilePreviewPanel({
             ? { kind: "tooLarge" }
             : content
               ? { kind: "text", text: content.content }
-              : !content && editError
+              : editError
                 ? { kind: "unreadable" }
                 : { kind: "loading", fileName: file.name };
 

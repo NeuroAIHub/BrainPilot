@@ -177,9 +177,11 @@ async function receive(peer:Peer,m:Record<string,unknown>){
   const id=m.id;
   if(!peer.ready||typeof id!=="string"||!uuid.test(id))return;
   if(m.type==="pair")return receivePair(peer,id,m);
-  if(peer.local&&m.type==="attach"&&(!m.value||typeof m.value!=="object"||
-      (m.value as {source:unknown}).source!=="local"||
-      ("other" in m.value&&m.value.other!==null&&m.value.other!=="local")))return;
+  if (peer.local && m.type === "attach") {
+    const value = m.value;
+    if (!value || typeof value !== "object" || !("source" in value) || value.source !== "local") return;
+    if ("other" in value && value.other !== null && value.other !== "local") return;
+  }
   if(m.type==="valid"&&typeof m.nonce==="string"&&exact(m,["type","id","nonce"])){
     const reply=pending.get(m.nonce);
     if(reply?.item.peer===peer&&reply.item.id===id)reply.resolve(true);

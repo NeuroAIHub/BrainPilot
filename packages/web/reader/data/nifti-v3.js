@@ -264,7 +264,7 @@ function trace(canvas, volume, point, frame) {
   return '此点各帧强度 ' + fmt(min) + ' 至 ' + fmt(max)
 }
 
-export async function openPreview({root, file, order, demo, signal, bind, moved, resume}) {
+export async function openPreview({root, file, demo, signal, bind, moved, resume}) {
   signal.throwIfAborted()
   root.textContent = demo ? '正在生成合成影像…' : '正在本地读取影像并检查强度范围…'
   let volume
@@ -278,7 +278,6 @@ export async function openPreview({root, file, order, demo, signal, bind, moved,
   signal.throwIfAborted()
   root.replaceChildren()
   const {dim, frames, time, spacing, space} = volume
-  const source = demo ? '合成演示' : '本地影像 ' + order
   const unit = demo ? '任意单位' : '单位未知'
   const position = dim.map(n => Math.floor(n/2))
   let frame = 0, selected = true

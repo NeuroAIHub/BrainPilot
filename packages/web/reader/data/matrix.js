@@ -10,19 +10,21 @@ export function checkTable(file) {
 
 function fields(line, delimiter) {
   const result = []
-  for (let i=0; i<=line.length;) {
+  for (let i = 0; i < line.length;) {
     if (result.length > MAX_NODES) throw Error('列数过多，最多支持 128 个节点。')
     let value = ''
     if (line[i]==='"') {
       i++
       while (i < line.length) {
         if (line[i] === '"') {
-          if (line[i+1] !== '"') break
+          if (i + 1 >= line.length || line[i+1] !== '"') break
           i++
         }
         value += line[i++]
       }
-      if (line[i++] !== '"' || (i<line.length && line[i]!==delimiter)) throw Error('引号未闭合或分隔符有误，请检查表格。')
+      if (i >= line.length) throw Error('引号未闭合或分隔符有误，请检查表格。')
+      i++
+      if (i < line.length && line[i] !== delimiter) throw Error('引号未闭合或分隔符有误，请检查表格。')
     } else {
       const start = i
       while (i<line.length && line[i]!==delimiter) i++
@@ -31,7 +33,12 @@ function fields(line, delimiter) {
     }
     if (value.length>80 || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u.test(value)) throw Error('名称或数值过长，或含不可见控制字符。')
     result.push(value.trim())
-    i++
+    if (i < line.length) i++
+  }
+  // A final separator represents an empty cell, including after a quoted field.
+  if (line.length === 0 || line.endsWith(delimiter)) {
+    if (result.length > MAX_NODES) throw Error('列数过多，最多支持 128 个节点。')
+    result.push('')
   }
   return result
 }

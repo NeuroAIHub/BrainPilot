@@ -1,4 +1,4 @@
-import { ChevronDown, Layers } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import type { TurnActivityGroup } from "./turnActivityGroups";
 import type { RenderItem } from "../../contexts/messageGroups";
