@@ -8,7 +8,7 @@ This workspace republishes the compiled [@earendil-works/pi-coding-agent 1.7.0](
 
 The generator excludes every `package-lock.json` and `npm-shrinkwrap.json` from the generated tree, including the three example project locks that Pi 1.7.0 ships under `examples/extensions/`. The release script re-asserts that no lockfile reaches the tarball.
 
-The generated package keeps Pi's compiled code, types, documentation, assets, exports and Pi configuration. Its package identity changes to `@brainpilot/pi-sdk` and BrainPilot's workspace version. The five Pi sibling packages that 1.7.0 actually depends on — `pi-agent-core`, `pi-ai`, `pi-codemode`, `pi-mcp`, `pi-tui` — are pinned to `1.7.0` in the fork manifest so the monorepo and published consumers use the same Pi code. Upstream source build and publication scripts are removed because the npm tarball contains compiled output, and the repository and publish metadata point to this workspace. No Pi runtime code was edited.
+The generated package keeps Pi's compiled code, types, documentation, assets, exports and Pi configuration. Its package identity changes to `@brainpilot/pi-sdk` and BrainPilot's workspace version. The fork keeps Pi 1.7.0 for `pi-agent-core`, `pi-ai`, `pi-codemode` and `pi-tui`. It uses the official `pi-mcp` 1.8.0 package to resolve `cross-spawn` 7.1.2. Upstream source build and publication scripts are removed because the npm tarball contains compiled output, and the repository and publish metadata point to this workspace. No Pi runtime code was edited.
 
 ## Dependency freezing with `bundleDependencies`
 
@@ -22,19 +22,21 @@ Pi 1.7.0 does not publish `npm-shrinkwrap.json`, and npm 12 no longer reads or w
 
 The staging lock is a release input: it is generated for each candidate, audited, and not checked in or published. The published tarball carries the resolved production tree under `node_modules`, so consumers install those packed bytes instead of re-resolving transitive ranges with their own npm version.
 
-The direct versions below come from Pi 1.7.0's published manifest, where they are exact direct dependencies:
+The generator verifies the original pins before applying these packaging changes.
 
 | Package | Version | Source |
 |---|---|---|
 | `undici` | 8.12.4 | Pi 1.7.0 `dependencies` (exact pin) |
 | `brace-expansion` | 5.0.12 | Pi 1.7.0 `dependencies` (exact pin) |
-| `minimatch` | 11.0.3 | Pi 1.7.0 `dependencies` (exact pin) |
+| `minimatch` | 11.0.10 | Replaces 11.0.3 |
+| `cross-spawn` | 7.1.2 | Replaces 7.0.6 |
+| `semver` | 7.8.6 | Replaces 7.8.5 |
 
 They are not consumer-floated and are not recovered from a shrinkwrap. Transitive ranges are resolved once during staging, and the resolved versions are frozen into the tarball. The workspace `overrides.protobufjs` is effective only in the staging root; it currently resolves `protobufjs` 7.6.6, which is then bundled as a fixed byte set.
 
 ## License and third-party notices
 
-Pi 1.7.0's npm tarball has no `LICENSE` file. The MIT [`LICENSE`](LICENSE) text is carried over unchanged from the previously pinned upstream source commit, and the generator verifies its SHA-256 so it cannot drift silently. [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) inventories the 122 bundled production package instances by declared license and records the 13 packages that ship no license file; those are governed by their own repository declarations. It is generated from the same staging lock that produces the tarball.
+Pi 1.7.0's npm tarball has no `LICENSE` file. The MIT [`LICENSE`](LICENSE) text is carried over unchanged from the previously pinned upstream source commit, and the generator verifies its SHA-256 so it cannot drift silently. [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) inventories the 121 bundled production package instances by declared license and records the 13 packages that ship no license file; those are governed by their own repository declarations. It is generated from the same staging lock that produces the tarball.
 
 ## Release order
 

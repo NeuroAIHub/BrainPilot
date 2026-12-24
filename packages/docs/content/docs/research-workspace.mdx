@@ -7,6 +7,18 @@ A study often starts with a specific question, such as which group of mice has m
 
 > Format-by-format support and the persistent-library paths are documented in [Bring your own data](./data-inputs).
 
+## Inspect an interval in the current conversation (0.4.0 candidate)
+
+1. Choose **Open local data** and select a de-identified recording with its event table. Choose an event and compare the two windows on either side. Check the channel, time limits and units.
+2. Ask “Which window has the larger peak-to-peak amplitude? Give both values.” In **Review this message**, check the question, summaries and recipient model. **Confirm and send** sends the question and summaries to the model and saves them in this conversation. The original recording stays in the browser. Each message requires separate confirmation.
+3. The viewer closes after 30 minutes. Sent summaries stay in the conversation. Reopen the local recording to inspect the waveform again.
+
+On hosted deployments, **Brain data** opens a separate example conversation. Choose **ECoG in original chat** to inspect a public recording beside your current discussion. **Try it** on the home page offers two questions about public EEG.
+
+### While work is in progress
+
+If you need a figure first, type “Start with the figure and a two-sentence caption” and choose **Adjust current task**. Press Enter to queue an ordinary follow-up. Expand the progress line to see who returned the result and which materials were reviewed. A calculation may be checked while its source is still pending. Check the review status again after the file changes.
+
 ## Start from an input
 
 In a local installation, **Resources → Datasets** in the sidebar provides research data, while **Resources → Knowledge Base → My knowledge base / Add papers** opens the local paper workflow. Datasets become analysis inputs. Indexed papers become retrieval sources. The two stay separate.

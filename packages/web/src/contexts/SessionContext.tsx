@@ -1,7 +1,9 @@
+import { internalReviewer, olderProgress, type ResearchProgress } from "../contracts/researchProgress";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 // TODO(dead-code): SessionEventEntry removed with pre-AG-UI polling protocol.
 import { AgentStatus, SubagentStatus, ChatMessage, DomainResources, MessageFilterConfig, MessageFilterRule, Session, SessionResources, SessionTokenUsage, ThinkingLevel, TraceGraph, normalizeSessionState, normalizeWebSocketEvent } from "../contracts/backend";
 import type { TaskRecord } from "@brainpilot/protocol";
+import { TaskDelivery, type Foreground } from "./taskDelivery";
 import { ApiResponseError, api, type AgentDirErrorDetails } from "../utils/api";
 import {
   bindWrapUpTask,
@@ -59,8 +61,14 @@ export function normalizeTaskRecord(raw: unknown): TaskRecord | undefined {
   if (typeof task.id !== "string") return undefined;
   const pick = <T,>(snake: string, camel: string): T | undefined =>
     (task[snake] ?? task[camel]) as T | undefined;
+  const assignee = pick("assigned_to", "assignedTo");
+  if (internalReviewer(assignee) || internalReviewer(pick("created_by", "createdBy"))) return;
+  if (assignee === "auditor" && [task.reply, task.partialReply, task.partial_reply, task.content]
+    .some(value => typeof value === "string" && /bp-review-|"scope"\s*:/.test(value))) return;
   return {
     id: task.id,
+    ...(typeof pick("goal_id", "goalId") === "string" ? { goal_id: pick<string>("goal_id", "goalId") } : {}),
+    ...(typeof pick("goal_revision", "goalRevision") === "number" ? { goal_revision: pick<number>("goal_revision", "goalRevision") } : {}),
     seq: Number(task.seq ?? 0),
     created_by: String(pick("created_by", "createdBy") ?? ""),
     assigned_to: String(pick("assigned_to", "assignedTo") ?? ""),
@@ -161,7 +169,9 @@ interface SessionContextValue {
   agents: AgentStatus[];
   subagents: SubagentStatus[];
   /** PI/Principal foreground lifecycle from session_state.runState. */
-  runActive: { active: boolean; atMs: number } | null;
+  runActive: Foreground | null;
+  taskDelivery: TaskDelivery;
+  researchProgress?: ResearchProgress;
   /** Aggregate session-work signal; use this for completion and workspace safety. */
   workActive: { active: boolean; atMs: number } | null;
   /**
@@ -198,7 +208,7 @@ interface SessionContextValue {
   /** Reports whether Pi accepted the message and whether it entered the
    * in-flight follow-up queue. The composer keeps queued messages above the
    * input until their user-message SSE event confirms actual injection. */
-  sendPrompt: (content: string, opts?: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
+  sendPrompt: (content: string, opts?: { plainFollowUp?: boolean; reviewed?: ReviewedSend; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; recoveryStored?: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
   interruptCurrent: () => Promise<void>;
   interruptSubagent: (childId: string) => Promise<boolean>;
   interruptTool: (toolCallId: string) => Promise<void>;
@@ -257,6 +267,13 @@ interface SessionContextValue {
 // Stable key for the not-yet-persisted draft session. The composer keys its
 // draft text by this id while `isDraft` is true; once the real session is
 // created on first send, the composer switches to the real session id.
+type ReviewedSend = {
+  question: string;
+  promote: (session: Session) => boolean;
+  authorize: (session: Session) => Promise<boolean>;
+  posting: () => void;
+};
+
 export const DRAFT_SESSION_ID = "__draft__";
 
 /**
@@ -583,7 +600,7 @@ function wrapUpFailureNoticeKey(err: unknown): string {
 const WRAP_UP_NOTICE_TTL_MS = 6000;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { isAuthReady } = useAuth();
+  const { isAuthReady, user } = useAuth();
   const { currentSandbox } = useSandbox();
   const { connectSession, disconnectSession, queueRef, tick, connections } = useSSE();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -666,7 +683,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [subagents, setSubagents] = useState<SubagentStatus[]>([]);
   // runState is PI-only. workState is the authoritative whole-session signal
   // used for completion/timing and includes delegated/background execution.
-  const [runActive, setRunActive] = useState<{ active: boolean; atMs: number } | null>(null);
+  // Keep the last sequence across a switch but require fresh evidence
+  // before a previous session can display review results again.
+  const progressBySession = useRef(new Map<string, ResearchProgress>());
+  const snapshotEpoch = useRef(0);
+  const [liveProgress, setLiveProgress] = useState<{ id: string; progress: ResearchProgress }>();
+  const observeProgress = useCallback((id: string, snapshot: {
+    researchProgress?: ResearchProgress; runState?: { active: boolean; runId: string | null };
+  }) => {
+    if (currentSessionIdRef.current !== id) return false;
+    const progress = snapshot.researchProgress;
+    if (progress && olderProgress(progress, progressBySession.current.get(id))) return false;
+    if (progress) progressBySession.current.set(id, progress);
+    const mismatch = snapshot.runState?.active && progress?.runId && snapshot.runState.runId !== progress.runId;
+    setLiveProgress(progress && !mismatch ? { id, progress } : undefined);
+    return true;
+  }, []);
+  const [runActive, setRunActive] = useState<Foreground | null>(null);
+  const taskDelivery = useMemo(() => new TaskDelivery(
+    JSON.stringify(["bp.web.taskDelivery.v1", user?.id, currentSandbox?.id]),
+  ), [user?.id, currentSandbox?.id]);
   const [workActive, setWorkActive] = useState<{ active: boolean; atMs: number } | null>(null);
   // Cumulative real token usage for the current session, fed from session_state.
   const [tokenUsage, setTokenUsage] = useState<SessionTokenUsage | null>(null);
@@ -709,6 +745,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ? connections.get(currentSessionId) === "open"
     : false;
 
+  useEffect(() => {
+    if (!isConnected) {
+      snapshotEpoch.current++;
+      setRunActive(null);
+      setLiveProgress(undefined);
+    }
+  }, [isConnected]);
+  useEffect(() => {
+    if (currentSessionId) taskDelivery.reconcile(currentSessionId, messages);
+  }, [taskDelivery, currentSessionId, messages]);
+
   // #324 follow-up — request bookkeeping for the two overlapping reads.
   //
   // `sessionsRequestSeqRef` numbers session-list requests, and
@@ -745,7 +792,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setCurrentSessionId = useCallback((next: string | null | ((current: string | null) => string | null)) => {
     const previous = currentSessionIdRef.current;
     const selected = typeof next === "function" ? next(previous) : next;
-    if (selected !== previous) cancelHistoryRequest(previous);
+    if (selected !== previous) {
+      cancelHistoryRequest(previous);
+      snapshotEpoch.current++;
+      setLiveProgress(undefined);
+      setRunActive(null);
+      setWorkActive(null);
+    }
     currentSessionIdRef.current = selected;
     setCurrentSessionIdState(selected);
   }, [cancelHistoryRequest]);
@@ -974,8 +1027,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     saveLastSessionId(sessionId);
     setCurrentView("chat");
     if (changed) {
-      setRunActive(null); // #99: drop the previous session's turn-active signal
-      setWorkActive(null);
       setTokenUsage(null); // drop the previous session's token totals
       setAgentDirError(null);
     }
@@ -1040,6 +1091,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       disconnectSession(sessionId);
       // 清理该会话的未确认发送记录
       clearPending(sessionId);
+      taskDelivery.remove(sessionId);
+      progressBySession.current.delete(sessionId);
       setSessions((current) => {
         const next = current.filter((session) => session.id !== sessionId);
         setCurrentSessionId((currentId) => {
@@ -1068,10 +1121,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(err instanceof Error ? err.message : tg("ctx.session.deleteFailed"));
       throw err;
     }
-  }, [disconnectSession]);
+  }, [disconnectSession, taskDelivery]);
 
   const createSession = useCallback(
-    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
+    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}, beforeSelect?: (session:Session)=>boolean) => {
       if (!currentSandbox || currentSandbox.status !== "running") {
         setError(tg("ctx.session.startSandbox"));
         return null;
@@ -1082,6 +1135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAgentDirError(null);
       try {
         const session = await api.sessions.create(title, opts);
+        if (beforeSelect && !beforeSelect(session)) return null;
         setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
         setIsDraft(false);
         setCurrentSessionId(session.id);
@@ -1124,7 +1178,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ]);
 
   const sendPrompt = useCallback(
-    async (content: string, opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
+    async (content: string, opts: { plainFollowUp?: boolean; reviewed?: ReviewedSend; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
       const trimmed = content.trim();
       let targetSessionId = currentSession?.id;
       let attempt: { uuid: string; timestamp: string; content: string; recordedAt: number; delivered?: boolean } | undefined;
@@ -1148,7 +1202,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null);
       setAgentDirError(null);
       try {
-        const session = currentSession ?? (await createSession(deriveSessionTitle(trimmed), opts));
+        // The title uses the handwritten question only. No selection or local
+        // handle is serialized into session metadata.
+        const {reviewed,plainFollowUp,...nativeOptions}=opts;
+        const session = currentSession ?? (await createSession(deriveSessionTitle(reviewed?.question ?? trimmed), nativeOptions,
+          reviewed ? created => !currentSessionIdRef.current && reviewed.promote(created) : undefined));
         if (!session) {
           return { ok: false };
         }
@@ -1164,6 +1222,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           attachmentStore.delete(DRAFT_SESSION_ID);
         }
 
+        if (reviewed && (!await reviewed.authorize(session) || currentSessionIdRef.current !== session.id)) {
+          return {ok:false,sessionId:session.id};
+        }
         // 检查是否有未确认的发送记录，内容完全一致则复用 UUID 和时间
         const pending = getPending(session.id);
         const reuseExisting = pending && pending.content === trimmed;
@@ -1190,6 +1251,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // whether it belongs in the Pi queue above the composer or in the
         // transcript. Runtime's SSE event may also arrive first; stable UUID
         // dedupe keeps either ordering safe.
+        if (plainFollowUp && !reviewed) {
+          taskDelivery.followUp(session.id, runActive?.runId ?? null, uuid, timestamp, trimmed);
+        }
+        reviewed?.posting();
         const result = await api.sessions.postMessage(session.id, { content: trimmed, uuid, timestamp });
         if (!result.accepted) {
           throw new Error(tg("ctx.session.sendFailed"));
@@ -1197,6 +1262,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // 发送成功：若仍是该 UUID 才清理记录
         if (targetSessionId && getPending(targetSessionId)?.uuid === uuid) {
           clearPending(targetSessionId);
+        }
+        if (plainFollowUp && !reviewed) {
+          if (result.queued) {
+            // Legacy queued:true may precede queue admission.
+            const queued = result.delivery === "followUp" && result.runId === runActive?.runId;
+            taskDelivery.finish(session.id, uuid, queued ? "waiting" : "unknown");
+          } else {
+            taskDelivery.remove(session.id, uuid);
+          }
         }
         if (!result.queued) {
           // Normal/idle send: surface it after acceptance unless SSE already
@@ -1236,6 +1310,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           return { ok: true, queued: false, messageId: attempt.uuid, sessionId: targetSessionId };
         }
 
+        if (attempt && targetSessionId && opts.plainFollowUp && !agentDir) {
+          const declined = err instanceof ApiResponseError && err.status >= 400 && err.status < 500 && !is409Unknown;
+          taskDelivery.finish(targetSessionId, attempt.uuid, declined ? "rejected" : "unknown");
+          if (getPending(targetSessionId)?.uuid === attempt.uuid) clearPending(targetSessionId);
+          return { ok: false, sessionId: targetSessionId, recoveryStored: true };
+        }
+        if (attempt && targetSessionId && opts.plainFollowUp) taskDelivery.remove(targetSessionId, attempt.uuid);
         // timeout/AbortError/TypeError/5xx 与 409 message_delivery_unknown 保留原记录供重试复用
         // attempt 已在 try 开头记录，catch 中绝不重新生成 UUID
         // 明确客户端拒绝（4xx 除 409 未知）可清记录
@@ -1270,7 +1351,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setIsSending(false);
       }
     },
-    [createSession, currentSession, isConnected, isDraft, connectSession],
+    [createSession, currentSession, isConnected, isDraft, connectSession, taskDelivery, runActive],
   );
 
   const interruptCurrent = useCallback(
@@ -1295,6 +1376,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setError(tg("ctx.session.interruptFailed"));
           return;
         }
+        taskDelivery.state(sid, null, false, true);
+        setRunActive(current => current?.sessionId === sid ? null : current);
         // #330 — do NOT insert a client-only stop row. The runtime emits one
         // canonical system_message with a stable id (interrupt:session:runId)
         // that persists to events.jsonl and dedupes across history + SSE replay.
@@ -1312,7 +1395,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setIsInterrupting(false);
       }
     },
-    [currentSession],
+    [currentSession, taskDelivery],
   );
 
   /**
@@ -1734,8 +1817,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Backstop fetch in case the SSE first-frame CUSTOM:session_state hasn't
     // arrived yet (e.g. tab restore while SSE is reconnecting). The same
     // payload arrives via SSE moments later and overwrites this wholesale.
+    const started = snapshotEpoch.current;
     void api.sessions.state(currentSession.id).then((snap) => {
-      if (!cancelled) {
+      if (!cancelled && started === snapshotEpoch.current && observeProgress(currentSession.id, snap)) {
         setAgents(snap.agents.map((agent) => ({
           ...agent,
           updatedAt: agent.updatedAt || new Date().toISOString(),
@@ -1743,7 +1827,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSubagents(snap.subagents ?? []);
       }
     }).catch(() => {
-      if (!cancelled) {
+      if (!cancelled && started === snapshotEpoch.current) {
         setAgents([]);
         setSubagents([]);
       }
@@ -1831,12 +1915,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Process session-state events first so agents state is up to date
     // before any UI tied to spinner / agent list re-renders.
     for (const event of queue) {
+      if (event.type === "CUSTOM" && event.name === "message_delivery" && (eventSessionId(event) ?? sid) === sid) {
+        taskDelivery.uncertain(sid, event.value);
+      }
       if (event.type === "CUSTOM" && event.name === "session_state") {
+        if ((eventSessionId(event) ?? sid) !== sid) continue;
         // Authoritative live state from the sandbox. Replaces the agents list
         // wholesale on every occurrence — same payload arrives via SSE first
         // frame on reconnect and on every semantic transition thereafter.
         const value = (event.value ?? {}) as Record<string, unknown>;
         const stateSnapshot = normalizeSessionState(value);
+        if (!observeProgress(sid, stateSnapshot)) continue;
+        snapshotEpoch.current++;
         const agentsRaw = Array.isArray(value.agents) ? (value.agents as Array<Record<string, unknown>>) : [];
         const nextAgents = agentsRaw.map((agent) => ({
           name: String(agent.name ?? ""),
@@ -1855,8 +1945,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSubagents(stateSnapshot.subagents ?? []);
         const tsRaw = typeof value.lastActivityTs === "string" ? Date.parse(value.lastActivityTs) : NaN;
         const atMs = Number.isNaN(tsRaw) ? Date.now() : tsRaw;
+        taskDelivery.state(sid, stateSnapshot.runState.active ? stateSnapshot.runState.runId : null,
+          stateSnapshot.workState.active || stateSnapshot.runState.active);
         setRunActive({
-          active: stateSnapshot.runState.active,
+          sessionId: sid,
+          ...stateSnapshot.runState,
           atMs,
         });
         setWorkActive({
@@ -2099,7 +2192,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return next;
       });
     }
-  }, [currentSessionId, tick]);
+  }, [currentSessionId, tick, taskDelivery]);
 
   const setAgentFilter = useCallback(
     (agentName: string, hideMessages: boolean, hideTools: boolean, hideHooks?: boolean) => {
@@ -2175,6 +2268,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ? pendingHistoryBySession[currentSessionId] !== undefined
     : false;
 
+  const researchProgress = isConnected && liveProgress?.id === currentSessionId && !historyLoadError && !isRefreshingMessages
+    ? liveProgress?.progress : undefined;
   const tasks = currentSessionId ? (tasksBySession[currentSessionId] ?? EMPTY_TASKS) : EMPTY_TASKS;
 
   // One explicit deliver-now target for THIS session, or none. Requires an
@@ -2225,6 +2320,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       agents,
       subagents,
       runActive,
+      taskDelivery,
+      researchProgress,
       workActive,
       tokenUsage,
       agentFilters,
@@ -2278,6 +2375,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       agents,
       subagents,
       runActive,
+      taskDelivery,
+      researchProgress,
       workActive,
       tokenUsage,
       agentFilters,

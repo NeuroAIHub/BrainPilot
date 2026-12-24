@@ -1,0 +1,12 @@
+.mri-local{font-size:13px;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.mri-local .mri-heading{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-block:4px}
+.mri-local select{max-width:13em;min-width:0}
+.mri-local .mri-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-block:7px}
+.mri-local .mri-grid canvas{display:block;width:100%;height:auto;aspect-ratio:1;cursor:crosshair}
+.mri-local .mri-grid label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px;font-size:12px}
+.mri-local .mri-grid input{min-width:0;width:100%;margin:0;padding:0}
+.mri-local .mri-location,.mri-local .mri-grid span{font-variant-numeric:tabular-nums}
+.mri-local details{margin-block:5px}
+.mri-local summary{cursor:pointer;font-weight:600}
+.mri-local details button{margin-right:4px}
+.mri-local details p{margin-block:5px}

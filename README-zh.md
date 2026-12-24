@@ -43,6 +43,8 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 📰 最新动态
 
+- **发布候选** — [BrainPilot v0.4.0](release-notes/v0.4.0.md) **事件发生前后，脑电有什么变化？** 点「打开本机数据」，在对话旁选一段记录。核对选段、计算摘要和接收模型，再点「确认并发送」。原文件留在浏览器里，问题和摘要随对话保存。[全部改动](CHANGELOG.md#release-0-4-0)
+
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#release-0-3-3)
 
 - **2026-12-15** — [BrainPilot v0.3.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.1) 组会快到了，分析还没跑完？看到「先交付」时，点一下就能查看做完了什么、还缺什么。想让同一位专家接着做，就点阶段性结果卡上的「继续」。你还可以在「资源」里为这次对话选择技能、知识库和外部工具。同一位专家排着做几项分析时，交回第一项结果不会再占用下一项的分析步骤。[查看全部更新](CHANGELOG.md#031---2026-12-15)
@@ -122,6 +124,8 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 ---
 
 ## 🚀 快速开始
+
+> 0.4.0 仍为候选版。公开发布后，可用 `npm install -g @brainpilot/app@0.4.0` 升级。下方命令和镜像对应当前公开版 0.3.3。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 

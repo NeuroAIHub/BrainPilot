@@ -310,11 +310,36 @@ export type SessionStats = z.infer<typeof SessionStatsSchema>;
  * Authoritative live session state. Identical shape across SSE first frame
  * (`CUSTOM:session_state`), push events, and `GET /sessions/:id/state`.
  */
+export const ResearchProgressSchema = z.object({
+  workId: z.string(),
+  revision: z.number().int().positive(),
+  sequence: z.number().int().nonnegative(),
+  runId: z.string().optional(),
+  contributors: z.array(z.object({
+    role: z.string(),
+    state: z.enum(["working", "returned", "partial", "blocked", "cancelled"]),
+  })),
+  review: z.object({
+    version: z.string(),
+    target: z.enum(["reply", "file"]),
+    producer: z.string().optional(),
+    taskId: z.string().optional(),
+    state: z.enum(["draft", "checking", "reviewed", "revise", "blocked", "changed"]),
+    scopes: z.array(z.object({
+      scope: z.enum(["data", "methods", "sources"]),
+      state: z.enum(["pending", "pass", "revise", "blocked"]),
+    })),
+  }).optional(),
+});
+export type ResearchProgress = z.infer<typeof ResearchProgressSchema>;
+
 export const SessionStateSnapshotSchema = z.object({
+  researchProgress: ResearchProgressSchema.optional(),
   /** Foreground PI lifecycle only; delegated/background work does not hold this active. */
   runState: z.object({
     active: z.boolean(),
     runId: z.string().nullable(),
+    canAdjust: z.boolean().optional(),
   }),
   /** Aggregate lifecycle for all work owned by the session. */
   workState: z.object({

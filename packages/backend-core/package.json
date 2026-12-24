@@ -42,8 +42,8 @@
     "@brainpilot/plugin-sdk": "^0.3.3",
     "@brainpilot/protocol": "^0.3.3",
     "@brainpilot/runtime": "^0.3.3",
-    "@hono/node-server": "^2.1.0",
-    "hono": "^4.13.7"
+    "@hono/node-server": "2.1.12",
+    "hono": "4.13.27"
   },
   "optionalDependencies": {
     "dockerode": "^5.0.1"

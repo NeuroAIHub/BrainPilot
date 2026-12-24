@@ -1,3 +1,9 @@
+import { ResearchTeamProgress } from "./ResearchTeamProgress";
+import { TaskDeliveryBar } from "./TaskDeliveryBar";
+import {getPending} from "../../contexts/deliveryReceipt";
+import {MeasurementBar,finalText,type Review} from "./MeasurementReview";
+import {useMeasurements,measurements,active,checkMeasurement,startTransfer,adopt,settle} from "./measurements";
+import {workspaceReferenceStore} from "./workspaceReferences";
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
 import { BookOpen, Bot, CircleAlert, Hand, MapPin, Paperclip, ScanLine, Settings2, Square, Waves, X } from "lucide-react";
@@ -327,7 +333,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [draftStagingReady, setDraftStagingReady] = useState(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
-  const { currentSession, sessions, messages, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages, wrapUpTarget, wrapUpNotice } = useSessions();
+  const { currentSession, sessions, messages, researchProgress, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages, wrapUpTarget, wrapUpNotice } = useSessions();
   const sessionId = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
   // The runtime MCP probe runs only while the resource popover is open.
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -962,13 +968,61 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     resetKey: currentSession?.id ?? null,
   });
 
+  const selectionState=useMeasurements();
+  const [review,openReview]=useState<Review|null>(null);
+  const fixedModel=currentSession?.modelId || selectedModel || "";
+  const fixedProvider=currentSession?.providerId || activeProvider?.id || "";
+  const zh=language==="zh-CN";
+  const issueFor=(ticket:Review)=>{
+    const explain=(cn:string,en:string)=>zh?cn:en;
+    if(ticket.scope!==sessionId||!active(ticket.item))return explain("原选段已失效，请重新选择。","The selection expired. Select it again.");
+    if(attachments.length||uploadWorkerRef.current||uploading||attachmentStore.get(ticket.scope).length||workspaceReferenceStore.get(ticket.scope).length)
+      return explain("这次只发送问题和摘要。请先移除附件或文件引用。","Remove attachments or file references before sharing a summary.");
+    if(!ticket.question)return explain("请先返回编辑，写下问题。","Go back and write a question first.");
+    if(ticket.question!==draftStore.get(ticket.scope).trim()||fixedModel!==ticket.model||fixedProvider!==ticket.provider)
+      return explain("问题或模型已变化，请重新核对。","The question or model changed. Review again.");
+    if(!fixedModel||!canSend||askTakeover||historyLoadError||isRefreshingMessages)
+      return explain("请检查对话连接和模型状态，稍后再试。","Check the conversation and model, then retry.");
+    return "";
+  };
+  const checkLatest=useRef(issueFor);
+  checkLatest.current=issueFor;
+  const reviewRef=useRef(review);reviewRef.current=review;
+  useLayoutEffect(()=>{return ()=>{reviewRef.current=null;};},[]);
+  useLayoutEffect(()=>{
+    if(review&&(review.scope!==sessionId||review.item!==selectionState.current||selectionState.incoming||selectionState.offer||askTakeover))
+      openReview(null);
+  },[review,sessionId,selectionState.current,selectionState.incoming,selectionState.offer,askTakeover]);
+  function beginReview(){
+    const local=measurements();
+    if(!sessionId||local.scope!==sessionId||!local.current||local.incoming||local.offer||local.sending)return;
+    openReview({item:local.current,scope:sessionId,model:fixedModel,provider:fixedProvider,question:draftStore.get(sessionId).trim()});
+  }
+  async function confirm(){
+    if(!review||reviewRef.current!==review||issueFor(review)||!startTransfer(review.item))return;
+    try{
+      await resourcePersistRef.current.catch(()=>{});
+      if(!await checkMeasurement(review.item)||checkLatest.current(review)||reviewRef.current!==review){
+        settle(review.item);openReview(null);return;
+      }
+      await submit(review);
+    }catch{settle(review.item);}finally{openReview(null);}
+  }
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    const local=measurements();
+    if(local.current||local.incoming||local.offer||local.sending||review){beginReview();return;}
+    await submit();
+  };
+  async function submit(ticket?:Review){
     if (!sessionId) return;
     const content = draftStore.get(sessionId).trim();
     if (!content || !canSend || uploadWorkerRef.current) {
       return;
     }
+    const plainFollowUp = !ticket && !pendingAsk && !/@mcp:|`/.test(content)
+      && runActive?.sessionId === sessionId && runActive.active
+      && !attachments.length && !workspaceReferenceStore.get(sessionId).length;
     draftStore.set(sessionId, "");
     // #47: if files were uploaded this turn, prepend a notice so the agent knows
     // they exist in its workspace and can `read` them. Cleared after send.
@@ -985,15 +1039,33 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     // per-session selection (no-op for an already-running session).
     // Make sure the latest resource replacement has landed before the turn
     // starts; the message POST itself carries no resource scope.
-    await resourcePersistRef.current.catch(() => {});
+    if(!ticket)await resourcePersistRef.current.catch(() => {});
     setSentWait(null);
-    const result = await sendPrompt(`${notice}${content}`, {
+    let posted=false;
+    const result = await sendPrompt(ticket?finalText(ticket):`${notice}${content}`, {
+      plainFollowUp,
+      ...(ticket?{reviewed:{
+        question:content,
+        posting:()=>{posted=true;},
+        promote:session => active(ticket.item)&&measurements().scope===ticket.scope&&adopt(ticket.item,session.id),
+        authorize:async session => {
+          if(session.modelId&&session.modelId!==ticket.model)return false;
+          if(session.providerId&&ticket.provider&&session.providerId!==ticket.provider)return false;
+          if(isDraft&&!await checkMeasurement(ticket.item))return false;
+          return active(ticket.item)&&measurements().scope===session.id;
+        }
+      }}:{}),
       providerId: activeProvider?.id,
       modelId: selectedModel || undefined,
       resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
-    if (result.ok && result.queued && result.messageId) {
+    if(ticket){
+      const pending=result.sessionId?getPending(result.sessionId):undefined;
+      const delivery=!posted?"unsent":pending?.content===finalText(ticket)?"unknown":"rejected";
+      settle(ticket.item,result.ok?result.messageId:undefined,delivery,ticket.question);
+    }
+    if (!plainFollowUp && result.ok && result.queued && result.messageId) {
       setQueuedPromptsBySession((current) => ({
         ...current,
         [sessionId]: [...(current[sessionId] ?? []), { id: result.messageId!, content }],
@@ -1011,6 +1083,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     // #106: a failed/timed-out send must not silently eat the user's input.
     // Restore the draft (and attachment chips) so they can retry without
     // retyping. Only restore if they haven't already started typing again.
+    if (result.recoveryStored) return;
     if (!result.ok) {
       const recoveryScope = recoverFailedSubmission({
         submittedScopeId: sessionId,
@@ -1267,7 +1340,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     });
   };
 
+  // Recovery controls must not copy a previously shared summary into the
+  // persistent draft or send it again without a fresh selection and review.
+  const handwrittenPart=(prompt:string)=>prompt.split(/\n\n(?:A · )?【(?:本地文件|合成示例|公开示例|公开实测) · 本机计算】/u,1)[0];
   const editFailedPrompt = (prompt: string) => {
+    prompt=handwrittenPart(prompt);
     if (!sessionId) return;
     if (!writeRecoveryDraft(
       draftStore,
@@ -1279,6 +1356,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   };
 
   const retryFailedPrompt = async (prompt: string) => {
+    if(handwrittenPart(prompt)!==prompt||measurements().current){
+      editFailedPrompt(prompt);
+      setComposerError("请重新核对本次问题和数据。");
+      return;
+    }
     if (!canSend || workActive?.active === true) return;
     const result = await sendPrompt(prompt, {
       resources: resourcesForRequest(resourceSelection, resourcesDirty),
@@ -1299,6 +1381,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   };
 
   const changeModelForFailedPrompt = (prompt?: string) => {
+    if(prompt)prompt=handwrittenPart(prompt);
     if (prompt && !writeRecoveryDraft(
       draftStore,
       DRAFT_SESSION_ID,
@@ -1317,6 +1400,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
    * and keep the failed prompt in the composer so it is not retyped.
    */
   const startNewChatForFailedPrompt = (prompt?: string) => {
+    if(prompt)prompt=handwrittenPart(prompt);
     if (prompt && !writeRecoveryDraft(
       draftStore,
       DRAFT_SESSION_ID,
@@ -1485,6 +1569,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           />
         ) : null}
 
+        {hasMessages && researchProgress && <ResearchTeamProgress progress={researchProgress} />}
+
         {isAgentRunning || lastAssistantStreaming ? (
           <div className="agent-running-toast" role="status" aria-live="polite">
             <span className="agent-running-toast__dot" />
@@ -1606,6 +1692,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
               ) : null}
             </div>
           ) : null}
+          {sessionId===selectionState.scope&&<MeasurementBar review={review} begin={beginReview} close={()=>openReview(null)}
+            confirm={()=>void confirm()} problem={review?issueFor(review):""} zh={zh}/>}
           <ComposerInput
             sessionId={sessionId}
             placeholder={composerPlaceholder}
@@ -1660,6 +1748,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                 </div>
               ) : null}
             </div>
+          ) : null}
+
+          {currentSession && !pendingAsk && !review && !isDraft ? (
+            <TaskDeliveryBar key={currentSession.id}
+              sessionId={currentSession.id}
+              en={!zh}
+              enabled={canSend && !isInterrupting && !isWrappingUp && !historyLoadError && !isRefreshingMessages}
+              blocked={!!(attachments.length || uploading || selectionState.current || selectionState.incoming ||
+                selectionState.offer || selectionState.sending)}
+            />
           ) : null}
 
           <div className="composer__toolbar">

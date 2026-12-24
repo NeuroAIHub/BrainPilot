@@ -3,6 +3,18 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+<a id="release-0-4-0"></a>
+
+## [0.4.0] - Unreleased
+
+[Release notes · 中文 / English](release-notes/v0.4.0.md)
+
+- Open a recording from **Open local data**, select an interval and check its summary beside the conversation. Your browser reads the original file. **Confirm and send** shares the question and summary with the selected model and saves them in this conversation.
+- Choose **Adjust current task** to change an active request. Press Enter for a later follow-up. When delivery is unconfirmed, check the history before resending.
+- Expand the progress line to see who returned a result and which data, methods and sources were checked for that version. A revised file needs a new review.
+- On supported hosted deployments, try two questions about public EEG, explore examples in a separate conversation or compare ECoG event windows in the original chat.
+- The four bundled plugins target `>=0.4.0 <0.5.0`. The optional Monitor, NIfTI viewer, Superpowers and Playwright MCP plugins have separate compatible releases. The 0.3 versions remain available for older installations.
+
 <a id="release-0-3-3"></a>
 
 ## [0.3.3] - 2026-12-17
@@ -328,6 +340,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.4.0]: release-notes/v0.4.0.md
 [0.3.3]: release-notes/v0.3.3.md
 [0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5

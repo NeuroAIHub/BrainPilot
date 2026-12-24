@@ -271,6 +271,12 @@ export function createServer(opts: SessionManagerOptions & {
     const parsed = SendMessageRequestSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid body" }, 400);
     await manager.ensureLoaded(id);
+    if (parsed.data.type === "adjust_task") {
+      const res = await manager.adjustTask(id, parsed.data);
+      if (res.reason) return c.json({ ...res, error: res.reason }, 409);
+      return c.json(res);
+    }
+
     if (!manager.getSession(id)) return c.json({ error: "not found" }, 404);
 
     // ask_user reply branch: resolve the outstanding request.

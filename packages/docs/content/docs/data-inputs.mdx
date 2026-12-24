@@ -3,7 +3,7 @@ title: Bring your own data
 description: How NWB, BIDS, TIFF, and SpikeInterface files work in BrainPilot today, what to install, and what is still on the roadmap.
 ---
 
-BrainPilot does not hide your data behind an upload service. Inputs stay in the data directory on the machine running the backend, and agents receive paths through the Files panel or an `@` mention. The format support matrix is deliberately honest: BrainPilot has a strong file-and-tool workflow, but it is not yet a native reader for every neuroscience format.
+In the **0.4.0 candidate**, choose **Open local data** to inspect an interval in the browser. If you confirm, the selected model receives your question and the selection summary. To have an assistant run code on a full file, use a workspace path or attachment as described below. See [Research workspace](./research-workspace).
 
 ## How files reach a session
 
@@ -15,7 +15,7 @@ BrainPilot does not hide your data behind an upload service. Inputs stay in the 
 
 Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the process records which artifact was read.
 
-Files are read by the process that runs the agent, not by your browser. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
+For workspace paths and attachments, the process running the agent reads the file. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
 
 ## Format status
 

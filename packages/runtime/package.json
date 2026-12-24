@@ -46,10 +46,10 @@
     "@brainpilot/protocol": "^0.3.3",
     "@brainpilot/skills": "^0.3.3",
     "@brainpilot/pi-sdk": "^0.3.3",
-    "@hono/node-server": "^2.1.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "hono": "^4.13.7",
+    "@hono/node-server": "2.1.12",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "hono": "4.13.27",
     "yaml": "^2.9.0",
-    "zod": "^3.24.0"
+    "zod": "4.6.7"
   }
 }

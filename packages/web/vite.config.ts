@@ -9,5 +9,7 @@ export default defineConfig({
   // can rebuild under a subpath with e.g. `BP_WEB_BASE=/app/ npm run build`
   // (issue #25). API_BASE stays absolute "/api" — the gateway lives at root.
   base: process.env.BP_WEB_BASE ?? "/",
+  // Hosted builds obtain both the grant and the viewer from the authenticated gateway.
+  publicDir: process.env.VITE_LOCAL_MODE === "0" ? false : "src/local-viewer",
   plugins: [react()],
 });

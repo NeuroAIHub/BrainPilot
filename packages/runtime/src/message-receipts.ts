@@ -8,7 +8,8 @@ export interface MessageAcceptance {
   runId?: string;
   queued?: boolean;
   duplicate?: true;
-  reason?: "message_id_conflict" | "message_delivery_unknown";
+  delivery?: "steer" | "followUp";
+  reason?: "message_id_conflict" | "message_delivery_unknown" | "task_changed" | "queue_rejected";
 }
 
 type Send = () => Promise<MessageAcceptance>;
@@ -32,11 +33,22 @@ export class MessageReceipts {
 
   constructor(private readonly directory?: string) {}
 
-  async accept(uuid: string, agent: string, content: string, send: Send): Promise<MessageAcceptance> {
+  // A queued receipt becomes uncertain if its run ended before consumption.
+  // Other generations already treat all queued receipts as uncertain.
+  private readonly undelivered = new Set<string>();
+
+  markUndelivered(uuid: string): void {
+    this.undelivered.add(digest(JSON.stringify(uuid)));
+  }
+
+  async accept(uuid: string, agent: string, content: string, send: Send, adjustmentRunId?: string): Promise<MessageAcceptance> {
     const key = digest(JSON.stringify(uuid));
-    const fingerprint = digest(JSON.stringify([agent, content]));
+    const fingerprint = digest(JSON.stringify(adjustmentRunId === undefined
+      ? [agent, content] : [agent, content, "steer", adjustmentRunId]));
+    const checked = (receipt: MessageAcceptance) =>
+      receipt.queued && this.undelivered.has(key) ? unknownDelivery() : receipt;
     const prior = this.live.get(key);
-    if (prior) return prior.fingerprint === fingerprint ? replay(await prior.result) : conflict();
+    if (prior) return prior.fingerprint === fingerprint ? checked(replay(await prior.result)) : conflict();
 
     const result = this.accepting.then(() => this.directory
       ? this.persist(this.directory, key, fingerprint, send)
@@ -45,8 +57,8 @@ export class MessageReceipts {
     this.live.set(key, { fingerprint, result });
     try {
       const receipt = await result;
-      if (this.directory || !receipt.accepted) this.live.delete(key);
-      return receipt;
+      if (this.directory || (!receipt.accepted && receipt.reason !== "message_delivery_unknown")) this.live.delete(key);
+      return checked(receipt);
     } catch (error) {
       // In-memory sessions have no on-disk reservation to guard a retry.
       if (this.directory) this.live.delete(key);
@@ -72,19 +84,29 @@ export class MessageReceipts {
         const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {
           const saved = JSON.parse(await file.readFile("utf8"));
+          if (typeof saved.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(saved.fingerprint)) return unknownDelivery();
+          if (saved.fingerprint !== fingerprint) return conflict();
           if (saved.accepted !== true || typeof saved.queued !== "boolean"
-              || typeof saved.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(saved.fingerprint)
               || (saved.runId !== undefined && (typeof saved.runId !== "string" || !/^run_[a-f0-9-]{36}$/.test(saved.runId)))
               || (!saved.queued && !saved.runId)) return unknownDelivery();
-          if (saved.fingerprint !== fingerprint) return conflict();
           // Pi's in-flight queue is not durable across eviction or restart.
           if (saved.queued && saved.generation !== this.generation) return unknownDelivery();
-          return { accepted: true, duplicate: true, runId: saved.runId, ...(saved.queued ? { queued: true } : {}) };
+          if (saved.delivery !== undefined && (!saved.queued || !["steer", "followUp"].includes(saved.delivery))) {
+            return unknownDelivery();
+          }
+          return { accepted: true, duplicate: true, runId: saved.runId,
+            ...(saved.queued ? { queued: true } : {}), ...(saved.delivery ? { delivery: saved.delivery } : {}) };
         } finally {
           await file.close();
         }
       }
-      await claim.close();
+      try {
+        // Preserve conflict detection even for a handled input with unknown
+        // side effects. A torn reservation still blocks re-execution.
+        await claim.writeFile(JSON.stringify({ fingerprint }));
+      } finally {
+        await claim.close();
+      }
     } catch {
       return unknownDelivery();
     }
@@ -103,7 +125,7 @@ export class MessageReceipts {
       created = true;
       try {
         await file.writeFile(JSON.stringify({
-          accepted: true, fingerprint, generation: this.generation, runId: result.runId, queued: result.queued === true,
+          accepted: true, fingerprint, delivery: result.delivery, generation: this.generation, runId: result.runId, queued: result.queued === true,
         }));
         await file.sync();
       } finally {

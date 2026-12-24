@@ -23,6 +23,7 @@ interface PiExtensionApi {
 export interface PrincipalWorkflowGuardDeps {
   /** Fresh host-owned state block; empty when delegation is not currently required. */
   renderState: () => string;
+  epoch?: () => string;
   /** True only after a qualifying Expert dispatch in the current user-work epoch. */
   hasQualifyingDelegation: () => boolean;
   /** Atomically claim the epoch's single reminder. */
@@ -64,12 +65,15 @@ function intentText(content: string): string {
 
 /** Host-side gate for the bounded delegation reminder; prompt prose alone cannot suppress a follow-up. */
 export function isSubstantiveScientificExecutionRequest(content: string): boolean {
-  const normalized = intentText(content);
-  if (
-    !normalized
-    || INFORMATIONAL_REQUEST.test(normalized)
-    || LITERAL_OUTPUT_REQUEST.test(normalized)
-  ) return false;
+  const request = intentText(content);
+  if (!request || LITERAL_OUTPUT_REQUEST.test(request)) return false;
+  // A conceptual first clause does not exempt an independent execution
+  // request. Keep "explain how to train" and quoted examples informational.
+  const normalized = INFORMATIONAL_REQUEST.test(request)
+    ? request.split(/(?:[。；;！？!?]|[.](?=\s)|(?:，|,)?\s*(?:然后|接着|再用|并用|随后|\b(?:and\s+)?then\b))\s*/iu)
+      .slice(1).filter((part) => !INFORMATIONAL_REQUEST.test(part)).join(" ")
+    : request;
+  if (!normalized) return false;
   const hasConcreteInput = CONCRETE_INPUT.test(normalized);
   if (CONCEPTUAL_REQUEST.test(normalized) && !hasConcreteInput) return false;
   return (DIRECT_EXECUTION_ACTION.test(normalized) && SCIENTIFIC_SCOPE.test(normalized))
@@ -84,6 +88,8 @@ export function renderPrincipalWorkflowBlock(required: boolean): string {
     "Expert delegation guidance applies only for substantive scientific execution.",
     "If the request involves dataset processing, experiment or analysis design, modelling, statistical inference, training, evaluation, or scientific interpretation, consider dispatching an appropriate Expert.",
     "Simple questions, document-only work, and summaries of already-validated results do not require Expert delegation.",
+    "Choose an owner by the evidence and tools needed. State the inputs, user decisions, deliverable and stopping criterion.",
+    "Parallelize independent inputs. Wait for dependencies and for existing owners. Partial, cancelled or blocked work is not a final handoff.",
     WORKFLOW_TAG_CLOSE,
   ].join("\n");
 }
@@ -122,6 +128,7 @@ export function makePrincipalWorkflowGuardExt(
 ): (pi: PiExtensionApi) => void {
   return (pi) => {
     let reminderFollowUpActive = false;
+    let reminderEpoch: string | undefined;
 
     pi.on("context", (event) => {
       const stripped = event.messages.filter((message) => !isWorkflowMessage(message));
@@ -134,6 +141,8 @@ export function makePrincipalWorkflowGuardExt(
     });
 
     pi.on("agent_end", async (event) => {
+      const epoch = deps.epoch?.();
+      if (epoch !== reminderEpoch) reminderFollowUpActive = false;
       if (endedInError(event) || deps.hasQualifyingDelegation()) {
         reminderFollowUpActive = false;
         return;
@@ -147,6 +156,8 @@ export function makePrincipalWorkflowGuardExt(
       }
 
       if (!(await deps.claimReminder())) return;
+      if (epoch !== deps.epoch?.()) return;
+      reminderEpoch = epoch;
       reminderFollowUpActive = true;
       pi.sendUserMessage(DELEGATION_REMINDER, { deliverAs: "followUp" });
     });

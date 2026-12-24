@@ -1,3 +1,4 @@
+import { MeasurementReceipt } from "./MeasurementReview";
 import { AlertCircle, Check, ChevronDown, Copy } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "../../contracts/backend";
@@ -495,9 +496,8 @@ function MessageStreamImpl({
     if (message.role === "user") {
       return (
         <div className="message-row message-row--user" key={message.id}>
-          <div className="message-bubble">
-            {message.content || (message.streaming ? t("chat.generating") : "")}
-          </div>
+          <MeasurementReceipt sessionId={sessionId} id={message.id} text={message.content}
+            fallback={message.streaming ? t("chat.generating") : ""}/>
           <div className="message-row__user-actions">{copyButtonFor(message)}</div>
         </div>
       );

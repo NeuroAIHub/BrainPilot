@@ -1,3 +1,4 @@
+import { ResearchTeamProgress } from "../chat/ResearchTeamProgress";
 import { workspaceAgentName } from "../chat/agentName";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, FilterX, Maximize2, MessageSquarePlus, Network, Pause, Play, History, RefreshCw, Route, Search, SlidersHorizontal, X } from "lucide-react";
@@ -157,7 +158,7 @@ export function AgentsPanel() {
 export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { onSelectArtifact?: (path: string) => void; isActive?: boolean; bookmark?: TraceBookmark } = {}) {
   // #79: trace is now live — seeded + kept current by SessionContext via SSE
   // (CUSTOM:trace_node), so this panel reads it instead of polling.
-  const { currentSession, currentTrace, refreshTrace, workActive, messages = [], tasks, startDraftSession, setCurrentView } = useSessions();
+  const { currentSession, currentTrace, researchProgress, refreshTrace, workActive, messages = [], tasks, startDraftSession, setCurrentView } = useSessions();
   const t = useT();
   const trace = currentTrace;
   const hasFailed = Boolean(currentSession) && hasLastTurnPrincipalFailure(messages);
@@ -444,6 +445,7 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
           </IconButton>
         ) : null}
 
+        {isActive && currentSession && researchProgress && <ResearchTeamProgress progress={researchProgress} />}
         {currentSession && (trace || workActive?.active) ? (
           <ResearchTeamBar
             nodes={graphNodes}

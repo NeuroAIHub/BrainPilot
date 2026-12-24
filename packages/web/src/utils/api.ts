@@ -12,7 +12,6 @@ import {
   SessionResources,
   DomainResources,
   SessionMessageEntry,
-  SessionStateSnapshot,
   SettingsData,
   ToolToggles,
   TraceGraph,
@@ -1060,15 +1059,33 @@ export const api = {
       return handleJson(response);
     },
 
+    async adjustTask(sessionId: string, runId: string, adjustment: string, uuid: string, timestamp: string) {
+      const receipt = await handleJson<Record<string, unknown>>(
+        await apiFetch(`${API_BASE}/sessions/${encodeURIComponent(sessionId)}/messages`, {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          timeoutMs: SEND_TIMEOUT_MS,
+          body: JSON.stringify({
+            type: "adjust_task", session_id: sessionId, run_id: runId, adjustment,
+            data: { uuid, timestamp },
+          }),
+        }),
+      );
+      if (receipt?.accepted !== true || receipt.queued !== true ||
+          receipt.runId !== runId || receipt.delivery !== "steer") {
+        throw new Error("Unconfirmed adjustment");
+      }
+    },
+
     async postMessage(
       sessionId: string,
       payload: { content: string; uuid: string; timestamp: string; type?: string },
-    ): Promise<{ accepted: boolean; runId?: string; queued?: boolean }> {
+    ): Promise<{ accepted: boolean; runId?: string; queued?: boolean; delivery?: "followUp" }> {
       if (runtimeConfig.useMockBackend) {
         // Mock path: route through the existing mock helper if needed by the UI.
         return { accepted: true };
       }
-      return handleJson<{ accepted: boolean; runId?: string; queued?: boolean }>(
+      return handleJson<{ accepted: boolean; runId?: string; queued?: boolean; delivery?: "followUp" }>(
         await apiFetch(`${API_BASE}/sessions/${sessionId}/messages`, {
           method: "POST",
           headers: { ...authHeaders(), "Content-Type": "application/json" },
@@ -1281,9 +1298,9 @@ export const api = {
       );
     },
 
-    async state(sessionId: string): Promise<SessionStateSnapshot> {
+    async state(sessionId: string): Promise<ReturnType<typeof normalizeSessionState>> {
       if (runtimeConfig.useMockBackend) {
-        return mockBackend.state();
+        return normalizeSessionState(await mockBackend.state());
       }
       const raw = await handleJson<unknown>(
         await apiFetch(`${API_BASE}/sessions/${sessionId}/state`, { headers: authHeaders() }),

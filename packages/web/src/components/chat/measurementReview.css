@@ -1,0 +1,54 @@
+.measurement-bar,.measurement-tag,.measurement-review h2,.measurement-review footer,.measurement-history {
+ display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.measurement-bar {padding:8px 10px 0;font-size:var(--fs-12);color:var(--color-text-muted)}
+.measurement-bar button,.measurement-history button,.measurement-review button {
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;
+ padding:6px 9px;border:0;background:none;border-radius:var(--radius-md);cursor:pointer;
+ color:var(--color-accent-strong);
+}
+.measurement-tag {color:var(--color-accent-strong);background:var(--color-accent-soft);border-radius:var(--radius-md);gap:0}
+.measurement-bar .measure-check {font-weight:600;font-size:var(--fs-13)}
+.measurement-bar button:hover,.measurement-history button:hover,.measurement-review button:hover {background:var(--color-hover);color:var(--color-text)}
+.measurement-bar button:disabled,.measurement-review button:disabled{opacity:.58;cursor:default}
+.measurement-bar button:focus-visible,.measurement-history button:focus-visible,.measurement-review button:focus-visible {outline:2px solid var(--color-accent);outline-offset:1px}
+.measurement-notice,.measurement-history {display:flex;font-size:var(--fs-12);color:var(--color-text-muted);padding:4px 10px;line-height:1.45}
+.measurement-history {justify-content:flex-end}
+.measurement-review {
+ margin:auto;padding:22px;border:1px solid var(--color-border);border-radius:16px;
+ width:min(500px,calc(100vw - 36px));max-height:calc(100dvh - 48px);overflow:auto;
+ background:var(--color-canvas);color:var(--color-text);font-size:14px;line-height:1.6;
+ overflow-wrap:anywhere;box-shadow:0 12px 46px #171d2c18;
+}
+.measurement-review::backdrop {background:#171d2c40}
+.measurement-review h2 {font-size:18px;font-weight:600;margin:0}
+.measurement-review h2 svg {color:var(--color-accent-strong)}
+.measurement-review h3 {font-size:13px;margin:14px 0 5px;font-weight:600}
+.measurement-review p {font-size:13px;color:var(--color-text-muted);margin:8px 0}
+.measurement-review p[role=alert] {font-weight:600;color:var(--color-text)}
+.measure-text {background:var(--color-accent-soft);color:var(--color-text);border-radius:var(--radius-md);padding:10px 12px;white-space:pre-wrap}
+.measure-question {white-space:pre-wrap}
+.measurement-review footer {justify-content:flex-end;margin-top:18px}
+.measurement-review button {padding:8px 14px;color:var(--color-text);font-weight:550}
+.measurement-review .measure-yes,.measurement-review .measure-yes:hover {background:var(--color-accent);color:var(--color-accent-contrast)}
+.measurement-review .measure-yes:hover:not(:disabled) {filter:brightness(.93)}
+.measurement-tag {max-width:100%}
+.measurement-tag .measure-locate {min-width:0;overflow-wrap:anywhere;text-align:left}
+.measurement-tag .measure-locate svg {flex-shrink:0}
+.measurement-review.is-paired {width:min(760px,calc(100vw - 36px))}
+.measurement-review.is-paired .measure-lines {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.measurement-review.is-paired .measure-text {display:flex;align-items:flex-start;flex-direction:column;gap:8px;justify-content:space-between}
+.measurement-review .measure-jump,.measurement-review .measure-replace {font-size:13px;color:var(--color-accent-strong);padding:5px 8px}
+.measurement-review .measure-relation {font-weight:600;color:var(--color-text)}
+.measure-existing {display:flex;align-items:center;justify-content:space-between;gap:6px;padding-block:5px;border-bottom:1px solid var(--color-border)}
+.measure-existing button {white-space:nowrap}
+@media(max-width:640px){.measurement-review.is-paired .measure-lines{grid-template-columns:1fr}}
+
+.measure-reading {display:grid;gap:3px;line-height:1.45;font-variant-numeric:tabular-nums}
+.measure-reading .measure-lead {font-size:16px;letter-spacing:.01em}
+.measure-reading .measure-source,.measure-reading .measure-definition {font-size:12px;color:var(--color-text-muted)}
+.measure-reading b {font-family:var(--font-mono,monospace);font-size:14px;font-weight:600;white-space:nowrap}
+.measurement-review p.measure-located {color:var(--color-accent-strong);font-weight:600}
+
+.measurement-history.event-receipt {padding-inline:0;gap:2px}
+.measurement-history.event-receipt button {padding-inline:5px;gap:3px;white-space:nowrap}

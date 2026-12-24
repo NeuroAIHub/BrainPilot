@@ -1,0 +1,40 @@
+/* An input tip otherwise floats directly over Stop on first focus.
+   Keep that tip for the ordinary composer, where there is no task action. */
+.composer:has(.task-delivery) .composer-mention-hint {
+  display: none;
+}
+
+.composer .task-delivery {
+  max-height: 156px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+
+.task-delivery .composer-queue {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  min-width: 0;
+}
+
+.task-delivery .composer-queue__item {
+  max-width: 100%;
+}
+
+.task-delivery .composer-queue--action {
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+}
+
+.task-delivery .composer-queue--action button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.task-delivery .composer-queue__hint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
