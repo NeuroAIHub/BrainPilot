@@ -3,15 +3,15 @@ title: Installation
 description: Install BrainPilot on macOS, Linux, or Windows with npm, Docker, or a source checkout, then verify the local service.
 ---
 
-> Version 0.4.0 is a candidate. Once it is published, upgrade with `npm install -g @brainpilot/app@0.4.0`. The commands and images below refer to the current public release, 0.3.3.
+> These commands and images are for the public release, 0.3.3. Version 0.4.0 is still a candidate.
 
 BrainPilot runs on your own machine. There are three supported installation paths, and they differ mainly in how much of the environment you want to manage:
 
 | Path | Best for | Requires | Data location |
 | --- | --- | --- | --- |
-| npm package | One trusted user, fastest start | Node.js 22+, npm | A local `./brainpilot` directory (or `--dir`) |
+| npm package | One trusted user, fastest start | Node.js 22.19.0+, npm | A local `./brainpilot` directory (or `--dir`) |
 | Docker Compose | Reproducible runtime, process isolation, GPU | Docker Engine/Desktop with Compose v2 | A bind-mounted `./brainpilot` directory |
-| Source checkout | Contributors and unpublished changes | Node.js 22+, Git, build toolchain | A local data directory |
+| Source checkout | Contributors and unpublished changes | Node.js 22.19.0+, Git, build toolchain | A local data directory |
 
 All three paths serve the same web UI at `http://127.0.0.1:9001` by default. The backend uses the selected port; the runtime uses the next port (`port + 1`).
 
@@ -24,7 +24,7 @@ node -v
 npm -v
 ```
 
-You need **Node.js 22 or later**. If `node -v` prints `v20` or older, install Node 22 with your package manager or a version manager such as `nvm`/`fnm` before continuing. Do not install a newer Node just for one shell session and then start BrainPilot from another shell with the old version.
+Run `node -v` in the terminal you will use to start BrainPilot. If it reports a version below `v22.19.0`, install Node.js 22.19.0 or later. Reopen the terminal and check again.
 
 Disk and memory requirements depend on the model and data. A local UI session itself is small; datasets and scientific Python environments can be much larger. Keep at least a few gigabytes free for the application, logs, and a first dataset.
 

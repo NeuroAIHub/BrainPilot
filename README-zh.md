@@ -5,7 +5,7 @@
 <h1 align="center"><img src="assets/brand/icon_light.png" alt="BrainPilot 图标" height="46" align="absmiddle"/> BrainPilot：加速自动脑科学发现的智能体系统</h1>
 
 <p align="center">
-BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一个问题、一篇论文或一份数据开始，和它一起查文献、设计实验、写代码、画图。拿到结果后，你可以回到原始数据和分析过程，核对图里的每个数字。
+BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问题、一篇论文或一份数据开始，让助手查文献、设计实验、写代码、画图。拿到图表后，你可以对照数据和脚本，检查结果是怎么算出来的。
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 📰 最新动态
 
-- **发布候选** — [BrainPilot v0.4.0](release-notes/v0.4.0.md) **事件发生前后，脑电有什么变化？** 点「打开本机数据」，在对话旁选一段记录。核对选段、计算摘要和接收模型，再点「确认并发送」。原文件留在浏览器里，问题和摘要随对话保存。[全部改动](CHANGELOG.md#release-0-4-0)
+- **发布候选** · [BrainPilot v0.4.0](release-notes/v0.4.0.md) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
 
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#release-0-3-3)
 
@@ -125,7 +125,7 @@ BrainPilot 是给神经科学研究者用的开源工作台。你可以带着一
 
 ## 🚀 快速开始
 
-> 0.4.0 仍为候选版。公开发布后，可用 `npm install -g @brainpilot/app@0.4.0` 升级。下方命令和镜像对应当前公开版 0.3.3。
+> 以下命令安装公开版 0.3.3。[预览 0.4.0 的变化](release-notes/v0.4.0.md)。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
@@ -163,8 +163,7 @@ BP_MOCK=1 brainpilot up
 BrainPilot 支持 **Anthropic Messages**、**OpenAI Completions**、**OpenAI Responses** 和
 **Azure OpenAI Responses**，可以接入 Anthropic、OpenAI 兼容端点、Azure 或第三方网关。
 
-Provider 可以选择自动、256K 或 1M 上下文。1M 模式会在约 900K 时自动整理上下文，并保留
-最近 64K token。请只选择模型和服务商实际支持的大小；这个设置不会提高模型原生的上下文上限。
+上下文窗口可选自动、32K、128K、256K 或 1M。请按模型和服务商实际支持的范围选择。选择 1M 时，BrainPilot 会在约 900K 时整理上下文，并保留最近的 64K token。
 
 更想用命令行初始化？
 

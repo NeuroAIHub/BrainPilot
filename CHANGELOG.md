@@ -9,11 +9,11 @@ history, follow the comparison links for each version.
 
 [Release notes · 中文 / English](release-notes/v0.4.0.md)
 
-- Open a recording from **Open local data**, select an interval and check its summary beside the conversation. Your browser reads the original file. **Confirm and send** shares the question and summary with the selected model and saves them in this conversation.
+- Inspect a recording with **Open local data**. Compare two windows around an event and revisit either one on the waveform. **Confirm and send** sends your question, summaries, and any comparison note to the selected model. The conversation saves these details. The file stays on your device.
 - Choose **Adjust current task** to change an active request. Press Enter for a later follow-up. When delivery is unconfirmed, check the history before resending.
-- Expand the progress line to see who returned a result and which data, methods and sources were checked for that version. A revised file needs a new review.
+- Expand the progress row to see which data, methods, and sources were checked for the file you are reading. Check the review status again after a revision.
 - On supported hosted deployments, try two questions about public EEG, explore examples in a separate conversation or compare ECoG event windows in the original chat.
-- The four bundled plugins target `>=0.4.0 <0.5.0`. The optional Monitor, NIfTI viewer, Superpowers and Playwright MCP plugins have separate compatible releases. The 0.3 versions remain available for older installations.
+- The four bundled plugins target `>=0.4.0 <0.5.0`. If you use Monitor, the NIfTI viewer, Superpowers, or Playwright MCP as optional plugins, check the Plugins page for versions compatible with 0.4.0 before enabling them.
 
 <a id="release-0-3-3"></a>
 

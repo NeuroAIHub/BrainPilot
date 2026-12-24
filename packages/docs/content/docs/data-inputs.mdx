@@ -3,7 +3,7 @@ title: Bring your own data
 description: How NWB, BIDS, TIFF, and SpikeInterface files work in BrainPilot today, what to install, and what is still on the roadmap.
 ---
 
-In the **0.4.0 candidate**, choose **Open local data** to inspect an interval in the browser. If you confirm, the selected model receives your question and the selection summary. To have an assistant run code on a full file, use a workspace path or attachment as described below. See [Research workspace](./research-workspace).
+In the **0.4.0 candidate**, use **Open local data** to inspect supported files in your browser. **Confirm and send** sends your question, selection summaries, and any displayed comparison note to the model and saves them in the conversation. The original file stays on your device. [Walk through an example](./research-workspace). The recipes below cover full files read by code. Browser preview supports a different set of formats.
 
 ## How files reach a session
 
@@ -13,7 +13,7 @@ In the **0.4.0 candidate**, choose **Open local data** to inspect an interval in
 | `<BP_DATA_DIR>/workspaces/<session-id>/` | Session workspace | Tied to the session | Intermediate files, figures, summaries |
 | `<BP_DATA_DIR>/data/datasets/` | `/data/datasets/...` | Persistent | Files downloaded through **Plugins → Datasets** |
 
-Attach a file with the paperclip or by typing `@`. Prefer attaching a path over pasting file contents into the prompt: the agent can then use tools to inspect the file and the process records which artifact was read.
+To upload a file from your computer, choose the paperclip (**Attach file**). For an existing workspace file, type `@` to select it or choose **Reference** in its preview. Check the filename and path before sending.
 
 For workspace paths and attachments, the process running the agent reads the file. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
 

@@ -43,7 +43,7 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ## 📰 News
 
-- **Release candidate** — [BrainPilot v0.4.0](release-notes/v0.4.0.md) **How does the EEG change around an event?** Choose **Open local data** and select an interval beside the conversation. Review the summary and recipient model before choosing **Confirm and send**. The file stays in your browser. The conversation keeps the question and summary. [All changes](CHANGELOG.md#release-0-4-0)
+- **Release candidate** · [BrainPilot v0.4.0](release-notes/v0.4.0.md) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)
 
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **Three mice in group B, but only two lines?** Compare the [synthetic records](assets/readme/033/paired-example.csv) with the [plot](assets/readme/033/theta-example.png). B03 has no follow-up. In **Research process**, select the plotting step to check the linked table and script. To try another view, choose **Reference** in the file preview and ask a follow-up. [All changes](CHANGELOG.md#release-0-3-3)
 
@@ -124,7 +124,7 @@ These cases use real neuroscience data and retain the limits of the evidence.
 
 ## 🚀 Quick Start
 
-> Version 0.4.0 is a candidate. Once it is published, upgrade with `npm install -g @brainpilot/app@0.4.0`. The commands and images below refer to the current public release, 0.3.3.
+> These commands install the public release, 0.3.3. [Preview the changes in 0.4.0](release-notes/v0.4.0.md).
 
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
@@ -165,9 +165,7 @@ supports **Anthropic Messages**, **OpenAI Completions**, **OpenAI Responses**, a
 **Azure OpenAI Responses**, so you can use Anthropic, OpenAI-compatible endpoints, Azure, or
 third-party gateways.
 
-Provider settings can use automatic, 256K, or 1M context. In 1M mode BrainPilot compacts near
-900K while preserving the latest 64K tokens. Select only a size supported by the chosen model and
-provider; this setting does not increase a model's native context limit.
+Choose automatic sizing, 32K, 128K, 256K, or 1M for the context window. Check what your model and provider support. In 1M mode, BrainPilot compacts the context near 900K tokens and keeps the most recent 64K tokens.
 
 Prefer initializing from the command line?
 
