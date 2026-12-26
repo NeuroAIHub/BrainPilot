@@ -3,7 +3,7 @@ title: 故障排查
 description: 修好真实的安装、启动、模型服务、MCP、数据和过程故障，附要查的确切命令和日志行。
 ---
 
-> **0.4.0 候选版**　看到「送达待确认」，先查原对话和队列，避免重复执行。看到「任务已变化，未接收调整」，说明调整没有生效。请先查看现在的任务，再决定是否重新提交。
+> **消息发出去了吗？**　看到「送达待确认」，先查原对话和队列，避免重复执行。看到「任务已变化，未接收调整」，说明调整没有生效。请先查看现在的任务，再决定是否重新提交。
 
 从一个最小可复现的失败开始。一次只改一件事。诊断期间别动数据目录，免得丢对话或日志。
 
@@ -36,7 +36,7 @@ npm list -g @brainpilot/app --depth=0
 npm prefix -g
 ```
 
-如果你刚安装了 0.3.3，请检查上面的列表中是否有 `@brainpilot/app@0.3.3`。在同一终端运行 `brainpilot --version`，核对实际启动的版本。
+如果你刚安装了 0.4.0，请检查上面的列表中是否有 `@brainpilot/app@0.4.0`。在同一终端运行 `brainpilot --version`，核对实际启动的版本。
 
 - macOS/Linux：把 `$(npm prefix -g)/bin` 加进 `PATH`。
 - Windows：把 prefix 目录本身（通常是 `%APPDATA%\npm`）加进用户 `PATH`，再开新终端。
@@ -49,7 +49,7 @@ npm prefix -g
 ```bash
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
-npm install -g @brainpilot/app@0.3.3
+npm install -g @brainpilot/app@0.4.0
 ```
 
 Windows 上用普通用户开终端，别用 Administrator，并确认 `%APPDATA%\npm` 可写。

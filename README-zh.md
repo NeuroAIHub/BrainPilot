@@ -43,7 +43,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 📰 最新动态
 
-- **发布候选** · [BrainPilot v0.4.0](release-notes/v0.4.0.md) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
+- **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
 
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#release-0-3-3)
 
@@ -125,7 +125,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 🚀 快速开始
 
-> 以下命令安装公开版 0.3.3。[预览 0.4.0 的变化](release-notes/v0.4.0.md)。
+> 以下命令安装 0.4.0。[查看本版更新](release-notes/v0.4.0.md)。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
@@ -145,7 +145,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.3.3
+npm install -g @brainpilot/app@0.4.0
 brainpilot up
 ```
 
@@ -475,8 +475,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | GHCR | 阿里云 ACR（需有访问权限） |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.3.3` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.3.3` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.3.3` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.0` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.0` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语
