@@ -27,7 +27,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README-zh.md">简体中文</a>
   <br/>
-  <a href="https://brainpilot.chat/docs">文档</a> ·
+  <a href="https://brainpilot.chat/docs/zh-cn/getting-started">文档</a> ·
   <a href="./CHANGELOG.md">更新日志</a> ·
   <a href="#-评测结果">评测</a> ·
   <a href="#-精选真实研究案例">案例</a> ·
@@ -40,6 +40,10 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://brainpilot-brainpilot-demo.static.hf.space/index.html?lang=zh#tour">看 74 秒演示</a> · <a href="https://brainpilot.chat/#try">试用脑电示例</a>
+</p>
 
 <p align="center">
   <img src="packages/docs/public/images/guide/040/zh/overview.gif" width="100%" alt="BrainPilot 0.4.0 工作台中的功能磁共振切片、脑电波形、颅内电极、钙荧光轨迹、放电栅格和连接矩阵"/>

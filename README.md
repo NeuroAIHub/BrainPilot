@@ -27,7 +27,7 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README-zh.md">简体中文</a>
   <br/>
-  <a href="https://brainpilot.chat/docs">Docs</a> ·
+  <a href="https://brainpilot.chat/docs/getting-started">Docs</a> ·
   <a href="./CHANGELOG.md">Changelog</a> ·
   <a href="#-evaluation">Evaluation</a> ·
   <a href="#-selected-research-case-studies">Cases</a> ·
@@ -40,6 +40,10 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://brainpilot-brainpilot-demo.static.hf.space/index.html?lang=en#tour">Watch the 74-second tour</a> · <a href="https://brainpilot.chat/#try">Try the EEG example</a>
+</p>
 
 <p align="center">
   <img src="packages/docs/public/images/guide/040/en/overview.gif" width="100%" alt="BrainPilot 0.4.0 workspace showing fMRI slices, EEG, intracranial recordings, calcium traces, spike rasters, and connectivity matrices"/>
