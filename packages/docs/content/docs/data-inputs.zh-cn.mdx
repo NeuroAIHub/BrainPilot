@@ -17,6 +17,32 @@ description: NWB、BIDS、TIFF 和 SpikeInterface 在 BrainPilot 里能用到哪
 
 使用工作区路径或附件时，由运行智能体的进程读取文件。Docker 模式下这个进程在沙箱容器里，笔记本上的路径不会自动可见。先把目录挂进去，或把文件复制到 `BP_DATA_DIR`。
 
+## 在本机选取数据，发送前核对摘要
+
+先[下载三组演示用的合成 CSV 文件](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#samples)，在工作台点 **打开本机数据**。选好范围或数值后，点 **确认带回原对话**，再点 **核对摘要**，查看模型将收到的内容。
+
+### 钙成像荧光曲线
+
+在 ROI-37 的荧光曲线上拖选第 104–165 帧。查看这段时间内的有效帧数、荧光均值和最大值。
+
+![在合成荧光曲线上选中第 104–165 帧，回到对话核对选段摘要](/images/guide/040/zh/calcium.gif)
+
+### 单元放电计数
+
+在放电栅格图里点选 6 号单元。横向拖动放大时间窗，查看该单元在这段时间里的放电次数。
+
+![选中第 6 个单元，放大时间窗，读取该单元的放电次数](/images/guide/040/zh/spike.gif)
+
+### 脑连接矩阵
+
+展开 **比较另一份矩阵**。确认两份矩阵的指标和脑区分区可比后，点 **按名称对齐**。选中左海马和左杏仁核。两张图的色阶各自缩放，比较时看图上方的两个连接值。
+
+![按脑区名称对齐两份合成矩阵，两图同步选中左海马和左杏仁核的连接](/images/guide/040/zh/matrix.gif)
+
+查看本机记录的另外两种用法：[在个体 MRI 上定位脑电电极](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#脑电与个体-mri)和[比较事件前后的脑磁信号](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#脑磁图)。
+
+[观看十组操作演示](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#中文) · [数据来源](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#sources)
+
 ## 格式现状
 
 下表说的是**今天的行为**，不是目标。`替代做法` 指你可以装对应的库或 CLI 让智能体用。BrainPilot 默认不带这些读取器。

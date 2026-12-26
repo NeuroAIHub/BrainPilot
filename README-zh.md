@@ -41,6 +41,14 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ---
 
+<p align="center">
+  <img src="packages/docs/public/images/guide/040/zh/overview.gif" width="100%" alt="BrainPilot 0.4.0 工作台中的功能磁共振切片、脑电波形、颅内电极、钙荧光轨迹、放电栅格和连接矩阵"/>
+</p>
+
+对照同一位参与者闭眼和睁眼时的脑电，再从回答回到原始波形，核对这次比较用的是哪两段。
+
+[观看两轮真实问答](packages/docs/public/images/guide/040/zh/live-eeg.gif) · [十组操作演示](assets/readme/040/README.md#中文) · [数据来源](assets/readme/040/README.md#sources)
+
 ## 📰 最新动态
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
