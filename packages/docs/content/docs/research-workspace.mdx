@@ -14,11 +14,43 @@ A study often starts with a specific question, such as which group of mice has m
 3. Choose **Back to edit** to make changes. **Confirm and send** shares the question, both summaries, and the comparison note with the model and saves them in your conversation. The original file stays on your device. Each message with a selection requires confirmation.
 4. The viewer closes after 30 minutes. Sent messages stay in the conversation. Reopen the recording to see the waveform again.
 
-After the BrainPilot Cloud update, choose **Try it** on the homepage for two questions without signing in. Once signed in, choose **Brain data** for a separate example chat that uses your existing allowance. Choose **ECoG in original chat** inside **Brain data** to inspect public electrocorticography data in your current conversation.
-
 ### While work is in progress
 
 If you need a figure first, type “Start with the figure and a two-sentence caption” and choose **Adjust current task**. Press Enter to queue an ordinary follow-up. Expand the progress line to see who returned the result and which materials were reviewed. A calculation may be checked while its source is still pending. Check the review status again after the file changes.
+
+## Explore public recordings in BrainPilot Cloud
+
+### Compare two EEG recordings without signing in
+
+On the updated Cloud homepage, choose **试一试** (Try it). Keep the default selection and choose **分析这段脑电** (Analyze this EEG segment). For the second question, choose **对比睁眼时的变化** (Compare with eyes open).
+
+![The assistant responds to two questions and compares two EEG recordings from the same participant](/images/guide/040/en/live-eeg.gif)
+
+On channel O1, from 2 to 10 seconds, the 8–12 Hz peak was 11 Hz with eyes closed and 8 Hz with eyes open. Mean power spectral density was 350.11 and 26.92 µV²/Hz, respectively. This 0.4.0 preview recording keeps the original Chinese replies with English captions and shorter waits.
+
+### Explore other examples after signing in
+
+Choose **脑数据** (Brain data) for a separate example chat that uses your existing allowance. Choose **ECoG in original chat** inside **Brain data** to inspect public electrocorticography data in your current conversation. The following walkthroughs show how to select data and draft a question.
+
+### How do two fMRI volumes differ?
+
+Pick a point on the frame difference plot. Compare the same location in the axial, coronal, and sagittal views of both volumes.
+
+![The fMRI viewer shows three matching slices for frames 106 and 107](/images/guide/040/en/fmri.gif)
+
+### Which frequencies stand out in this EEG segment?
+
+In **头皮脑电** (scalp EEG), drag a box around 8–12 Hz on the spectrogram. Check the channel and time range in the draft, then ask for the peak frequency and mean power spectral density.
+
+![A box on the O1 spectrogram adds a time range and frequency band to the question](/images/guide/040/en/eeg.gif)
+
+### Which ECoG trace belongs to this contact?
+
+In **电极与波形** (electrodes and waveforms), choose **叠加皮层参考** (show cortical reference). Rotate the view and select contacts 7 and 11 in turn. The corresponding traces light up by contact number. The surface alignment is unverified.
+
+![Switching from contact 7 to contact 11 highlights the corresponding ECoG waveform](/images/guide/040/en/ecog.gif)
+
+[Compare two nights of EEG](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#sleep) · [Align 16 intracranial traces](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#ieeg) · [Data sources](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#sources)
 
 ## Start from an input
 

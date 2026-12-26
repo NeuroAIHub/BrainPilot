@@ -41,6 +41,14 @@ BrainPilot is an open-source workspace for neuroscientists. Start with a questio
 
 ---
 
+<p align="center">
+  <img src="packages/docs/public/images/guide/040/en/overview.gif" width="100%" alt="BrainPilot 0.4.0 workspace showing fMRI slices, EEG, intracranial recordings, calcium traces, spike rasters, and connectivity matrices"/>
+</p>
+
+Compare eyes-closed and eyes-open EEG, then revisit the exact intervals behind the answer.
+
+[Watch both questions and replies](packages/docs/public/images/guide/040/en/live-eeg.gif) · [Ten walkthroughs](assets/readme/040/README.md#english) · [Data sources](assets/readme/040/README.md#sources)
+
 ## 📰 News
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)

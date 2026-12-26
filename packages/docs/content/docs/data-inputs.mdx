@@ -17,6 +17,32 @@ To upload a file from your computer, choose the paperclip (**Attach file**). For
 
 For workspace paths and attachments, the process running the agent reads the file. In Docker mode that process is in the sandbox container, so a path on your laptop is not automatically visible inside the container. Mount the directory or copy the file into `BP_DATA_DIR` first.
 
+## Inspect a local selection before sending
+
+Choose **Open local data**. For the three examples below, [download the synthetic CSV files](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#samples). Select a range or value, then choose **确认带回原对话** (add to draft). Choose **Review summary** to see what the model will receive.
+
+### Calcium fluorescence
+
+Drag across frames 104–165 of ROI-37. Check the valid frame count, mean fluorescence, and maximum for that interval.
+
+![Selecting frames 104–165 on a synthetic fluorescence trace and reviewing the summary](/images/guide/040/en/calcium.gif)
+
+### Spike counts
+
+Select unit 6 in the spike raster. Drag horizontally to zoom in, then read the count for that unit in the selected window.
+
+![Unit 6 is highlighted in the raster, with its spike count next to the selected window](/images/guide/040/en/spike.gif)
+
+### Connectivity matrices
+
+Open **比较另一份矩阵** (compare another matrix). Check that both matrices use comparable measures and parcellations before choosing **按名称对齐** (align by name). Select the left hippocampus and left amygdala. Each matrix has its own color scale, so compare the two values above the plots.
+
+![Two synthetic matrices highlight the same pair of regions after alignment by name](/images/guide/040/en/matrix.gif)
+
+For local recordings, see [EEG electrodes on an individual MRI](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#eeg-and-mri) and [MEG around an event](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#meg).
+
+[All ten walkthroughs](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#english) · [Data sources](https://github.com/NeuroAIHub/BrainPilot/blob/main/assets/readme/040/README.md#sources)
+
 ## Format status
 
 The following table describes **today's behavior**, not an aspiration. "Workaround" means the agent can use a library or CLI that you install; BrainPilot does not bundle those readers by default.
