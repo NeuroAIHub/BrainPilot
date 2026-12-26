@@ -4,7 +4,7 @@
 
 ## English
 
-[Overview GIF](../../../packages/docs/public/images/guide/040/en/overview.gif) · [Back to the README](../../../README.md)
+[Overview GIF](../../../packages/docs/public/images/guide/040/en/overview.gif) · [Replay the EEG questions and replies (in Chinese)](https://brainpilot-brainpilot-demo.static.hf.space/index.html?lang=en#replies) · [Back to the README](../../../README.md)
 
 ### Two questions on the homepage
 
@@ -130,7 +130,7 @@ Check that the measures and parcellations are comparable. Align the matrices by 
 
 ## 中文
 
-[总览动图](../../../packages/docs/public/images/guide/040/zh/overview.gif) · [返回中文首页](../../../README-zh.md)
+[总览动图](../../../packages/docs/public/images/guide/040/zh/overview.gif) · [查看脑电问答回放](https://brainpilot-brainpilot-demo.static.hf.space/index.html?lang=zh#replies) · [返回中文首页](../../../README-zh.md)
 
 ### 首页两轮真实问答
 
