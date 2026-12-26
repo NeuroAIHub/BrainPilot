@@ -3,7 +3,7 @@ title: Getting Started
 description: Install BrainPilot, connect a model service, run a first task, and verify the result.
 ---
 
-> **0.4.0 candidate**　Choose **Open local data** and open a de-identified EEG recording with its matching event table. Select an event and choose **比较前后** (compare both windows). Ask “Which window has the larger peak-to-peak amplitude? Give both values and units.” [Review the selection and model](./research-workspace) before sending. The installation steps below use the public release, 0.3.3.
+> **Compare EEG before and after an event**　Choose **Open local data** and open a de-identified EEG recording with its matching event table. Select a channel and an event, then choose **比较前后** (compare both windows). Ask “Which window has the larger peak-to-peak amplitude? Give both values and units.” [Review the selection and model](./research-workspace) before sending.
 
 BrainPilot is an open-source research workspace for brain science. It runs on your own computer or server and opens in a browser. You bring the research question, local data, papers, and methods. BrainPilot coordinates specialist agents that inspect files, write code, and make figures, and it keeps the conversation, process record, code, and output files visible so you can check each step yourself.
 
@@ -29,10 +29,10 @@ If the result is below `v22.19.0`, install a newer Node.js release before contin
 
 ## 2. Install and launch BrainPilot
 
-Install `@brainpilot/app` globally, check that the version is `0.3.3`, then start BrainPilot.
+Install `@brainpilot/app` globally, check that the version is `0.4.0`, then start BrainPilot.
 
 ```bash
-npm install -g @brainpilot/app@0.3.3
+npm install -g @brainpilot/app@0.4.0
 brainpilot --version
 brainpilot up
 ```

@@ -5,7 +5,7 @@ history, follow the comparison links for each version.
 
 <a id="release-0-4-0"></a>
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-26
 
 [Release notes · 中文 / English](release-notes/v0.4.0.md)
 
@@ -340,7 +340,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
-[0.4.0]: release-notes/v0.4.0.md
+[0.4.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.3.3...v0.4.0
 [0.3.3]: release-notes/v0.3.3.md
 [0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
 [0.3.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...6e10ba3d8902356756792f437dc493f2c77ed2e5
