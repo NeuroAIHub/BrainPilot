@@ -55,6 +55,8 @@ Compare eyes-closed and eyes-open EEG, then revisit the exact intervals behind t
 
 ## 📰 News
 
+- **Release candidate** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) With Brain data access in a hosted workspace, use **Locate** to trace a reading back to the map from a citation you recently confirmed in the same tab. [All changes](CHANGELOG.md#release-0-4-1)
+
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)
 
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **Three mice in group B, but only two lines?** Compare the [synthetic records](assets/readme/033/paired-example.csv) with the [plot](assets/readme/033/theta-example.png). B03 has no follow-up. In **Research process**, select the plotting step to check the linked table and script. To try another view, choose **Reference** in the file preview and ask a follow-up. [All changes](CHANGELOG.md#release-0-3-3)
@@ -136,7 +138,7 @@ These cases use real neuroscience data and retain the limits of the evidence.
 
 ## 🚀 Quick Start
 
-> These commands install 0.4.0. [See what changed](release-notes/v0.4.0.md).
+> Use these commands after 0.4.1 is published. [See the release preview](release-notes/v0.4.1.md).
 
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
@@ -157,7 +159,7 @@ To connect your first model service, open **Settings → Model services → Add*
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.4.0
+npm install -g @brainpilot/app@0.4.1
 brainpilot up
 ```
 
@@ -276,6 +278,10 @@ In v0.3.3, hover over the icons beside the message box to see what they do. Use 
 To compare two locations in a working memory study, open **Public maps** and search for `50291`. Switch hemispheres and select a point to see the statistic and its source. The functional reference layer labels networks at the same location. Its colors identify categories. Values on the standard cortical surface are approximate samples of a group statistic and cannot measure an individual's ability.
 
 Local workspaces and hosted workspaces with local viewing access alone offer read-only browsing. On a hosted workspace with Brain data access, open **Brain data → Public maps**, review a citation and confirm before adding it to a draft. You can revisit a recently confirmed point from a draft or sent message in the same tab. The full text remains readable after the confirmation expires.
+
+![Select a point on the working memory map, add its citation to a draft, then choose Locate to return to that point.](assets/readme/041/map-to-chat.gif)
+
+The demo uses a hosted workspace with Brain data access. [View the reading and source in a still image](packages/docs/public/images/guide/041/en/working-memory.png)
 
 ### Built-in skills library
 
@@ -517,8 +523,8 @@ Use the public GHCR registry for `linux/amd64` sandbox images. You can also use 
 
 | Variant | GHCR | Alibaba Cloud ACR (access required) |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.0` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.0` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.1` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)

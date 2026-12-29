@@ -7,6 +7,27 @@ A study often starts with a specific question, such as which group of mice has m
 
 > Format-by-format support and the persistent-library paths are documented in [Bring your own data](./data-inputs).
 
+## Inspect a location on a published map
+
+1. On a local installation or in a read-only hosted workspace, open **Public maps**. In a hosted workspace with Brain data access, choose **Brain data → Public maps**.
+2. Search for `50291` and open the [working memory map](https://neurovault.org/images/50291/). Select a point in the left hemisphere and check the value, paper and map ID on the right. The point in the screenshot shows T ≈ −20.27, the group t-statistic for the 2-back minus 0-back contrast at that location. Your reading may differ if you choose another point.
+3. Switch to **Parcels** to see which network the reference atlas assigns to the same point. Each color represents a network category.
+
+The viewer samples the group map on a standard cortical surface, so readings are approximate. **No reading** indicates a missing value, distinct from zero. Group statistics cannot establish an individual’s ability or diagnosis.
+
+![Point in left parcel 12 on the working memory map, with the paper and map source on the right](/images/guide/041/en/working-memory.png)
+
+In a read-only view, choose **Copy citation** to copy the source and the selected value.
+
+With Brain data access in a hosted workspace, you can compare two points in the same conversation.
+
+1. Select a point in the left hemisphere and choose **Bring to chat**. Check the map ID, hemisphere and value, then choose **Confirm and add to draft**.
+2. Repeat for a point in the right hemisphere. You can edit or remove either citation in the draft. The model receives your question and the citation text only when you send the message. Thumbnails stay on your device.
+
+> Do these two points come from the same map and task contrast? List the map ID, hemisphere and value for each point.
+
+In the same tab, choose **Locate** beside a recently confirmed citation in your draft or a sent message. The viewing angle may change. If BrainPilot cannot verify the original point, the citation stays readable and the viewer won’t substitute a nearby point. Choose **Back to chat** to resume the conversation.
+
 ## Inspect an interval in the current conversation
 
 1. Choose **Open local data** and open a de-identified EEG recording and its matching event table. Select a channel and an event. If both windows are complete, choose **比较前后** (compare both windows) to add their measurements to your draft. If a comparison is unavailable, try another event or select a time range manually.

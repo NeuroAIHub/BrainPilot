@@ -55,6 +55,8 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 📰 最新动态
 
+- **发布候选** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) 托管工作台有脑数据权限时，点近期确认的引文旁的「定位」，就能在同一标签页核对读数来自脑图上的哪个位置。[全部改动](CHANGELOG.md#release-0-4-1)
+
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
 
 - **2026-12-17** — [BrainPilot v0.3.3](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.3.3) **B 组有三只小鼠，为什么图上只有两条连线？** 对照[合成数据](assets/readme/033/paired-example.csv)和[示例图](assets/readme/033/theta-example.png)，可以看到 B03 缺一次随访。打开「研究过程」，选中绘图步骤，核对关联的数据表和脚本。想换个画法，在文件预览中点「引用」后继续问。[查看全部更新](CHANGELOG.md#release-0-3-3)
@@ -137,7 +139,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 🚀 快速开始
 
-> 以下命令安装 0.4.0。[查看本版更新](release-notes/v0.4.0.md)。
+> 以下命令供 0.4.1 正式发布后使用。[查看本版更新](release-notes/v0.4.1.md)。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 
@@ -157,7 +159,7 @@ BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无�
 ### 1. 安装并启动
 
 ```bash
-npm install -g @brainpilot/app@0.4.0
+npm install -g @brainpilot/app@0.4.1
 brainpilot up
 ```
 
@@ -268,6 +270,10 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 想核对一项工作记忆研究里的两个位置？在**公开脑图**中搜索 `50291`，切换左右半球，点选表面查看统计量和来源。切到**功能分区**，可以在同一位置查看参考网络。分区颜色只标示图谱类别。读数是群体统计图在标准皮层表面上的近似值，不能判断个人能力。
 
 本机及仅开放本地查看的托管工作台提供只读浏览。已获脑数据权限的托管工作台从**脑数据 → 公开脑图**进入，可先核对完整引文，再确认加入草稿。近期确认的选点可从同一标签页的草稿或已发送消息中点**定位**，核对后回到原对话。确认记录过期时仍可读原文。
+
+![在工作记忆负荷图上选点，将引文加入草稿，再点「定位」回到原位置。](assets/readme/041/map-to-chat.gif)
+
+演示使用的是已开通脑数据权限的托管工作台。[查看静态图，核对读数和出处](packages/docs/public/images/guide/041/zh/working-memory.png)
 
 ### 内置技能库
 
@@ -489,8 +495,8 @@ NVIDIA GPU、驱动和 NVIDIA Container Toolkit。
 
 | 版本 | GHCR | 阿里云 ACR（需有访问权限） |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.0` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.0` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.0` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.1` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.1` |
 
 这些是 runtime 沙箱镜像，不是独立的 Web 应用，需要配合 BrainPilot main 进程或云端托管层使用。
 预构建镜像的 Compose 命令、GPU 验证、动态/云端配置、升级方式和 Docker 安全边界，详见双语
