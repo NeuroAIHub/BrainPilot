@@ -276,10 +276,11 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 - [nature-skills](https://github.com/Yuan1z0825/nature-skills)，从 Nature 系列方法中提炼的技能
 - [Google science skills](https://github.com/google-deepmind/science-skills)，整合了 AlphaGenome、AFDB、UniProt 及 30 余种数据库与工具经验的技能
 - [MNE-Python](https://github.com/mne-tools/mne-python)、[pycortex](https://github.com/gallantlab/pycortex)、[DeepLabCut](https://github.com/DeepLabCut/DeepLabCut)、[fMRIPrep](https://github.com/nipreps/fmriprep)、[netneurotools](https://github.com/netneurolab/netneurotools) 与 [SpikeInterface](https://github.com/SpikeInterface/spikeinterface)，用 `repo-to-skill` 集成（见下文）
+- [Brain Atlas](https://github.com/cYoren/brain-atlas)，已发表脑图谱的交互式 3D 地图集，封装为 `brain-atlas-guide` 技能
 
 - **目录结构** —— `packages/skills/skills/`，两级目录树 `<category>/<skill-name>/SKILL.md`（可选 `references/` 存放可下钻的细节）。
 - **部署时** —— **物化到你的数据目录** `<data-dir>/bp_template/skills/`，一份可编辑的副本；已存在的技能永不会被覆盖。
-- **当前规模** —— 72 个内置技能，覆盖 7 个主流研究领域。
+- **当前规模** —— 73 个内置技能，覆盖 7 个主流研究领域。
 - **覆盖领域** —— 细胞、分子、遗传与药理；认知与行为；基础方法与基础设施；人类神经影像与电生理；计算建模与理论；文献与报告工具；临床与应用研究。
 
 <details>
@@ -301,7 +302,7 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 | `10_Clinical_Neuropsychology` | 损伤-症状映射、量表选择 |
 | `11_Developmental_Cognition` | 婴儿注视时长实验设计 |
 | `12_Social_Cognition` | 心理理论任务选择 |
-| `13_Visualization` | Nature 风格图表创作与设计 |
+| `13_Visualization` | Nature 风格图表创作、图表设计与 Brain Atlas 3D 地图渲染 |
 | `14_Writing` | Markdown 报告写作 |
 | `15_Others` | 神经影像功效/样本量指南 |
 | `16_Animal_Behavior` | 动物姿态估计与行为分析 |

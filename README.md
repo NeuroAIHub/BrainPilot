@@ -285,10 +285,11 @@ Skills sources:
 - [nature-skills](https://github.com/Yuan1z0825/nature-skills), skills distilled from Nature-family methods
 - [Google science skills](https://github.com/google-deepmind/science-skills), skills integrating insights from AlphaGenome, AFDB, UniProt and 30+ other databases and tools
 - [MNE-Python](https://github.com/mne-tools/mne-python), [pycortex](https://github.com/gallantlab/pycortex), [DeepLabCut](https://github.com/DeepLabCut/DeepLabCut), [fMRIPrep](https://github.com/nipreps/fmriprep), [netneurotools](https://github.com/netneurolab/netneurotools) and [SpikeInterface](https://github.com/SpikeInterface/spikeinterface), integrated with `repo-to-skill` (see below)
+- [Brain Atlas](https://github.com/cYoren/brain-atlas), an interactive 3D atlas of published brain maps, packaged as the `brain-atlas-guide` skill
 
 - **Layout** — `packages/skills/skills/`, a two-level `<category>/<skill-name>/SKILL.md` tree (optional `references/` for drill-down detail).
 - **At deploy time** — **materialized into your data dir** at `<data-dir>/bp_template/skills/`, a user-editable copy; an existing skill is never overwritten.
-- **Inventory** — 72 bundled skills across 7 major research domains.
+- **Inventory** — 73 bundled skills across 7 major research domains.
 - **Covered domains** — cellular, molecular, genetics, and pharmacology; cognitive and behavioral research; foundation and infrastructure; human neuroimaging and electrophysiology; computational modeling and theory; literature and reporting; and clinical and applied research.
 
 <details>
@@ -310,7 +311,7 @@ Existing categories under `packages/skills/skills/`:
 | `10_Clinical_Neuropsychology` | Lesion-symptom mapping, battery selection |
 | `11_Developmental_Cognition` | Infant looking-time design |
 | `12_Social_Cognition` | Theory-of-mind task selection |
-| `13_Visualization` | Nature-figure creation & chart design |
+| `13_Visualization` | Nature-figure creation, chart design, Brain Atlas 3D map rendering |
 | `14_Writing` | Markdown report writing |
 | `15_Others` | Neuroimaging power/sample-size guides |
 | `16_Animal_Behavior` | Animal pose estimation and behavioral analysis |
