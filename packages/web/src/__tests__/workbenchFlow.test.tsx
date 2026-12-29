@@ -1,9 +1,9 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerInput } from "../components/chat/ComposerInput";
 vi.mock("../components/chat/MentionPicker",()=>({MentionPicker:()=>null}));
 import { SessionResourcesControl } from "../components/chat/SessionQuickControls";
 vi.mock("react-dom",()=>({createPortal:(children:unknown)=>children}));
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsDialog } from "../components/settings/SettingsDialog";
 import { SessionResourcesPanel } from "../components/chat/SessionResourcesPanel";
 import { emptyResourceSelection, type SessionResourceItem } from "../components/chat/sessionResources";

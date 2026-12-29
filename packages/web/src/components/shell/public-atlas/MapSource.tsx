@@ -113,7 +113,8 @@ export function MapSource(props:Props){
    const root=section.current?.closest("dialog")??section.current?.closest(".map-browser");
    function key(event:Event){
      const e=event as KeyboardEvent;
-     if(e.key==="Escape"&&!e.isComposing&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLCanvasElement&&e.target.dataset.gesture)){
+     if (e.key === "Escape" && !e.isComposing && !(e.target instanceof HTMLInputElement) &&
+         !(e.target instanceof HTMLCanvasElement && e.target.dataset.gesture)) {
        e.preventDefault();e.stopPropagation();
        if(open){if(!saving)close();}else hideDetails();
      }

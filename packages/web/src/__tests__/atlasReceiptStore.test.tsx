@@ -1,8 +1,8 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftStore, DraftStore, DRAFT_STORAGE_KEY } from "../contexts/draftStore";
-import { composeCitations, splitCitations, type AtlasCitation } from "../components/chat/atlasCitationState";
-import { composeDraftPayload, splitDraftPayload, workspaceReferenceStore } from "../components/chat/workspaceReferences";
+import { splitCitations, type AtlasCitation } from "../components/chat/atlasCitationState";
+import { workspaceReferenceStore } from "../components/chat/workspaceReferences";
 import { AttachmentStore, attachmentStore } from "../components/chat/attachmentScopes";
 import { recoverFailedSubmission } from "../components/chat/composerRecovery";
 import { useCitationReceipt } from "../components/chat/useCitationReceipt";

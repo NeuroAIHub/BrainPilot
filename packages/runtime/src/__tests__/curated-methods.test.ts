@@ -39,16 +39,20 @@ describe("public method references through skill_search", () => {
     expect(card?.limits).toBeTruthy();
   });
 
-  it("finds every reviewed card by its title and cited work", async () => {
+  describe("finds every reviewed card by its title and cited work", async () => {
+    // Share the expected records. Each real query still reads the skill directory
+    // and checks current scope. Keep the default timeout for every card.
     const snapshot = await loadCuratedMethods();
-    expect(snapshot?.cards.length).toBeGreaterThan(0);
-    for (const card of snapshot!.cards) {
+    it("has a nonempty set of reviewed cards", () => {
+      expect(snapshot?.cards.length).toBeGreaterThan(0);
+    });
+    it.each(snapshot?.cards ?? [])("finds $id", async card => {
       for (const text of [card.title.zh, card.title.en, ...card.sources.map(s => s.title)]) {
         expect(findMethodCards(snapshot, text).map(hit => hit.card.id)).toContain(card.id);
         const hits = await query(text);
         expect(hits.flatMap(x => x.curated?.cards.map(c => c.id) ?? [])).toContain(card.id);
       }
-    }
+    });
   });
 
   it("does not recommend an unrelated, excluded, pinned or out-of-scope method", async () => {

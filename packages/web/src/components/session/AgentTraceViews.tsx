@@ -726,7 +726,7 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
                   node={selectedNode}
                   nodes={allNodes}
                   graph={trace}
-                  onReturnFromStart={isActive && isConnected && !!trace && !isRefreshing && !isRefreshingMessages &&
+                  onReturnFromStart={isActive && isConnected && !isRefreshing && !isRefreshingMessages &&
                     !historyLoadError && !hasFailed && !isSending && !workActive?.active && !runActive?.active &&
                     !researchProgress && !query.trim() && !filtersAdjusted && !playbackOpen && allNodes.length===1
                       ? returnToChat : undefined}
