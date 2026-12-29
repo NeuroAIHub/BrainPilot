@@ -55,7 +55,7 @@ Compare eyes-closed and eyes-open EEG, then revisit the exact intervals behind t
 
 ## 📰 News
 
-- **Release candidate** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) With Brain data access in a hosted workspace, use **Locate** to trace a reading back to the map from a citation you recently confirmed in the same tab. [All changes](CHANGELOG.md#release-0-4-1)
+- **2026-12-29** · [BrainPilot v0.4.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.1) With Brain data access in a hosted workspace, use **Locate** to trace a reading back to the map from a citation you recently confirmed in the same tab. [All changes](CHANGELOG.md#release-0-4-1)
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)
 
@@ -138,7 +138,7 @@ These cases use real neuroscience data and retain the limits of the evidence.
 
 ## 🚀 Quick Start
 
-> Use these commands after 0.4.1 is published. [See the release preview](release-notes/v0.4.1.md).
+> These commands install 0.4.1. [See what changed](release-notes/v0.4.1.md).
 
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
