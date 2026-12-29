@@ -55,7 +55,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 📰 最新动态
 
-- **发布候选** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) 把同一张工作记忆图的两个位置带回对话。想检查数字时，点引文旁的「定位」就能回到原点。
+- **发布候选** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) 托管工作台有脑数据权限时，点近期确认的引文旁的「定位」，就能在同一标签页核对读数来自脑图上的哪个位置。[全部改动](CHANGELOG.md#release-0-4-1)
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
 
@@ -271,7 +271,9 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 本机及仅开放本地查看的托管工作台提供只读浏览。已获脑数据权限的托管工作台从**脑数据 → 公开脑图**进入，可先核对完整引文，再确认加入草稿。近期确认的选点可从同一标签页的草稿或已发送消息中点**定位**，核对后回到原对话。确认记录过期时仍可读原文。
 
-![工作记忆负荷图选点，左半球分区 12，右栏显示论文和原图来源](packages/docs/public/images/guide/041/zh/working-memory.png)
+![在工作记忆负荷图上选点，将引文加入草稿，再点「定位」回到原位置。](assets/readme/041/map-to-chat.gif)
+
+演示使用的是已开通脑数据权限的托管工作台。[查看静态图，核对读数和出处](packages/docs/public/images/guide/041/zh/working-memory.png)
 
 ### 内置技能库
 

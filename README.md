@@ -55,7 +55,7 @@ Compare eyes-closed and eyes-open EEG, then revisit the exact intervals behind t
 
 ## 📰 News
 
-- **Release candidate** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) Compare two points on a published map. Choose **Locate** beside a confirmed citation to check the original point.
+- **Release candidate** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) With Brain data access in a hosted workspace, use **Locate** to trace a reading back to the map from a citation you recently confirmed in the same tab. [All changes](CHANGELOG.md#release-0-4-1)
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)
 
@@ -279,7 +279,9 @@ To compare two locations in a working memory study, open **Public maps** and sea
 
 Local workspaces and hosted workspaces with local viewing access alone offer read-only browsing. On a hosted workspace with Brain data access, open **Brain data → Public maps**, review a citation and confirm before adding it to a draft. You can revisit a recently confirmed point from a draft or sent message in the same tab. The full text remains readable after the confirmation expires.
 
-![Point in left parcel 12 on the working memory map, with the paper and map source on the right](packages/docs/public/images/guide/041/en/working-memory.png)
+![Select a point on the working memory map, add its citation to a draft, then choose Locate to return to that point.](assets/readme/041/map-to-chat.gif)
+
+The demo uses a hosted workspace with Brain data access. [View the reading and source in a still image](packages/docs/public/images/guide/041/en/working-memory.png)
 
 ### Built-in skills library
 
