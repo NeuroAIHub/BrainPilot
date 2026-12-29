@@ -69,7 +69,7 @@ count=patient.reaction.reactionmeddrapt.exact
 
 ### Date Formats
 
-openFDA requires dates in **YYYYMMDD** format (not ISO 8601). Date ranges use
+Use dates in **YYYYMMDD** format. `YYYY-MM-DD` also works. Date ranges use
 bracket syntax with `+TO+`:
 
 ```
@@ -82,8 +82,8 @@ search=receivedate:[20230101+TO+20231231]
 |---|---|
 | `20230101` | ✓ Correct |
 | `[20230101+TO+20231231]` | ✓ Correct range |
-| `2023-01-01` | ✗ Will cause an API error |
-| `2023/01/01` | ✗ Will cause an API error |
+| `2023-01-01` | ✓ Also accepted |
+| `2023/01/01` | ✗ No error, but the count is wrong |
 | `January 1, 2023` | ✗ Will cause an API error |
 
 ## All Endpoints
