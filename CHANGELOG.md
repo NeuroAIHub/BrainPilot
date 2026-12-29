@@ -3,6 +3,17 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+<a id="release-0-4-1"></a>
+
+## 0.4.1 - Release candidate
+
+[Release preview · 中文 / English](release-notes/v0.4.1.md)
+
+- Browse 121 public map records and inspect 16 group maps. Check a point against the functional parcellation and the original paper. Thanks to Gustavo Marcelino (MedHub) for the [Brain Atlas skill contribution](https://github.com/NeuroAIHub/BrainPilot/pull/606).
+- On a hosted workspace with Brain data access, review a citation before adding it to the draft and reopen a recent point from the same tab. Local and read-only hosted viewers support browsing and copying.
+- Check method references within the conversation's allowed resources. Local paper keyword searches omit zero-score records. When a write and its formal review are requested together, the assistant must request review again after writing.
+- Keep attachments isolated across drafts. Preserve prior selections while resources load. Track each model provider's connection test separately. Deploy the matching client and runtime together for draft handoff.
+
 <a id="release-0-4-0"></a>
 
 ## [0.4.0] - 2026-12-26
