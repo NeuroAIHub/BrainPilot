@@ -55,7 +55,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 📰 最新动态
 
-- **发布候选** · [BrainPilot v0.4.1](release-notes/v0.4.1.md) 托管工作台有脑数据权限时，点近期确认的引文旁的「定位」，就能在同一标签页核对读数来自脑图上的哪个位置。[全部改动](CHANGELOG.md#release-0-4-1)
+- **2026-12-29** · [BrainPilot v0.4.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.1) 托管工作台有脑数据权限时，点近期确认的引文旁的「定位」，就能在同一标签页核对读数来自脑图上的哪个位置。[全部改动](CHANGELOG.md#release-0-4-1)
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) 事件前后，哪一段脑电的峰峰值更大？选中一个事件，点「比较前后」，就能在原对话里查看两段读数，回到波形上核对测量范围。[全部改动](CHANGELOG.md#release-0-4-0)
 
@@ -139,7 +139,7 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 🚀 快速开始
 
-> 以下命令供 0.4.1 正式发布后使用。[查看本版更新](release-notes/v0.4.1.md)。
+> 以下命令安装 0.4.1。[查看本版更新](release-notes/v0.4.1.md)。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
 

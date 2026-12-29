@@ -5,9 +5,9 @@ history, follow the comparison links for each version.
 
 <a id="release-0-4-1"></a>
 
-## 0.4.1 - Release candidate
+## [0.4.1] - 2026-12-29
 
-[Release preview · 中文 / English](release-notes/v0.4.1.md)
+[Release notes · 中文 / English](release-notes/v0.4.1.md)
 
 - Explore 16 maps from a catalog of 121 records. Select a point to check the group statistic, reference network and original paper. Thanks to Gustavo Marcelino (MedHub) for contributing the [Brain Atlas guide](https://github.com/NeuroAIHub/BrainPilot/pull/606).
 - Browse maps and copy citations locally or in a read-only hosted workspace. In a hosted workspace with Brain data access, review a citation before adding it to your draft. Choose **Locate** in the same tab to revisit a recently confirmed point from a draft or sent message.
@@ -353,6 +353,7 @@ First public open-source release of BrainPilot, including the PI-led multi-agent
 workflow, Graph of Trace, the built-in scientific skills library, provider configuration, MCP
 integration, local CLI, web interface, and Docker sandbox support.
 
+[0.4.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.3.3...v0.4.0
 [0.3.3]: release-notes/v0.3.3.md
 [0.3.1]: https://github.com/NeuroAIHub/BrainPilot/compare/v0.2.3...v0.3.1
