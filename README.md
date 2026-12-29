@@ -271,13 +271,15 @@ Globally install the @brainpilot/app npm package, then run brainpilot up and giv
 
 In v0.3.3, hover over the icons beside the message box to see what they do. Use the paperclip (**Attach file**) to upload a file from your computer. For a file already in the workspace, open its preview and choose **Reference**. Check the filename above the message box. Sending the question includes the path without uploading the file again. Removing the reference leaves the file intact. For a long analysis, open **Research process** and search for a filename or step. Use **Fit graph to view** to see the sequence, then zoom in and choose **Focus selected step** to read its title and inspect linked files.
 
+### Check a location on a published brain map
+
+To compare two locations in a working memory study, open **Public maps** and search for `50291`. Switch hemispheres and select a point to see the statistic and its source. The functional reference layer labels networks at the same location. Its colors identify categories. Values on the standard cortical surface are approximate samples of a group statistic and cannot measure an individual's ability.
+
+Local workspaces and hosted workspaces with local viewing access alone offer read-only browsing. On a hosted workspace with Brain data access, open **Brain data → Public maps**, review a citation and confirm before adding it to a draft. You can revisit a recently confirmed point from a draft or sent message in the same tab. The full text remains readable after the confirmation expires.
+
 ### Built-in skills library
 
-Agents can pull in **validated domain methodology** on demand — no configuration needed.
-The built-in skills ship in the `@brainpilot/skills` content package and are loaded through
-**Pi's native skill pipeline** (separate from MCP): each skill's `name` + `description` is
-placed in the agent's system prompt, and the full `SKILL.md` body is read on demand
-(progressive disclosure). Agents can also force-load one with `/skill:<name>`.
+The `@brainpilot/skills` package provides basic skills for Pi and specialist guides available on demand through `skill_search`. Check **Resources** for the skills available to this conversation.
 
 Skills sources:
 
@@ -285,11 +287,12 @@ Skills sources:
 - [nature-skills](https://github.com/Yuan1z0825/nature-skills), skills distilled from Nature-family methods
 - [Google science skills](https://github.com/google-deepmind/science-skills), skills integrating insights from AlphaGenome, AFDB, UniProt and 30+ other databases and tools
 - [MNE-Python](https://github.com/mne-tools/mne-python), [pycortex](https://github.com/gallantlab/pycortex), [DeepLabCut](https://github.com/DeepLabCut/DeepLabCut), [fMRIPrep](https://github.com/nipreps/fmriprep), [netneurotools](https://github.com/netneurolab/netneurotools) and [SpikeInterface](https://github.com/SpikeInterface/spikeinterface), integrated with `repo-to-skill` (see below)
-- [Brain Atlas](https://github.com/cYoren/brain-atlas), an interactive 3D atlas of published brain maps, packaged as the `brain-atlas-guide` skill
+- [Brain Atlas](https://github.com/cYoren/brain-atlas), an interactive 3D atlas of published brain maps, packaged as the `brain-atlas-guide` skill, [contributed by Gustavo Marcelino (MedHub)](https://github.com/NeuroAIHub/BrainPilot/pull/606). Look up maps by topic and check their sources, statistics and related papers for research and teaching.
+- `cognitive-map-evidence` distinguishes [NeuroVault](https://neurovault.org/) task contrasts, [Schaefer functional parcels](https://doi.org/10.1093/cercor/bhx179) and [Neurosynth](https://neurosynth.org/) literature summaries. Cite the specific contrast and the source of each reference layer.
 
 - **Layout** — `packages/skills/skills/`, a two-level `<category>/<skill-name>/SKILL.md` tree (optional `references/` for drill-down detail).
-- **At deploy time** — **materialized into your data dir** at `<data-dir>/bp_template/skills/`, a user-editable copy; an existing skill is never overwritten.
-- **Inventory** — 73 bundled skills across 7 major research domains.
+- **At deploy time** — basic skills are copied to `<data-dir>/bp_template/skills/` and specialist guides to `<data-dir>/bp_template/skills-router/`. Existing files are preserved.
+- **Inventory** — 74 distinct skill names across 7 major research domains, with 76 entries across categories.
 - **Covered domains** — cellular, molecular, genetics, and pharmacology; cognitive and behavioral research; foundation and infrastructure; human neuroimaging and electrophysiology; computational modeling and theory; literature and reporting; and clinical and applied research.
 
 <details>
@@ -311,7 +314,7 @@ Existing categories under `packages/skills/skills/`:
 | `10_Clinical_Neuropsychology` | Lesion-symptom mapping, battery selection |
 | `11_Developmental_Cognition` | Infant looking-time design |
 | `12_Social_Cognition` | Theory-of-mind task selection |
-| `13_Visualization` | Nature-figure creation, chart design, Brain Atlas 3D map rendering |
+| `13_Visualization` | Nature-figure creation, chart design and Brain Atlas map lookup |
 | `14_Writing` | Markdown report writing |
 | `15_Others` | Neuroimaging power/sample-size guides |
 | `16_Animal_Behavior` | Animal pose estimation and behavioral analysis |
@@ -335,19 +338,13 @@ Existing categories under `packages/skills/skills/`:
    ---
    ```
 
-   The `description` field is placed in every agent's system prompt and is how the model
-   decides when a skill is relevant — make it keyword-rich and specific. (`name` +
-   `description` are required; a skill with no description is not loaded.)
+   Both `name` and `description` are required. Include specific tasks and common terms in the description to help people find a specialist guide by keyword.
 
-2. (Optional) Add reference files under `references/` for deeper detail (parameter tables,
-   API docs, worked examples). The agent reads these on demand with its `read` tool —
-   progressive disclosure keeps the system prompt compact while drill-down material stays
-   available.
+2. Optionally put parameter tables, API documentation or examples in `references/`. Use `skill_search` in `browse` mode to read specialist references within the conversation's allowed scope.
 
-3. Build and restart: `npm run build -w packages/skills`, then restart the runtime. The new
-   skill is materialized into `<data-dir>/bp_template/skills/` on next launch (existing files
-   are not overwritten). You can also drop a skill straight into
-   `<data-dir>/bp_template/skills/` without rebuilding the package.
+3. Run `npm run build -w packages/skills` and restart the runtime. At startup, skills under
+   `01_Meta-Skills` are copied to `<data-dir>/bp_template/skills/`. Other categories go to
+   `<data-dir>/bp_template/skills-router/`. Only missing files are copied.
 
 **Quality guidelines:** skills encode validated domain methodology — every numerical
 parameter needs a citation; keep `SKILL.md` under 500 lines; put raw reference material
@@ -359,7 +356,7 @@ under `references/` rather than inline. See the `contribute-skills-via-pr` and
 
 You can extend BrainPilot with your own methodology library: turn papers, codebases, lab
 protocols, and reusable analysis procedures into standard `SKILL.md` folders under
-`<data-dir>/bp_template/skills/`. BrainPilot supports paper-to-skill, repo-to-skill, batch
+`<data-dir>/bp_template/skills/` for basic skills or `<data-dir>/bp_template/skills-router/` for specialist guides. BrainPilot supports paper-to-skill, repo-to-skill, batch
 extraction, and pre-built public skill collections.
 
 For the full workflow and examples, see

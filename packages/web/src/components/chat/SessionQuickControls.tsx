@@ -18,7 +18,7 @@ import {
   effectiveBuiltinToolIds,
   isBuiltinToolGloballyEnabled,
   toggleBuiltinTool,
-  toggleResource,
+  toggleCatalogResource,
   type SessionResourceCatalog,
   type SessionResourceSelection,
   type SessionResourceTab,
@@ -153,13 +153,18 @@ export function SessionResourcesControl({
             catalog={catalog}
             onClear={() => onSelectionChange(clearResources(selection))}
             onClose={close}
-            onOpenSettings={onOpenSettings}
+            onOpenSettings={onOpenSettings ? () => {
+              // The failed row unmounts. Do not use close() here: its deferred
+              // focus would compete with the opening settings panel.
+              setOpen(false);
+              onOpenSettings(triggerRef.current ?? undefined);
+            } : undefined}
             onQueryChange={setQuery}
             onTabChange={(next) => {
               setTab(next);
               setQuery("");
             }}
-            onToggle={(kind, id, checked) => onSelectionChange(toggleResource(selection, kind, id, checked))}
+            onToggle={(kind, id, checked) => onSelectionChange(toggleCatalogResource(selection, kind, id, checked, catalog))}
             query={query}
             selection={selection}
             t={t}

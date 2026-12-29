@@ -1,6 +1,8 @@
 ---
 name: "mne-python-guide"
 description: "Domain-validated pipeline guidance for EEG/MEG data analysis using MNE-Python: data loading, preprocessing (filtering, ICA, re-referencing), epoching, ERP/ERF computation, time-frequency decomposition, source localization, decoding/MVPA, statistical testing, simulation, and visualization. Use this skill whenever the user works with EEG/MEG/sEEG/ECoG/NIRS/eye-tracking data in Python, mentions MNE, or needs neurophysiological analysis guidance."
+description_zh: "用 MNE 读取脑电图或脑磁图，标出事件，分段回看波形。"
+aliases: ["脑电图", "脑磁图", "MNE-Python"]
 domain: "neuroimaging-methods"
 version: "2.0.0"
 authors:
@@ -23,6 +25,14 @@ review_status: "ai-generated"
 ---
 
 # MNE-Python Analysis Guide
+
+## Locate a trial before writing code
+
+From the authorized event mapping, identify the requested code and its time base. Follow a stated alignment instead of asking again. If stimulus and button press both fit and the distinction matters, ask which defines zero. For an MNE events array, check the recording’s first sample and sampling rate before translating a sample index into seconds relative to the start. Do not use an event code as a timestamp.
+
+Show the original event, channel, units and the two windows in recording time as well as relative time. Keep individual epochs distinct from averages. When a window falls outside the recording or overlaps a rejected interval, flag it and report which trials remain. A summary cannot establish what happened outside its range. Check [MNE event arrays](https://mne.tools/stable/auto_tutorials/raw/20_event_arrays.html) and [MNE’s ERP tutorial](https://mne.tools/stable/auto_tutorials/evoked/30_eeg_erp.html) under “Evoked responses”. Apply the planning protocol before writing analysis code.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

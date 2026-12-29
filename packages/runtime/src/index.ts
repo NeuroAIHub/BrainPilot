@@ -93,6 +93,7 @@ export {
 
 export { makeRouterSkillGuardExt } from "./extensions/router-skill-guard.js";
 
+export { readSkillView, type SkillView } from "./skill-view.js";
 export { materializeSkills, resolveBundledSkillsDir } from "./materialize-skills.js";
 export type { MaterializeSkillsResult } from "./materialize-skills.js";
 

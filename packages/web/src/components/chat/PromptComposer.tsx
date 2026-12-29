@@ -1,9 +1,12 @@
+import { LoadingShape } from "../LoadingShape";
+import {draftFilename, draftTickets, listForDraft, nameKey} from "../../utils/draftTickets";
 import { ResearchTeamProgress } from "./ResearchTeamProgress";
 import { TaskDeliveryBar } from "./TaskDeliveryBar";
 import {getPending} from "../../contexts/deliveryReceipt";
 import {MeasurementBar,finalText,type Review} from "./MeasurementReview";
 import {useMeasurements,measurements,active,checkMeasurement,startTransfer,adopt,settle} from "./measurements";
-import {workspaceReferenceStore} from "./workspaceReferences";
+import {composeDraftPayload,splitDraftPayload,workspaceReferenceStore} from "./workspaceReferences";
+import {composeCitations,splitCitations} from "./atlasCitationState";
 import { isTechnicalComposerError, composerErrorSummaryKey } from "./composerStatus";
 import { AgentDirErrorNotice } from "./AgentDirErrorNotice";
 import { BookOpen, Bot, CircleAlert, Hand, MapPin, Paperclip, ScanLine, Settings2, Square, Waves, X } from "lucide-react";
@@ -13,6 +16,7 @@ import { useSandbox } from "../../contexts/SandboxContext";
 import { DRAFT_SESSION_ID, useSessions } from "../../contexts/SessionContext";
 import { latestDurableUserTurn, useTurnTimer } from "../../contexts/useTurnTimer";
 import { draftStore } from "../../contexts/draftStore";
+import {citationTitle,recordSent,type CitationOwner} from "./AtlasCitationReturn";
 import { writeRecoveryDraft } from "../../contexts/errorRecovery";
 import { applyMessageFilters } from "../../contexts/messageFilters";
 import { runningToastLabel } from "../../contexts/runningToast";
@@ -48,7 +52,7 @@ import {
   selectedResourceChips,
   visibleResourceChips,
   selectionFromSession,
-  toggleResource,
+  toggleCatalogResource,
   type SessionResourceSelection,
   type SessionResourceTab,
 } from "./sessionResources";
@@ -214,6 +218,7 @@ export function latestPendingAskUser(
 }
 
 type PromptComposerProps = {
+  citationOwner?:CitationOwner;
   /** Open Settings deep-linked to the Providers tab — wired to the
    *  no-provider banner's CTA. Optional so the composer still renders standalone
    *  (e.g. in tests). */
@@ -292,9 +297,10 @@ export function HistoryLoadNotice({
   );
 }
 
-export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, onOpenSettings }: PromptComposerProps = {}) {
+export function PromptComposer({ citationOwner, onOpenProviderSettings, onOpenWorkspaceFile, onOpenSettings }: PromptComposerProps = {}) {
   const t = useT();
   const { language } = usePreferences();
+  const zh=language==="zh-CN";
   const [suggestedTasks, setSuggestedTasks] = useState<string[]>([]);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
   // 可用命令（已通过真实 API 测试 /context ✅ /cost ✅；/compact 由 SDK 内置 ✅）
@@ -331,6 +337,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [composerError, setComposerError] = useState<string | null>(null);
   const [stagingError, setStagingError] = useState<string | null>(null);
   const [draftStagingReady, setDraftStagingReady] = useState(false);
+  const [stagingRetry,recheckDraft]=useState(0);
+  const sendingDraft=useRef(false);
   const [removingAttachmentKeys, setRemovingAttachmentKeys] = useState<ReadonlySet<string>>(new Set());
   const uploading = uploadState != null || queuedUploadCount > 0;
   const { currentSession, sessions, messages, researchProgress, isSending, error, agentDirError, sendPrompt, updateSessionThinking, updateSessionResources, isConnected, isDraft, startDraftSession, agents, runActive, workActive, agentFilters, interruptCurrent, interruptTool, isInterrupting, interruptingToolIds, wrapUpCurrent, isWrappingUp, tasks, respondToInput, messageFilters, historyLoadError, historyUpdateRequired, isRefreshingMessages, refreshMessages, wrapUpTarget, wrapUpNotice } = useSessions();
@@ -363,7 +371,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     resourceCatalog.knowledgeBases.length,
     resourceCatalog.tools.length,
   ].join("|");
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (resourceCatalog.loading || initializedResourceScopeRef.current === resourceScopeKey) return;
     // A late skills response must not reset this draft's other choices or
     // overwrite a local change while a session PATCH is still in flight.
@@ -390,7 +398,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
       });
   };
   const removeResourceChip = (tab: SessionResourceTab, id: string) => {
-    persistResourceSelection(toggleResource(resourceSelection, tab, id, false));
+    // A merged skill chip stands for the whole equivalent group, so removal
+    // clears every stored id of that group in this one update.
+    persistResourceSelection(toggleCatalogResource(resourceSelection, tab, id, false, resourceCatalog));
   };
   // "Sent, waiting for the model" is display-only. The 15s timer below switches
   // the copy; it never aborts, retries or mutates the request (the idle timeout
@@ -502,7 +512,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     draftModelUnavailable,
     isDraft,
     hasProviderSelection: Boolean(activeProvider && selectedModel),
-  }) && (!isDraft || draftStagingReady);
+  }) && (!isDraft || (draftStagingReady && removingAttachmentKeys.size===0));
   const reasoningSupported = resolveComposerReasoningSupport({
     isDraft,
     sessionReasoningSupported: currentSession?.reasoningSupported,
@@ -529,38 +539,33 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   }, [persistedAttachmentNames, sessionId]);
 
   useEffect(() => {
-    if (!currentSandbox?.id || currentSandbox.status !== "running") {
-      setDraftStagingReady(false);
-      return;
-    }
-    let cancelled = false;
+    // This tab knows only its receipts. Never treat files not registered by
+    // this browser as abandoned, or visit the shared staging directory.
     setDraftStagingReady(false);
+    if(!isDraft || !currentSandbox?.id || currentSandbox.status!=="running"){setStagingError(null);return;}
+    let active=true;
+    const id=currentSandbox.id;
     setStagingError(null);
-    void reconcileAttachmentScope({
-      store: attachmentStore,
-      scopeId: DRAFT_SESSION_ID,
-      listFiles: async () => (await api.sandbox.listFiles(currentSandbox.id, "/attachments"))
-        .filter((entry) => entry.type === "file")
-        .map((entry) => entry.name),
-      deleteFile: (name) => api.sandbox.deleteFile(currentSandbox.id, `/attachments/${name}`),
-      deleteUntracked: true,
-      isUploadPending: (name) => pendingUploadKeysRef.current.has(attachmentOperationKey(DRAFT_SESSION_ID, name)),
-    }).then(({ failedDeletes }) => {
-      if (cancelled) return;
-      if (failedDeletes.length > 0) {
-        setStagingError(t("chat.upload.cleanupFailed", { msg: failedDeletes.join(", ") }));
-        return;
+    void (async()=>{
+      try{
+        await draftTickets.ready();
+        if(!active)return;
+        for(const ticket of draftTickets.files())attachmentStore.add(DRAFT_SESSION_ID,ticket.name);
+        const items=listForDraft(attachmentStore.get(DRAFT_SESSION_ID),draftTickets.files());
+        if(!items){
+          setStagingError(zh?"旧草稿附件无法核对。点 × 仅取消本机选择，原件不动，请重新选择文件。":"Older attachments cannot be verified. Use × to unselect locally and choose the files again. Originals stay untouched.");
+          return;
+        }
+        await api.drafts.probe(id);
+        if(!active)return;
+        if(items.length && !draftTickets.pending())await api.drafts.check(items);
+        if(active)setDraftStagingReady(true);
+      }catch{
+        if(active)setStagingError(zh?"暂时无法安全核对草稿，请保留原件，重新核对后再发送。":"Cannot verify the draft safely. Keep your originals and check again before sending.");
       }
-      setDraftStagingReady(true);
-    }).catch((error: unknown) => {
-      if (cancelled) return;
-      const msg = error instanceof Error ? error.message : String(error);
-      setStagingError(t("chat.upload.cleanupFailed", { msg }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentSandbox?.id, currentSandbox?.status, isDraft, t]);
+    })();
+    return ()=>{active=false;};
+  },[isDraft,currentSandbox?.id,currentSandbox?.status,stagingRetry,zh]);
 
   useEffect(() => {
     if (!currentSession?.id || currentSandbox?.status !== "running") return;
@@ -972,7 +977,6 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   const [review,openReview]=useState<Review|null>(null);
   const fixedModel=currentSession?.modelId || selectedModel || "";
   const fixedProvider=currentSession?.providerId || activeProvider?.id || "";
-  const zh=language==="zh-CN";
   const issueFor=(ticket:Review)=>{
     const explain=(cn:string,en:string)=>zh?cn:en;
     if(ticket.scope!==sessionId||!active(ticket.item))return explain("原选段已失效，请重新选择。","The selection expired. Select it again.");
@@ -1020,10 +1024,22 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     if (!content || !canSend || uploadWorkerRef.current) {
       return;
     }
+    const draftItems=isDraft ? listForDraft(attachments.map(a=>a.name),draftTickets.files()) : undefined;
+    if(isDraft){
+      if(sendingDraft.current)return;
+      if(!draftItems || draftItems.length!==attachmentStore.get(sessionId).length){
+        recheckDraft(n=>n+1);
+        return;
+      }
+      sendingDraft.current=true;
+    }
     const plainFollowUp = !ticket && !pendingAsk && !/@mcp:|`/.test(content)
       && runActive?.sessionId === sessionId && runActive.active
       && !attachments.length && !workspaceReferenceStore.get(sessionId).length;
+    const cards=!ticket && !attachments.length && !workspaceReferenceStore.get(sessionId).length &&
+      !pendingAsk && !plainFollowUp && citationOwner?draftStore.getCitations(sessionId):[];
     draftStore.set(sessionId, "");
+    const submittedRevision=draftStore.revision(sessionId);
     // #47: if files were uploaded this turn, prepend a notice so the agent knows
     // they exist in its workspace and can `read` them. Cleared after send.
     const notice =
@@ -1031,7 +1047,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
         ? `${t("chat.upload.notice", { names: attachments.map((item) => item.name).join(", ") })}\n\n`
         : "";
     const sentAttachments = attachments;
-    if (attachments.length > 0) {
+    if (!isDraft && attachments.length > 0) {
       attachmentStore.clear(sessionId);
       setAttachments([]);
     }
@@ -1044,6 +1060,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     let posted=false;
     const result = await sendPrompt(ticket?finalText(ticket):`${notice}${content}`, {
       plainFollowUp,
+      ...(isDraft&&cards.length?{citationTitle: citationTitle(content,cards)}:{}),
+      ...(isDraft?{draftItems,draftZh:zh}:{}),
       ...(ticket?{reviewed:{
         question:content,
         posting:()=>{posted=true;},
@@ -1060,6 +1078,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
       resources: resourcesForRequest(resourceSelection, resourcesDirty),
       thinkingLevel: reasoningSupported ? thinkingLevel : "off",
     });
+    if(isDraft)sendingDraft.current=false;
     if(ticket){
       const pending=result.sessionId?getPending(result.sessionId):undefined;
       const delivery=!posted?"unsent":pending?.content===finalText(ticket)?"unknown":"rejected";
@@ -1083,8 +1102,14 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     // #106: a failed/timed-out send must not silently eat the user's input.
     // Restore the draft (and attachment chips) so they can retry without
     // retyping. Only restore if they haven't already started typing again.
+    if(cards.length&&citationOwner&&result.ok&&!result.queued&&result.sessionId&&result.messageId&&
+       (isDraft||result.sessionId===sessionId)){
+      recordSent(citationOwner,result.sessionId,result.messageId,content,cards);
+    }
     if (result.recoveryStored) return;
     if (!result.ok) {
+      const restoreCards=cards.length&&citationOwner?.active&&(!result.sessionId||result.sessionId===sessionId)
+        &&submittedRevision===draftStore.revision(sessionId)&&!draftStore.get(sessionId);
       const recoveryScope = recoverFailedSubmission({
         submittedScopeId: sessionId,
         resultSessionId: result.sessionId,
@@ -1093,6 +1118,9 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
         drafts: draftStore,
         attachments: attachmentStore,
       });
+      if(restoreCards&&draftStore.get(recoveryScope)===content&&splitCitations(content,cards).matched){
+        draftStore.setWithCitations(recoveryScope,content,cards);
+      }
       if (sentAttachments.length > 0 && attachmentScopeRef.current === recoveryScope) {
         setAttachments((prev) => (prev.length === 0 ? sentAttachments : prev));
       }
@@ -1103,14 +1131,8 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     }
   };
 
-  // #47: upload the chosen files as CONVERSATION ATTACHMENTS, then track their
-  // names as chips. Attachments go to the session's `.attachments/` subdir (via
-  // the `/attachments` path prefix) — scoped to the session but kept apart from
-  // agent-produced workspace files, and hidden from the file panel. In
-  // single-user mode the sandbox id and session id are the same; a draft has no
-  // real session yet, so uploads land in the `"local"` staging area and the
-  // runtime drains them (incl. `.attachments/`) into the real session on send
-  // (#60 drainLocalUploads).
+  // Existing chats keep the usual attachment endpoint. New drafts register
+  // the server receipt only after the exact upload has been acknowledged.
   // One worker drains a queue sequentially. New picker selections and paste
   // batches may append while it is running without replacing progress/cancel
   // state or racing writes to the same attachment path.
@@ -1135,9 +1157,10 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           phase: "uploading",
         });
         const wasTracked = attachmentStore.get(scopeId).includes(file.name);
-        attachmentStore.add(scopeId, file.name);
+        const staging=scopeId===DRAFT_SESSION_ID;
+        if(!staging)attachmentStore.add(scopeId, file.name);
         try {
-          await api.sandbox.uploadFile(uploadId, `/attachments/${file.name}`, file, {
+          const requestOptions:{signal:AbortSignal;onProgress:(p:UploadProgress)=>void}={
             signal: controller.signal,
             onProgress: (p) => {
               setUploadState((prev) =>
@@ -1146,7 +1169,15 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
                   : prev,
               );
             },
-          });
+          };
+          if(staging){
+            await draftTickets.ready();
+            const registered=await api.drafts.upload(uploadId,file,requestOptions);
+            draftTickets.register(registered);
+            attachmentStore.add(scopeId,file.name);
+          }else{
+            await api.sandbox.uploadFile(uploadId,`/attachments/${file.name}`,file,requestOptions);
+          }
           const previewUrl = file.type.startsWith("image/")
             && typeof URL !== "undefined"
             && typeof URL.createObjectURL === "function"
@@ -1168,13 +1199,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             revokeAttachmentPreview(attachment);
           }
         } catch (e) {
-          if (!wasTracked) {
+          if (!staging && !wasTracked) {
             attachmentStore.remove(scopeId, file.name);
             await api.sandbox.deleteFile(uploadId, `/attachments/${file.name}`).catch(() => undefined);
           }
           reservedUploadNamesRef.current.delete(file.name);
-          if (isUploadAbortError(e)) break;
-          const msg = e instanceof Error ? e.message : String(e);
+          if (isUploadAbortError(e)) {
+            if(staging)setComposerError(zh?"已停止上传，未选中该附件。":"Upload stopped. The file is not selected.");
+            break;
+          }
+          const msg = staging ? (zh?"暂存未确认，请重新选择。未移除其他文件。":"Upload unconfirmed. Select the file again. Other files were left intact.") : e instanceof Error ? e.message : String(e);
           setComposerError(t("chat.upload.failed", { msg }));
         } finally {
           pendingUploadKeysRef.current.delete(attachmentOperationKey(scopeId, file.name));
@@ -1209,6 +1243,20 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
       if (sizeError) {
         setComposerError(sizeError);
         continue;
+      }
+      if(scopeId===DRAFT_SESSION_ID){
+        if(sendingDraft.current || isSending || removingAttachmentKeys.size || !draftFilename(file.name)){
+          setComposerError(zh?"请选择普通文件名，等当前操作结束后再试。":"Use a regular file name and finish the current operation first.");
+          continue;
+        }
+        const existing=attachmentStore.get(scopeId);
+        const keys=Array.from(pendingUploadKeysRef.current);
+        if(draftTickets.pending() || existing.length+keys.length>=20
+          || existing.some(n=>nameKey(n)===nameKey(file.name))
+          || keys.some(k=>nameKey(k)===nameKey(attachmentOperationKey(scopeId,file.name)))){
+          setComposerError(zh?"草稿最多 20 个附件，文件名不可重复。请先核对未完成的发送。":"Up to 20 files per draft with distinct names. Resolve any pending send first.");
+          continue;
+        }
       }
       accepted += 1;
       reservedUploadNamesRef.current.add(file.name);
@@ -1250,10 +1298,21 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
     const uploadId = currentSession?.id ?? currentSandbox?.id;
     if (!uploadId) return;
     const operationKey = attachmentOperationKey(scopeId, name);
-    if (removingAttachmentKeys.has(operationKey)) return;
+    if (removingAttachmentKeys.has(operationKey) || (scopeId===DRAFT_SESSION_ID && (isSending || sendingDraft.current))) return;
     setRemovingAttachmentKeys((current) => new Set(current).add(operationKey));
     try {
-      await deleteScopedAttachmentFile(
+      if(scopeId===DRAFT_SESSION_ID){
+        const item=draftTickets.get(name);
+        if(item){
+          if(draftTickets.pending())throw new Error(zh?"请先核对上次发送。":"Check your last send first.");
+          await api.drafts.remove(item);
+          draftTickets.forget(item);
+        }
+        // An old unbound chip is unselected locally, never sent for deletion.
+        attachmentStore.remove(scopeId,name);
+        setComposerError(null);
+        recheckDraft(n=>n+1);
+      }else await deleteScopedAttachmentFile(
         attachmentStore,
         scopeId,
         name,
@@ -1276,7 +1335,14 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
   // suggestion cards). PromptComposer never reads the draft, so these don't
   // pull it onto the keystroke render path.
   const setDraftFor = (value: string) => {
-    if (sessionId) draftStore.set(sessionId, value);
+    if (!sessionId) return;
+    const cards = draftStore.getCitations(sessionId);
+    if (!cards.length) return draftStore.set(sessionId, value);
+    const refs = workspaceReferenceStore.get(sessionId);
+    const draft = splitDraftPayload(draftStore.get(sessionId), refs);
+    if (draft.matched && splitCitations(draft.body, cards).matched) {
+      draftStore.setWithCitations(sessionId, composeDraftPayload(composeCitations(value, cards), refs), cards);
+    }
   };
 
   const handleProviderModelSelection = async (providerId: string, modelId: string) => {
@@ -1438,10 +1504,11 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
 
   const recoveryBusy = !canSend || workActive?.active === true;
   const showEmptyLayout = !hasMessages && !pendingHistory;
+  const initialHistory = isRefreshingMessages && !!currentSession && !messages.length && !historyLoadError;
   return (
     <section
       ref={promptRegionRef}
-      className={`prompt-home ${hasMessages ? "prompt-home--active" : ""}`}
+      className={`prompt-home ${hasMessages || initialHistory ? "prompt-home--active" : ""}`}
       aria-labelledby={showEmptyLayout ? "prompt-heading" : undefined}
       aria-label={hasMessages ? t(askTakeover ? "chat.awaitingAnswer" : "chat.aria.newPrompt") : showEmptyLayout ? undefined : t("chat.aria.newPrompt")}
       tabIndex={-1}
@@ -1521,17 +1588,16 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
             t={t}
           />
         ) : isRefreshingMessages && currentSession ? (
-          <div className="composer-notice" role="status" data-testid="history-loading">
-            <span className="composer-notice__text">{t("chat.history.loading")}</span>
+          <div className={initialHistory ? "message-stack history-pending" : "sr-only"} role="status" data-testid="history-loading">
+            <span className="sr-only">{t("chat.history.loading")}</span>
+            {!messages.length && <LoadingShape kind="history" />}
           </div>
         ) : null}
 
         {showEmptyLayout ? (
           <h1 id="prompt-heading">
-            {currentSession
-              ? isUntitledSessionTitle(currentSession.title)
-                ? t("shell.untitledSession")
-                : currentSession.title
+            {currentSession && !isUntitledSessionTitle(currentSession.title)
+              ? t("chat.startInConversation")
               : t("chat.heading")}
           </h1>
         ) : null}
@@ -1548,6 +1614,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
 
         {hasMessages ? (
           <MessageStream
+            citationOwner={citationOwner}
             messages={visibleMessages}
             autoScroll
             scrollKey={sessionId ?? undefined}
@@ -1695,6 +1762,7 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
           {sessionId===selectionState.scope&&<MeasurementBar review={review} begin={beginReview} close={()=>openReview(null)}
             confirm={()=>void confirm()} problem={review?issueFor(review):""} zh={zh}/>}
           <ComposerInput
+            zh={zh}
             sessionId={sessionId}
             placeholder={composerPlaceholder}
             ariaLabel={t("chat.srAsk")}
@@ -1898,6 +1966,27 @@ export function PromptComposer({ onOpenProviderSettings, onOpenWorkspaceFile, on
         </form>
         )}
 
+        {isDraft && draftTickets.pending() && !isSending && (
+          <div className="composer-status" role="status">
+            {zh?"上次创建尚待核对。请先查对话列表，原样重试可复用上次请求。":"Check the last creation in your chat list. Retry unchanged to reuse the same request."}
+            <button type="button" disabled={uploading} onClick={()=>{draftTickets.finish();recheckDraft(n=>n+1);}}>
+              {zh?"已核对，放弃重试":"Checked, discard retry"}
+            </button>
+          </div>
+        )}
+        {isDraft && draftTickets.separate() && !persistedAttachmentNames.length && (
+          <div className="composer-status" role="status">
+            {zh?"没有带入其他标签的附件。如有需要，请重新选择。":"Attachments from another tab were left there. Re-select files if needed."}
+          </div>
+        )}
+        {isDraft && persistedAttachmentNames.some(name=>draftTickets.get(name)) && (
+          <div className="composer-status" role="status">{draftTickets.canReload()
+            ? (zh?"草稿附件仅在本标签刷新可恢复。关闭后请重新选择。":"Reload this tab to keep draft attachments. Re-select files after closing it.")
+            : (zh?"本标签无法保存登记，刷新或关闭前请保留原件。":"This tab cannot retain attachment details. Keep your originals before closing or reloading.")}</div>
+        )}
+        {isDraft && stagingError && <button className="composer-status" type="button" onClick={()=>recheckDraft(n=>n+1)}>
+          {zh?"重新核对草稿":"Recheck draft"}
+        </button>}
         {agentDirError ? <AgentDirErrorNotice info={agentDirError} t={t} /> : null}
 
         {/* One line per genuine problem, plus at most one blocked-send hint —

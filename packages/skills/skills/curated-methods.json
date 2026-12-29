@@ -1,0 +1,920 @@
+{
+  "schemaVersion": 1,
+  "version": "2026-12-26.5",
+  "cards": [
+    {
+      "id": "signed-weights",
+      "skillName": "brain-connectivity-modeler",
+      "title": {
+        "zh": "同一对脑区的连接变强了吗？",
+        "en": "Did the connection between two regions get stronger?"
+      },
+      "keywords": [
+        "连接矩阵",
+        "权重",
+        "幅度",
+        "绝对值",
+        "海马",
+        "杏仁核",
+        "负转正",
+        "变强",
+        "脑区连接",
+        "connectivity matrix",
+        "signed weights",
+        "magnitude",
+        "sign reversal",
+        "stronger",
+        "brain regions"
+      ],
+      "when": {
+        "zh": "两张表里有同一对脑区的读数。先确认指标、单位、变换、分区和方向能否对齐。",
+        "en": "Use two readings for the same pair. First check metric, units, transform, atlas and edge direction."
+      },
+      "action": {
+        "zh": "列出两个原值和对应的行列。按约定顺序分别算 B − A 和 |B| − |A|，注明是否变号。例如从 −0.4 到 +0.1，原值上升 0.5，幅度减小 0.3。用实际选区重算。",
+        "en": "Show both values and their cells. Report B − A, |B| − |A| and any sign reversal. A change from −0.4 to +0.1 raises the signed value by 0.5 but reduces magnitude by 0.3. Recompute from the actual selection."
+      },
+      "limits": {
+        "zh": "若“变强”有歧义，确认关心原值还是幅度。缺失不填零，单位或指标不兼容时分列原值。两格不能证明显著性、因果或真实生理变化。",
+        "en": "Clarify signed value versus magnitude only if ambiguous. Never fill missing values with zero. Keep incompatible measurements separate. Two cells alone do not establish significance, causality or physiological change."
+      },
+      "sources": [
+        {
+          "title": "Nilearn · ConnectivityMeasure, kind",
+          "url": "https://nilearn.github.io/stable/modules/generated/nilearn.connectome.ConnectivityMeasure.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "列出协方差、相关和偏相关等不同的矩阵定义。下述差值是算术核对。",
+            "en": "Lists covariance, correlation and partial correlation as distinct matrix types. The differences here are arithmetic checks."
+          }
+        }
+      ]
+    },
+    {
+      "id": "atlas-order",
+      "skillName": "brain-connectivity-modeler",
+      "title": {
+        "zh": "行列换了顺序，怎样找到同一条连接？",
+        "en": "How do I match an edge after reordering regions?"
+      },
+      "keywords": [
+        "图谱",
+        "分区",
+        "左右半球",
+        "按名称对齐",
+        "节点顺序",
+        "脑区名称",
+        "行列",
+        "矩阵对齐",
+        "atlas",
+        "parcellation",
+        "ROI order",
+        "node labels",
+        "reordered",
+        "region IDs",
+        "netneurotools"
+      ],
+      "when": {
+        "zh": "两张矩阵看起来一样大，但脑区顺序或标签可能不同。",
+        "en": "Matrices of the same size may have different region order or labels."
+      },
+      "action": {
+        "zh": "从生成矩阵时的分区表核对图谱版本、区域编号、名称和半球。在每张表分别查行和列，列出两格位置。有方向时核对哪一轴代表来源。若用 Nilearn 提取信号，可查 region_ids_。",
+        "en": "Look up the atlas version, parcel ID, name and hemisphere in the original label table. Locate each axis separately in each matrix. Record both positions and the source axis for directed edges. For Nilearn signals, check region_ids_."
+      },
+      "limits": {
+        "zh": "标签重复、缺少分区表、分区跨版本有拆分时，先请研究者确认映射。只有摘要中的行列号不能反推脑区名。",
+        "en": "If labels repeat, a lookup is missing or parcels were split, confirm the mapping first. Row numbers alone cannot identify a brain region."
+      },
+      "sources": [
+        {
+          "title": "Nilearn · NiftiLabelsMasker, region_ids_",
+          "url": "https://nilearn.github.io/stable/modules/generated/nilearn.maskers.NiftiLabelsMasker.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "说明如何将提取的信号列追溯到图谱中的区域编号。",
+            "en": "Explains how to trace an extracted signal column to its atlas region ID."
+          }
+        },
+        {
+          "title": "Liu et al. 2026 — netneurotools: a trainee-oriented approach to network neuroscience",
+          "url": "https://www.nature.com/articles/s41596-026-01446-7",
+          "level": "abstract",
+          "version": "Nature Protocols 2026",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "观点文章摘要介绍网络分析工具及数据转换，不是操作协议，也不能证明两张图谱等价。",
+            "en": "The Perspective introduces network tools and data transformations. It supplies neither a procedural protocol nor proof of atlas equivalence."
+          },
+          "doi": "10.1038/s41596-026-01446-7"
+        }
+      ]
+    },
+    {
+      "id": "motion-fc",
+      "skillName": "fmri-preprocessing-pipeline-guide",
+      "title": {
+        "zh": "两次功能连接差异会受头动影响吗？",
+        "en": "Could head motion explain a connectivity difference?"
+      },
+      "keywords": [
+        "头动",
+        "功能连接",
+        "去噪",
+        "帧位移",
+        "混杂变量",
+        "FD",
+        "DVARS",
+        "head motion",
+        "functional connectivity MRI",
+        "motion artifacts",
+        "framewise displacement",
+        "denoising"
+      ],
+      "when": {
+        "zh": "用功能磁共振时间序列估计连接时，头动可能改变相关性。",
+        "en": "Motion can alter correlations estimated from functional MRI time series."
+      },
+      "action": {
+        "zh": "按采集轮次并排查看运动轨迹、帧位移、有效时长和已用去噪步骤。指出差异集中的时间段。若方案允许，再比较同一预先确定处理下的结果。",
+        "en": "Compare motion traces, framewise displacement, retained duration and denoising by run. Flag affected intervals. If the study permits, compare results under the same prespecified processing."
+      },
+      "limits": {
+        "zh": "只有连接表时，先索取对应质控记录。不要据此自动剔除参与者、套用统一阈值或断言某个差异由头动造成。",
+        "en": "A matrix alone lacks motion information. Ask for the relevant quality report. Avoid automatic exclusions, universal cutoffs and causal attribution."
+      },
+      "sources": [
+        {
+          "title": "Ciric et al. 2018 — Mitigating head motion artifact in functional connectivity MRI",
+          "url": "https://www.nature.com/articles/s41596-018-0065-y",
+          "level": "abstract",
+          "version": "Nature Protocols 2018",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要说明头动会混淆功能连接测量，并讨论去噪及核查。",
+            "en": "The abstract describes motion as a confound of functional connectivity MRI and discusses denoising and diagnostics."
+          },
+          "doi": "10.1038/s41596-018-0065-y"
+        },
+        {
+          "title": "fMRIPrep · Outputs, visual reports, functional derivatives and confounds",
+          "url": "https://fmriprep.org/en/stable/outputs.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "区分报告、功能像和每轮混杂变量表，并提醒按模型选择所需列。",
+            "en": "Distinguishes reports, functional series and run-level confounds. Columns need to be selected for the model."
+          }
+        }
+      ]
+    },
+    {
+      "id": "erp-lock",
+      "skillName": "erp-analysis",
+      "title": {
+        "zh": "刺激后还是按键后，从哪一刻开始看脑电？",
+        "en": "Should I align EEG to the stimulus or the response?"
+      },
+      "keywords": [
+        "事件相关电位",
+        "刺激前后",
+        "按键前后",
+        "事件锁定",
+        "反应时",
+        "脑电",
+        "分段",
+        "ERP",
+        "EEG",
+        "epochs",
+        "event locking",
+        "stimulus onset",
+        "button press",
+        "response markers",
+        "time zero"
+      ],
+      "when": {
+        "zh": "比较事件前后波形，先看问题有没有指定零点。刺激与按键通常有不同的时刻。",
+        "en": "For an event-related waveform comparison, use the requested time zero. Stimulus and response times can differ."
+      },
+      "action": {
+        "zh": "核对事件码、时间单位和记录起点。按已指定的事件对齐，回到原波形标出前后窗、通道、单位和读数。若两种对齐都会改变解释，先问研究者想看哪一种。多次平均时注明基线和保留次数。",
+        "en": "Verify event codes, units and recording origin. Mark both windows on the original trace and give the channel, units and readings. If alignment is unclear and changes the interpretation, ask which event defines zero. For averages, report baseline and retained trials."
+      },
+      "limits": {
+        "zh": "一次波形或频带功率不能当成多次平均的 ERP。没有事件时间时只能比较明确标出的手选窗口。研究方案和文献有冲突时先说明影响。",
+        "en": "Do not label a single trace or band power as a trial-averaged ERP. Without event times use explicitly selected intervals. Explain any conflict between the study plan and the reference before choosing."
+      },
+      "sources": [
+        {
+          "title": "MNE · EEG analysis, Evoked responses: epoching and averaging",
+          "url": "https://mne.tools/stable/auto_tutorials/evoked/30_eeg_erp.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "示例区分各类事件码，按事件分段后计算平均波形。",
+            "en": "The example separates event codes, creates epochs and averages them to obtain an evoked response."
+          }
+        },
+        {
+          "title": "MNE · Working with events",
+          "url": "https://mne.tools/stable/auto_tutorials/raw/20_event_arrays.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "示例按事件名和采样点定位，绘图时使用采样率与首个采样点。",
+            "en": "The examples map event IDs and use the sampling frequency and first sample to locate events."
+          }
+        }
+      ]
+    },
+    {
+      "id": "prep-report",
+      "skillName": "fmriprep",
+      "title": {
+        "zh": "fMRIPrep 跑完了，该看哪份文件？",
+        "en": "What should I open after fMRIPrep?"
+      },
+      "keywords": [
+        "功能像",
+        "预处理报告",
+        "质量控制",
+        "任务条件",
+        "混杂变量表",
+        "fMRIPrep",
+        "report",
+        "BOLD",
+        "confounds",
+        "derivatives",
+        "preprocessed",
+        "quality control"
+      ],
+      "when": {
+        "zh": "先区分看影像、复查质量和比较任务条件。目的已明确时直接找对应材料。",
+        "en": "Distinguish image viewing, quality review and task contrasts. Use the stated goal when known."
+      },
+      "action": {
+        "zh": "查看质量时，指向对应轮次报告中的配准或运动图。准备任务分析时，按采集轮次找目标空间的预处理功能像、时序说明和混杂变量表，再配对源数据中的事件时间。分别列出已有、缺少和下一步。",
+        "en": "For quality checks, locate the run’s registration or motion panel. For task analysis, find the preprocessed BOLD series in the chosen space, timing metadata and confounds per run. Pair these with event times in the source data. List available inputs, gaps and the next check."
+      },
+      "limits": {
+        "zh": "仅有文件名只能初步配对。单张图和预处理报告都不能证明完成了统计对比。混杂变量应按研究方案选用，避免整表照搬。",
+        "en": "Filenames support provisional matches only. A single image or report does not prove a contrast was estimated. Select confounds according to the analysis plan."
+      },
+      "sources": [
+        {
+          "title": "fMRIPrep · Outputs, visual reports, functional derivatives and confounds",
+          "url": "https://fmriprep.org/en/stable/outputs.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "区分报告、功能像和每轮混杂变量表，并提醒按模型选择所需列。",
+            "en": "Distinguishes reports, functional series and run-level confounds. Columns need to be selected for the model."
+          }
+        },
+        {
+          "title": "Esteban et al. 2020 — Analysis of task-based functional MRI data preprocessed with fMRIPrep",
+          "url": "https://www.nature.com/articles/s41596-020-0327-3",
+          "level": "abstract",
+          "version": "Nature Protocols 2020",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要说明预处理后的任务分析工作流。不能证明某个任务对比已完成。",
+            "en": "The abstract introduces a task-analysis workflow following preprocessing. It does not verify a particular contrast."
+          },
+          "doi": "10.1038/s41596-020-0327-3"
+        }
+      ]
+    },
+    {
+      "id": "run-events",
+      "skillName": "fmri-glm-analysis-guide",
+      "title": {
+        "zh": "两次扫描只有一张事件表，能共用吗？",
+        "en": "Can two task runs share one events file?"
+      },
+      "keywords": [
+        "任务态磁共振",
+        "任务态",
+        "扫描",
+        "事件表",
+        "混杂变量",
+        "条件对比",
+        "设计矩阵",
+        "两次采集",
+        "BIDS",
+        "events.tsv",
+        "task fMRI",
+        "runs",
+        "event timing",
+        "design matrix",
+        "GLM",
+        "inheritance"
+      ],
+      "when": {
+        "zh": "已知扫描对应的任务，需确认事件时间适用于哪些轮次。",
+        "en": "Use this when checking which runs share a task schedule."
+      },
+      "action": {
+        "zh": "BIDS 允许一份适用的 events.tsv 按继承原则覆盖多个 run，先按目录层级和文件名中的任务、轮次等实体判定适用范围。再逐轮对照实际记录，核实事件、条件、起点和时长。",
+        "en": "BIDS inheritance allows one events.tsv across runs when directory and filename entities match its scope. Check actual events, conditions, onsets and durations against each run’s log."
+      },
+      "limits": {
+        "zh": "只适用第一轮的表不能直接用于第二轮。继承关系、同名、改名、上移或复制文件都不能证明时序一致。onset 和 duration 用秒表示，零点为对应文件中首个存储数据点的采集起点。时序未核清时先暂停该轮建模。",
+        "en": "A first-run-only table cannot cover the next run. Inheritance, identical names, renaming, moving or copying do not prove equal timing. Onset and duration use seconds. Zero is acquisition start of that run’s first stored sample."
+      },
+      "sources": [
+        {
+          "title": "BIDS · Events, inheritance and timing columns",
+          "url": "https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/events.html",
+          "level": "official-docs",
+          "version": "1.11.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "Events 明确允许跨 run 继承适用的事件表，onset 按各文件首个存储数据点计时。规范不能证明具体采集的时序相同。这是本地资料摘要，不代表本次已联网核实。",
+            "en": "Events permits inheritance across runs. Check timing per file. This local summary is not evidence of a live lookup."
+          }
+        },
+        {
+          "title": "Esteban et al. 2020 — Analysis of task-based functional MRI data preprocessed with fMRIPrep",
+          "url": "https://www.nature.com/articles/s41596-020-0327-3",
+          "level": "abstract",
+          "version": "Nature Protocols 2020",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要说明预处理后的任务分析工作流。不能证明某个任务对比已完成。",
+            "en": "The abstract introduces a task-analysis workflow following preprocessing. It does not verify a particular contrast."
+          },
+          "doi": "10.1038/s41596-020-0327-3"
+        }
+      ]
+    },
+    {
+      "id": "contacts-mri",
+      "skillName": "mne-python-guide",
+      "title": {
+        "zh": "双极通道在 MRI 上对应哪个接触点？",
+        "en": "Which contacts on MRI correspond to a bipolar channel?"
+      },
+      "keywords": [
+        "颅内脑电",
+        "电极",
+        "接触点",
+        "触点",
+        "双极导联",
+        "双极通道",
+        "坐标系",
+        "脑区定位",
+        "SEEG",
+        "sEEG",
+        "ECoG",
+        "iEEG",
+        "bipolar",
+        "contacts",
+        "electrodes.tsv",
+        "channels.tsv",
+        "coordsystem.json",
+        "MRI"
+      ],
+      "when": {
+        "zh": "已有公开记录、导联说明和定位资料，需要把一条信号与解剖位置联系起来。",
+        "en": "Use existing recordings, montage details and localization metadata to link a trace to anatomy."
+      },
+      "action": {
+        "zh": "从 channels.tsv 和实际参考说明查通道如何组成。双极通道保留两个接触点及相减顺序。到 electrodes.tsv 查两点坐标，再用 coordsystem.json 核单位、坐标系和对应 MRI。空间不同时核对变换来源，列出可确认的映射和缺口。",
+        "en": "Look up the channel and actual reference scheme. For a bipolar signal keep both contacts and subtraction order. Check their coordinates in electrodes.tsv and the units, space and matching MRI in coordsystem.json. If spaces differ verify the transform. Report confirmed links and gaps."
+      },
+      "limits": {
+        "zh": "名称相似不能证明对应。缺少配对或坐标变换时，不把通道指定给单个触点或脑区。中点只能作明确标注的示意。仅供已有数据核对。",
+        "en": "Similar names do not establish correspondence. Without a mapping or required transform, do not assign the signal to one contact or region. Any midpoint is a display convention only. This is for existing data."
+      },
+      "sources": [
+        {
+          "title": "BIDS · Intracranial Electroencephalography, channels, electrodes and coordinate systems",
+          "url": "https://bids-specification.readthedocs.io/en/stable/modality-specific-files/intracranial-electroencephalography.html",
+          "level": "official-docs",
+          "version": "1.11.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "区分记录通道与接触点，说明双极通道可涉及两个点，以及坐标系和单位字段。",
+            "en": "Distinguishes a recorded channel from a physical contact, covers bipolar pairs and defines coordinate systems and units."
+          }
+        },
+        {
+          "title": "Stolk et al. 2018 — Integrated analysis of anatomical and electrophysiological human intracranial data",
+          "url": "https://www.nature.com/articles/s41596-018-0009-6",
+          "level": "abstract",
+          "version": "Nature Protocols 2018",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要描述解剖和已有电生理记录的联合分析。具体通道映射仍须查该数据集。",
+            "en": "The abstract describes linking anatomy and recorded signals. The actual channel mapping must come from the dataset."
+          },
+          "doi": "10.1038/s41596-018-0009-6"
+        }
+      ]
+    },
+    {
+      "id": "brainx-choice",
+      "skillName": "brain-connectivity-modeler",
+      "title": {
+        "zh": "想用连接矩阵做仿真，先看 BrainX 的哪一部分？",
+        "en": "Which BrainX library fits my network question?"
+      },
+      "keywords": [
+        "脑仿真",
+        "连接矩阵仿真",
+        "结构连接",
+        "传播延迟",
+        "全脑建模",
+        "点神经元",
+        "BrainX",
+        "BrainMass",
+        "BrainPy",
+        "BrainSpike",
+        "neural mass",
+        "structural connectivity",
+        "simulation",
+        "connectome"
+      ],
+      "when": {
+        "zh": "只想核对实测差异时，先比较读数。若要研究假设的网络动力学，再按模型尺度查对应文档。",
+        "en": "For observed differences, compare the measurements first. For a proposed dynamical model, select documentation by scale."
+      },
+      "action": {
+        "zh": "全脑区域动力学先看 BrainMass 的两区示例，核对结构权重、区域顺序和距离单位。点神经元脉冲网络查 BrainSpike，通用动力学查 BrainPy。记录哪些输入已知，哪些参数需要研究者选择。",
+        "en": "For regional dynamics, inspect the two-region BrainMass example and check structural weights, label order and distance units. For point-neuron spiking networks see BrainSpike. For general dynamics see BrainPy. Separate measured inputs from modeling choices."
+      },
+      "limits": {
+        "zh": "相关矩阵不能直接当成结构权重，单靠它也得不到传导时延。此处仅提供文档选型，未安装软件、拟合或运行仿真。",
+        "en": "A correlation matrix does not supply structural weights or conduction delays by itself. This is a documentation guide only. No installation, fitting or simulation is implied."
+      },
+      "sources": [
+        {
+          "title": "BrainX · Brain Simulation Ecosystem, project list",
+          "url": "https://github.com/chaobrain/brainx",
+          "level": "official-docs",
+          "version": "README",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "官方目录区分通用动力学、点神经元网络和全脑神经质量模型。",
+            "en": "The project list distinguishes general dynamics, point-neuron networks and whole-brain neural mass models."
+          }
+        },
+        {
+          "title": "BrainMass · Quickstart, section 4, a two-region network",
+          "url": "https://brainx.chaobrain.com/brainmass/getting_started/quickstart.html",
+          "level": "official-docs",
+          "version": "online",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "两区示例使用结构连接权重与带单位的距离。示例参数不适用于所有模型。",
+            "en": "The two-region example uses structural weights and distances with units. Its settings are specific to the example."
+          }
+        }
+      ]
+    },
+    {
+      "id": "tfr-baseline",
+      "skillName": "mne-python-guide",
+      "title": {
+        "zh": "刺激后频带功率变了，基线和单位怎么核对？",
+        "en": "What does a change in band power mean after baseline correction?"
+      },
+      "keywords": [
+        "时频分析",
+        "基线校正",
+        "频带功率",
+        "相对功率",
+        "功率变化",
+        "功率比",
+        "分贝",
+        "基线窗",
+        "脑电时频",
+        "time frequency",
+        "TFR",
+        "band power",
+        "baseline correction",
+        "logratio",
+        "rescale",
+        "decibels"
+      ],
+      "when": {
+        "zh": "比较同一事件前后或两个条件的频带功率。先区分时频功率、功率谱密度和平均电位。",
+        "en": "Compare band power across windows or conditions. Distinguish time-frequency power, power spectral density and evoked voltage."
+      },
+      "action": {
+        "zh": "按相同事件、通道、频带和时间窗并列原始功率与基线均值，写明保留试次数。减去基线均值保留原单位，除以非零基线均值得到无量纲比值。",
+        "en": "Match event, channel, band and windows. Report retained trials, original power and baseline mean."
+      },
+      "limits": {
+        "zh": "基线接近零时先看原值。功率比转分贝要注明变换，不能把普通对数比直接写成分贝。只有峰峰值时不能推算频带功率。",
+        "en": "Subtraction keeps power units. Dividing by a nonzero baseline gives a unitless ratio. Check near-zero baselines before division. Peak-to-peak voltage cannot establish band power."
+      },
+      "sources": [
+        {
+          "title": "MNE · baseline.rescale, interval and mode",
+          "url": "https://mne.tools/stable/generated/mne.baseline.rescale.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "mean 减去基线均值，ratio 除以该均值。logratio 取对数，不能直接标成分贝。",
+            "en": "Mean mode subtracts the baseline mean. Ratio divides by it. A log ratio alone is not a decibel label."
+          }
+        },
+        {
+          "title": "MNE · Frequency and time-frequency sensor analysis, time-frequency representations",
+          "url": "https://mne.tools/stable/auto_tutorials/time-freq/20_sensors_time_frequency.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "教程对分段信号分别查看功率和跨试次相位一致性。",
+            "en": "The tutorial examines power and inter-trial coherence separately on epoched signals."
+          }
+        }
+      ]
+    },
+    {
+      "id": "task-contrast",
+      "skillName": "fmri-glm-analysis-guide",
+      "title": {
+        "zh": "事件表配好后，怎样比较两个任务条件？",
+        "en": "How do I define a task contrast after matching event files?"
+      },
+      "keywords": [
+        "条件差",
+        "条件对比",
+        "条件效应",
+        "对比向量",
+        "任务回归量",
+        "对比方向",
+        "任务态对比",
+        "设计列",
+        "task contrast",
+        "contrast vector",
+        "GLM contrast",
+        "compute_contrast",
+        "regressors",
+        "condition effect"
+      ],
+      "when": {
+        "zh": "任务态功能像和事件已配对，需要定义同一次采集中的条件差。",
+        "en": "Task images and events are matched. The next question is a within-run condition difference."
+      },
+      "action": {
+        "zh": "先写明哪个条件减哪个，再逐轮按列名核对设计矩阵。比较甲减乙时，甲列给正权、乙列给等量负权，其他不参与的列置零。",
+        "en": "State the subtraction order and match columns by name for each run. For a simple A minus B contrast use equal positive and negative weights on A and B, with zero on unrelated columns."
+      },
+      "limits": {
+        "zh": "缺条件、列相关到无法区分效应或多列共用一个条件时，先核对编码和可估计性。不能从预处理报告断言已完成检验。",
+        "en": "Check coding and estimability when a condition is absent, split across columns or confounded. A preprocessing report alone provides no contrast test."
+      },
+      "sources": [
+        {
+          "title": "Nilearn · FirstLevelModel.compute_contrast",
+          "url": "https://nilearn.github.io/stable/modules/generated/nilearn.glm.first_level.FirstLevelModel.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "对比可用设计列上的表达式或权重向量定义。核对输出类型。",
+            "en": "A contrast can use a design expression or a vector of column weights. Check the selected output type."
+          }
+        },
+        {
+          "title": "Esteban et al. 2020 — Analysis of task-based functional MRI data preprocessed with fMRIPrep",
+          "url": "https://www.nature.com/articles/s41596-020-0327-3",
+          "level": "abstract",
+          "version": "Nature Protocols 2020",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要说明预处理后的任务分析工作流。不能证明某个任务对比已完成。",
+            "en": "The abstract introduces a task-analysis workflow following preprocessing. It does not verify a particular contrast."
+          },
+          "doi": "10.1038/s41596-020-0327-3"
+        },
+        {
+          "title": "BIDS · Events, inheritance and timing columns",
+          "url": "https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/events.html",
+          "level": "official-docs",
+          "version": "1.11.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "Events 明确允许按继承原则跨 run 共用适用的 events.tsv。仅适用某轮的表不自动覆盖别轮。onset 相对该轮文件中首个存储数据点的采集起点。",
+            "en": "BIDS allows shared events.tsv files under inheritance. Onset starts from the first stored data point, even after discarding initial volumes."
+          }
+        }
+      ]
+    },
+    {
+      "id": "contact-space",
+      "skillName": "mne-python-guide",
+      "title": {
+        "zh": "触点坐标能直接叠到这张 MRI 上吗？",
+        "en": "Do these electrode coordinates belong on this MRI?"
+      },
+      "keywords": [
+        "触点坐标",
+        "导联坐标",
+        "坐标单位",
+        "空间变换",
+        "像素坐标",
+        "电极定位",
+        "通道映射",
+        "电极接触点",
+        "contact coordinates",
+        "space transform",
+        "electrode coordinates",
+        "coordinate units",
+        "iEEGCoordinateSystem",
+        "pixels",
+        "MRI alignment"
+      ],
+      "when": {
+        "zh": "已授权的 SEEG 或 ECoG 信号和解剖图同时可见，需要确认通道与影像的空间关系。",
+        "en": "Check existing SEEG or ECoG metadata before linking a channel to an anatomical image."
+      },
+      "action": {
+        "zh": "从导联定义追到实际触点，再核对电极表、坐标系、单位和目标 MRI。双极通道保留两个触点及相减次序，逐点查是否有适用于目标影像的变换。",
+        "en": "Trace the montage to the contacts, then check the electrode table, space, units and target MRI. Preserve both contacts and subtraction order for a bipolar channel and verify each coordinate transform."
+      },
+      "limits": {
+        "zh": "照片像素不是三维毫米坐标。空间不同又无变换时只列待核项，不靠名称或几何中点指定脑区。",
+        "en": "Photo pixels are not three-dimensional millimetres. If spaces differ and no transform is known, list the gap instead of assigning a region by name or midpoint."
+      },
+      "sources": [
+        {
+          "title": "BIDS · Intracranial Electroencephalography, channels, electrodes and coordinate systems",
+          "url": "https://bids-specification.readthedocs.io/en/stable/modality-specific-files/intracranial-electroencephalography.html",
+          "level": "official-docs",
+          "version": "1.11.2",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "区分记录通道与接触点，说明双极通道可涉及两个点，以及坐标系和单位字段。",
+            "en": "Distinguishes a recorded channel from a physical contact, covers bipolar pairs and defines coordinate systems and units."
+          }
+        },
+        {
+          "title": "Stolk et al. 2018 — Integrated analysis of anatomical and electrophysiological human intracranial data",
+          "url": "https://www.nature.com/articles/s41596-018-0009-6",
+          "level": "abstract",
+          "version": "Nature Protocols 2018",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "摘要描述解剖和已有电生理记录的联合分析。具体通道映射仍须查该数据集。",
+            "en": "The abstract describes linking anatomy and recorded signals. The actual channel mapping must come from the dataset."
+          },
+          "doi": "10.1038/s41596-018-0009-6"
+        }
+      ]
+    },
+    {
+      "id": "spike-units",
+      "skillName": "spikeinterface-skill",
+      "title": {
+        "zh": "两段记录或两套分选里的同号单元相同吗？",
+        "en": "Do matching unit IDs identify the same unit across segments or sorters?"
+      },
+      "keywords": [
+        "跨段",
+        "分选单元",
+        "放电序列",
+        "单元编号",
+        "分选一致性",
+        "尖峰分选",
+        "多段记录",
+        "SpikeInterface",
+        "spike sorting",
+        "unit id",
+        "unit matching",
+        "segment_index",
+        "sorters",
+        "agreement score"
+      ],
+      "when": {
+        "zh": "先分清同一分选对象的多个片段和不同算法对同一记录的分选。",
+        "en": "Distinguish multiple segments in one sorting from different sorters processing the same recording."
+      },
+      "action": {
+        "zh": "同一分选中按段索引和单元编号读取，核对采样率与各段起点。比较两套分选时先限定共同记录与时间范围，再报告匹配容差、候选单元和未配对事件。",
+        "en": "Read each segment by segment index and unit ID, checking its clock and sampling rate. Across sorters compare shared recording intervals and report the timing tolerance, candidate matches and unmatched events."
+      },
+      "limits": {
+        "zh": "独立分选的编号不能证明是同一神经元。没有公共时间基准时不拼接，不把一致率当成准确率。",
+        "en": "Matching labels across sortings do not prove cell identity. Without a common time base, keep segments separate. Agreement is not accuracy."
+      },
+      "sources": [
+        {
+          "title": "SpikeInterface · Core module, Sorting and segments",
+          "url": "https://spikeinterface.readthedocs.io/en/stable/modules/core.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "多段数据需要段索引，读取放电序列时同时指定单元标识。",
+            "en": "For multi-segment data the core API distinguishes a segment index from a unit identifier."
+          }
+        },
+        {
+          "title": "SpikeInterface · Comparison module, two sorters and agreement",
+          "url": "https://spikeinterface.readthedocs.io/en/stable/modules/comparison.html",
+          "level": "official-docs",
+          "version": "stable",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "两种分选可按事件时间容差和匹配程度比较，双方都不默认提供真值。",
+            "en": "Compare two sortings by event-time tolerance and agreement without assuming either is ground truth."
+          }
+        }
+      ]
+    },
+    {
+      "id": "suite2p-roi",
+      "skillName": "calcium-imaging-analysis-guide",
+      "title": {
+        "zh": "Suite2p 里选中的 ROI 对应哪条荧光曲线？",
+        "en": "Which Suite2p trace belongs to a selected ROI?"
+      },
+      "keywords": [
+        "Suite2p",
+        "钙成像",
+        "荧光曲线",
+        "背景荧光",
+        "神经纤维网",
+        "帧号",
+        "感兴趣区",
+        "细胞筛选",
+        "ROI trace",
+        "F.npy",
+        "Fneu.npy",
+        "iscell.npy",
+        "stat.npy",
+        "neuropil",
+        "frame index"
+      ],
+      "when": {
+        "zh": "已有同一次分析输出，需要把一个 ROI 对回原始荧光和对应帧。",
+        "en": "Use a single analysis output to trace a selected ROI to its fluorescence samples and frames."
+      },
+      "action": {
+        "zh": "先核对成像平面和筛选前的 ROI 行号，再用同一行查看 F、Fneu 和 stat。列对应帧，若要换算成秒，核对该平面的帧时钟、起点和漏帧。",
+        "en": "Match the plane and original ROI row before filtering, then inspect F, Fneu and stat at that row. Columns are frames. Check per-plane timing, origin and dropped frames before converting to seconds."
+      },
+      "limits": {
+        "zh": "不要把筛选后的序号当作原行号。iscell 的分类概率不是荧光强度，荧光或推断活动也不能当作直接记录的放电。",
+        "en": "A filtered row number may no longer be the original index. Classification probability is not fluorescence. Inferred activity does not establish measured spikes."
+      },
+      "sources": [
+        {
+          "title": "Suite2p · Outputs, per-plane arrays and ROI statistics",
+          "url": "https://suite2p.readthedocs.io/en/latest/outputs/",
+          "level": "official-docs",
+          "version": "latest",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "F 和 Fneu 的行是 ROI、列是帧。stat 记录区域属性，iscell 区分标记和分类概率。",
+            "en": "F and Fneu use ROI rows and frame columns. stat stores ROI properties. iscell keeps labels and probabilities distinct."
+          }
+        }
+      ]
+    },
+    {
+      "id": "brainpy-model",
+      "skillName": "spiking-network-model-builder",
+      "title": {
+        "zh": "想先看一个模型神经元的电位和放电，读哪个示例？",
+        "en": "Where can I see voltage and spikes from one model neuron?"
+      },
+      "keywords": [
+        "BrainPy",
+        "brainpy.state",
+        "LIFRef",
+        "点神经元",
+        "脉冲网络",
+        "模型神经元",
+        "膜电位轨迹",
+        "单神经元仿真",
+        "spiking model",
+        "model neuron",
+        "membrane potential",
+        "spike output"
+      ],
+      "when": {
+        "zh": "只做 BrainX 生态的软件选型，目标是理解模型输入和模拟输出。",
+        "en": "For software selection within BrainX, identify the intended model inputs and outputs."
+      },
+      "action": {
+        "zh": "从 BrainPy 单神经元教程的 LIFRef 示例核对模型输入、时间步长和变量单位。把模拟膜电位和脉冲时间分开记录，再判断是否需要点神经元网络。",
+        "en": "Use the BrainPy LIFRef tutorial to identify model input, time step and units. Separate simulated voltage from spike times before choosing a point-neuron network example."
+      },
+      "limits": {
+        "zh": "这只是文档导读。没有安装或运行软件，不能把示例当作实测记录或已拟合参数。",
+        "en": "Documentation only. No installation or simulation was performed. Example settings do not establish fitted parameters or measured responses."
+      },
+      "sources": [
+        {
+          "title": "BrainPy · Tutorial 1, Your first neuron",
+          "url": "https://brainpy.readthedocs.io/state/tutorials/01-first-neuron.html",
+          "level": "official-docs",
+          "version": "online",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "官方模拟示例说明模型输入、膜电位和脉冲输出之间的关系。",
+            "en": "The tutorial relates simulated input to membrane potential and spike output for a single model neuron."
+          }
+        },
+        {
+          "title": "BrainX · Brain Simulation Ecosystem, project list",
+          "url": "https://github.com/chaobrain/brainx",
+          "level": "official-docs",
+          "version": "README",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "官方目录区分通用动力学、点神经元网络和全脑神经质量模型。",
+            "en": "The project list distinguishes general dynamics, point-neuron networks and whole-brain neural mass models."
+          }
+        }
+      ]
+    },
+    {
+      "id": "brainmass-input",
+      "skillName": "brain-connectivity-modeler",
+      "title": {
+        "zh": "BrainMass 的两区示例需要哪些输入？",
+        "en": "What inputs are used in the BrainMass two-region example?"
+      },
+      "keywords": [
+        "BrainMass",
+        "两区网络",
+        "两区模型",
+        "结构权重",
+        "区域间距离",
+        "传导时延",
+        "耦合参数",
+        "神经质量模型",
+        "example_connectome",
+        "two region network",
+        "structural weights",
+        "conduction delays",
+        "neural mass model"
+      ],
+      "when": {
+        "zh": "用现有资料判断是否具备区域动力学建模的必要输入。",
+        "en": "Check whether the available data fit the intended regional dynamics model."
+      },
+      "action": {
+        "zh": "对照两区示例核对区域标签和顺序、结构权重矩阵及距离单位。若模型包含时延，另列传导速度假设和时间单位。",
+        "en": "Check the region order, structural weights and distance units against the two-region example. A delay model also needs a stated conduction speed and consistent time units."
+      },
+      "limits": {
+        "zh": "功能相关不是结构权重。缺距离或速度时不推断时延。若目标是网络控制代价，需另定义起始状态和目标状态。这里只做文档核对。",
+        "en": "Functional correlation is not a structural weight. Do not infer delays without distances and speed. A control-energy question also requires initial and target states. Documentation only."
+      },
+      "sources": [
+        {
+          "title": "BrainMass · Quickstart, section 4, a two-region network",
+          "url": "https://brainx.chaobrain.com/brainmass/getting_started/quickstart.html",
+          "level": "official-docs",
+          "version": "online",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "两区示例使用结构连接权重与带单位的距离。示例参数不适用于所有模型。",
+            "en": "The two-region example uses structural weights and distances with units. Its settings are specific to the example."
+          }
+        },
+        {
+          "title": "BrainMass · datasets, example_connectome and Connectome",
+          "url": "https://brainx.chaobrain.com/brainmass/_modules/brainmass/datasets.html",
+          "level": "official-docs",
+          "version": "online",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "官方数据示例包含区域标签、权重与带单位的距离。",
+            "en": "The documented example connectome has labels, weights and distances with units."
+          }
+        },
+        {
+          "title": "Parkes et al. 2024 — A network control theory pipeline for studying the dynamics of the structural connectome",
+          "url": "https://www.nature.com/articles/s41596-024-01023-w",
+          "level": "abstract",
+          "version": "Nature Protocols 2024",
+          "checkedAt": "2026-12-26",
+          "support": {
+            "zh": "网络控制分析需要明确结构网络、初态和目标。该文不规定 BrainMass 的输入接口。",
+            "en": "Network control analysis specifies a structural network and initial and target states. It does not specify the BrainMass API."
+          },
+          "doi": "10.1038/s41596-024-01023-w"
+        }
+      ]
+    }
+  ]
+}

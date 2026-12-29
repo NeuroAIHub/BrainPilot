@@ -1,3 +1,4 @@
+import { LoadingShape } from "../LoadingShape";
 import { AlertTriangle, Check, PenLine, RefreshCw, Trash2, X } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Session } from "../../contracts/backend";
@@ -187,7 +188,7 @@ export function SessionList({
   return (
     <div className="conversation-stack">
       {countLabel ? (
-        <p className={`muted-label${hasRows ? " muted-label--sr" : ""}`} data-testid="session-list-status">
+        <p className={`muted-label${hasRows ? " muted-label--sr" : ""}`} role="status" data-testid="session-list-status">
           {countLabel}
         </p>
       ) : null}
@@ -219,6 +220,7 @@ export function SessionList({
           ) : null}
         </div>
       ) : null}
+      {isPending && !hasRows && !hasLoadError && <LoadingShape kind="conversation" />}
       {showEmpty ? <p className="sidebar-empty">{t("sidebar.empty")}</p> : null}
       {sessions.map((session) => {
         const isEditing = editingId === session.id;
@@ -286,6 +288,7 @@ export function SessionList({
                     the date moves into the row's accessible name/tooltip so it
                     is still readable (and searchable) without the competition. */}
                 <button
+                  aria-current={currentId === session.id ? "page" : undefined}
                   aria-label={rowLabel(session)}
                   className="conversation-row"
                   onClick={() => onSelect(session.id)}

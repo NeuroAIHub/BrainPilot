@@ -489,3 +489,29 @@
     font-size: 11px;
   }
 }
+
+/* A failed external tool's settings action is separate from the checkbox. */
+.session-resources-panel div.session-resource-row {
+  padding: 0;
+  gap: 0;
+  cursor: default;
+}
+.session-resources-panel .session-resource-row__choice {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-height: 40px;
+  min-width: 0;
+  padding: 8px;
+  gap: 9px;
+  cursor: pointer;
+}
+.session-resources-panel .is-disabled .session-resource-row__choice { cursor: default; }
+.session-resources-panel .session-resource-row__settings { margin-inline-end: 8px; }
+.session-resources-panel .session-resource-row + .session-resource-row { border-top: 0; }
+.session-resources-panel .session-resource-row:has(input:checked) { background: var(--color-accent-soft); }
+.session-resources-panel .session-resource-row:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.session-resources-panel .session-resource-row:has(input:checked) .session-resource-row__name {
+  color: var(--color-text);
+  font-weight: 600;
+}

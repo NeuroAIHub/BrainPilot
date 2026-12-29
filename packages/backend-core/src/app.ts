@@ -18,14 +18,13 @@ import { resolve, join } from "node:path";
 import { Hono } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
-  RUNTIME_ROUTES,
   McpByokInfoSchema,
   McpServerConfigSchema,
   ProviderProfileCreateSchema,
   ProviderProfileUpdateSchema,
   deriveProviderApi,
 } from "@brainpilot/protocol";
-import { RuntimeClient } from "./runtime-client.js";
+import { RuntimeClient, type ForwardRoute } from "./runtime-client.js";
 import { probeProvider } from "./provider-probe.js";
 import { sameProviderBaseUrl } from "./provider-destination.js";
 import { changesSavedOcrDestination, validKbRequest, MODEL_MIRROR, PYPI_MIRROR } from "./kb-request.js";
@@ -399,6 +398,19 @@ export function createApp(options: CreateAppOptions): Hono {
   api.get("/sessions/:id", forward("getSession", { idParam: "id" }));
   api.put("/sessions/:id", forward("updateSession", { idParam: "id", withBody: true }));
   api.delete("/sessions/:id", forward("deleteSession", { idParam: "id" }));
+  api.get("/sessions/draft/start", forward("probeDraftSession", {withQuery:true}));
+  api.post("/sessions/draft/start", forward("startDraftSession", {withBody:true,withQuery:true}));
+  api.post("/sessions/draft/check", forward("checkDraft", {withBody:true,withQuery:true}));
+  api.post("/sessions/draft/remove", forward("removeDraft", {withBody:true,withQuery:true}));
+  api.get("/sandbox/:id/files/drafts/status", forward("probeDraftFiles", {idParam:"id",withQuery:true}));
+  api.post("/sandbox/:id/files/drafts/:receipt", async c=>{
+    const rc=await getClient(c);
+    return relay(c,await rc.forward("uploadDraft", {
+      params:{id:c.req.param("id"),receipt:c.req.param("receipt")},
+      body:c.req.raw.body,headers:{"content-type":c.req.header("content-type")??""},
+      query:new URL(c.req.url).search.slice(1),signal:c.req.raw.signal,
+    }));
+  });
   api.get("/sessions/:id/state", forward("getSessionState", { idParam: "id" }));
   api.get("/sessions/:id/trace", forward("getTrace", { idParam: "id" }));
   api.get("/sessions/:id/trace/changes", forward("getTraceChanges", { idParam: "id", withQuery: true }));
@@ -1191,7 +1203,7 @@ export function createApp(options: CreateAppOptions): Hono {
   }
 
   function forward(
-    route: keyof typeof RUNTIME_ROUTES,
+    route: ForwardRoute,
     opts: {
       idParam?: string;
       params?: Record<string, string>;

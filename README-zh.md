@@ -263,12 +263,15 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 在 v0.3.3 中，把鼠标停在输入框旁的图标上可以查看用途。电脑上的新文件用回形针（**添加文件**）上传。文件已在工作区时，打开预览，点**引用**，核对输入框上方的文件名。发送问题时会带上路径，无需再次上传。移除引用会保留原文件。 步骤多时，打开**研究过程**，按文件名或步骤名搜索。点**全图**看前后顺序，再放大并点**定位步骤**，读清选中步骤的标题，核对关联文件。
 
+### 在公开脑图上核对研究位置
+
+想核对一项工作记忆研究里的两个位置？在**公开脑图**中搜索 `50291`，切换左右半球，点选表面查看统计量和来源。切到**功能分区**，可以在同一位置查看参考网络。分区颜色只标示图谱类别。读数是群体统计图在标准皮层表面上的近似值，不能判断个人能力。
+
+本机及仅开放本地查看的托管工作台提供只读浏览。已获脑数据权限的托管工作台从**脑数据 → 公开脑图**进入，可先核对完整引文，再确认加入草稿。近期确认的选点可从同一标签页的草稿或已发送消息中点**定位**，核对后回到原对话。确认记录过期时仍可读原文。
+
 ### 内置技能库
 
-智能体可以按需调用 **经过验证的领域方法学** —— 无需任何配置。内置技能以 `@brainpilot/skills`
-内容包形式提供，通过 **Pi 原生的 skill 流水线** 加载（独立于 MCP）：每个技能的 `name` +
-`description` 会被放进智能体的系统提示，完整的 `SKILL.md` 正文按需读取（渐进式披露）。智能体也可
-以用 `/skill:<name>` 强制加载某个技能。
+内置技能由 `@brainpilot/skills` 提供。Pi 按会话设置载入基础技能，专业技能可通过 `skill_search` 按需查找。请在当前对话的**资源**里核对可用范围。
 
 技能来源：
 
@@ -276,11 +279,12 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 - [nature-skills](https://github.com/Yuan1z0825/nature-skills)，从 Nature 系列方法中提炼的技能
 - [Google science skills](https://github.com/google-deepmind/science-skills)，整合了 AlphaGenome、AFDB、UniProt 及 30 余种数据库与工具经验的技能
 - [MNE-Python](https://github.com/mne-tools/mne-python)、[pycortex](https://github.com/gallantlab/pycortex)、[DeepLabCut](https://github.com/DeepLabCut/DeepLabCut)、[fMRIPrep](https://github.com/nipreps/fmriprep)、[netneurotools](https://github.com/netneurolab/netneurotools) 与 [SpikeInterface](https://github.com/SpikeInterface/spikeinterface)，用 `repo-to-skill` 集成（见下文）
-- [Brain Atlas](https://github.com/cYoren/brain-atlas)，已发表脑图谱的交互式 3D 地图集，封装为 `brain-atlas-guide` 技能
+- [Brain Atlas](https://github.com/cYoren/brain-atlas)，已发表脑图谱的交互式 3D 地图集，封装为 `brain-atlas-guide` 技能，由 Gustavo Marcelino（MedHub）[贡献原稿](https://github.com/NeuroAIHub/BrainPilot/pull/606)。可按主题查找公开脑图，核对图源、统计量和论文。仅供研究与教学。
+- `cognitive-map-evidence` 关联 [NeuroVault](https://neurovault.org/) 任务图、[Schaefer 功能分区](https://doi.org/10.1093/cercor/bhx179)和 [Neurosynth](https://neurosynth.org/) 文献词项。任务条件间的对比、参考网络与文献中的坐标汇聚各有含义。
 
 - **目录结构** —— `packages/skills/skills/`，两级目录树 `<category>/<skill-name>/SKILL.md`（可选 `references/` 存放可下钻的细节）。
-- **部署时** —— **物化到你的数据目录** `<data-dir>/bp_template/skills/`，一份可编辑的副本；已存在的技能永不会被覆盖。
-- **当前规模** —— 73 个内置技能，覆盖 7 个主流研究领域。
+- **部署时** —— 基础技能复制到 `<data-dir>/bp_template/skills/`，专业技能复制到 `<data-dir>/bp_template/skills-router/`，保留已有文件。
+- **当前规模** —— 按名称去重后有 74 个内置技能，跨分类共 76 项，覆盖 7 个主流研究领域。
 - **覆盖领域** —— 细胞、分子、遗传与药理；认知与行为；基础方法与基础设施；人类神经影像与电生理；计算建模与理论；文献与报告工具；临床与应用研究。
 
 <details>
@@ -302,7 +306,7 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 | `10_Clinical_Neuropsychology` | 损伤-症状映射、量表选择 |
 | `11_Developmental_Cognition` | 婴儿注视时长实验设计 |
 | `12_Social_Cognition` | 心理理论任务选择 |
-| `13_Visualization` | Nature 风格图表创作、图表设计与 Brain Atlas 3D 地图渲染 |
+| `13_Visualization` | Nature 风格图表创作、图表设计与 Brain Atlas 公开脑图查询 |
 | `14_Writing` | Markdown 报告写作 |
 | `15_Others` | 神经影像功效/样本量指南 |
 | `16_Animal_Behavior` | 动物姿态估计与行为分析 |
@@ -326,15 +330,12 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
    ---
    ```
 
-   `description` 字段会被放进每个智能体的系统提示，是模型判断技能是否相关的依据 —— 让它富含关键
-   词、足够具体。（`name` + `description` 必填；没有 description 的技能不会被加载。）
+   `name` 和 `description` 必填。用具体的研究问题和常用术语描述用途，便于通过关键词找到专业技能。
 
-2.（可选）在 `references/` 下添加参考文件以提供更深入的细节（参数表、API 文档、范例）。智能体用
-   它的 `read` 工具按需读取 —— 渐进式披露让系统提示保持精简，可下钻材料随时可取。
+2.（可选）把参数表、接口说明和示例放入 `references/`。在会话允许的范围内，可用 `skill_search` 的 `browse` 模式按需查看专业技能的参考文件。
 
-3. 构建并重启：`npm run build -w packages/skills`，然后重启运行时。新技能会在下次启动时被物化到
-   `<data-dir>/bp_template/skills/`（已存在的文件不会被覆盖）。你也可以直接把技能丢进
-   `<data-dir>/bp_template/skills/`，无需重新构建该包。
+3. 执行 `npm run build -w packages/skills`，然后重启运行时。启动时，`01_Meta-Skills` 下的技能复制到
+   `<data-dir>/bp_template/skills/`，其他分类复制到 `<data-dir>/bp_template/skills-router/`。只补缺失文件，保留已有内容。
 
 **质量准则：** 技能编码的是经过验证的领域方法学 —— 每个数值参数都需要引用；`SKILL.md` 控制在
 500 行以内；原始参考材料放 `references/` 而非内联。完整的贡献流程见 `contribute-skills-via-pr`
@@ -343,8 +344,8 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 ### 构建你自己的技能库
 
-你可以把论文、代码库、实验室 protocol 和可复用分析流程转换成标准 `SKILL.md`，放到
-`<data-dir>/bp_template/skills/`，逐步构建自己的方法学技能库。BrainPilot 支持 paper-to-skill、
+你可以把论文、代码库、实验室 protocol 和可复用分析流程转换成标准 `SKILL.md`，按用途放到
+`<data-dir>/bp_template/skills/`（基础技能）或 `<data-dir>/bp_template/skills-router/`（专业技能）。BrainPilot 支持 paper-to-skill、
 repo-to-skill、批量提取流水线和公开技能合集。
 
 完整流程和示例见

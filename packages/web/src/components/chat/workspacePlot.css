@@ -21,16 +21,33 @@
   outline-offset: 2px;
 }
 
-.workspace-plot__image {
-  display: block;
-  max-width: 100%;
-  height: auto;
+.workspace-plot,
+.workspace-plot.workspace-plot--loading,
+.workspace-plot.workspace-plot--error {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: top;
+  width: min(100%, 680px);
+  height: clamp(190px, 36vh, 380px);
 }
-
-.message-card__content .workspace-plot__image {
-  max-height: min(54vh, max(240px, calc(100dvh - 370px)));
-  width: auto;
+.workspace-plot .workspace-plot__image {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+}
+.workspace-plot .workspace-plot__image[hidden] { display: none; }
+.workspace-plot__pending {
+  display: grid;
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  width: 100%;
+  gap: 8px;
+  text-align: center;
+  padding: 8px;
 }
 
 .workspace-plot__overlay {

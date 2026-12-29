@@ -13,6 +13,19 @@
  */
 import { RUNTIME_ROUTES, type RuntimeRouteName } from "@brainpilot/protocol";
 
+// A separate namespace makes an old runtime reject attachment handoff instead
+// of interpreting an unknown flag as ordinary session creation.
+const routes = {
+  ...RUNTIME_ROUTES,
+  probeDraftSession: { method: "GET", path: "/sessions/draft/start" },
+  startDraftSession: { method: "POST", path: "/sessions/draft/start" },
+  checkDraft: { method: "POST", path: "/sessions/draft/check" },
+  removeDraft: { method: "POST", path: "/sessions/draft/remove" },
+  probeDraftFiles: { method: "GET", path: "/sessions/:id/files/drafts/status" },
+  uploadDraft: { method: "POST", path: "/sessions/:id/files/drafts/:receipt" },
+} as const;
+export type ForwardRoute = RuntimeRouteName | keyof typeof routes;
+
 export interface RuntimeClientOptions {
   /** Runtime base URL, e.g. http://127.0.0.1:8081. No trailing slash. */
   baseUrl: string;
@@ -58,8 +71,8 @@ export class RuntimeClient {
   }
 
   /** Resolve a route name to a concrete URL. */
-  urlFor(route: RuntimeRouteName, params?: Record<string, string>, query?: string): string {
-    const def = RUNTIME_ROUTES[route];
+  urlFor(route: ForwardRoute, params?: Record<string, string>, query?: string): string {
+    const def = routes[route];
     const path = buildPath(def.path, params);
     return `${this.baseUrl}${path}${query ? `?${query}` : ""}`;
   }
@@ -68,8 +81,8 @@ export class RuntimeClient {
    * Forward a REST call to the runtime and return the raw `Response`. The body
    * is NOT parsed or validated here (修正4); callers stream/relay it as-is.
    */
-  async forward(route: RuntimeRouteName, opts: ForwardOptions = {}): Promise<Response> {
-    const def = RUNTIME_ROUTES[route];
+  async forward(route: ForwardRoute, opts: ForwardOptions = {}): Promise<Response> {
+    const def = routes[route];
     const url = this.urlFor(route, opts.params, opts.query);
     const init: RequestInit = {
       method: def.method,

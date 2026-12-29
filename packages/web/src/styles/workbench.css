@@ -191,7 +191,6 @@
 .sidebar .conversation-item.is-active,
 .sidebar__sessions-popover .conversation-item.is-active {
   background: var(--color-accent-soft);
-  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .sidebar .conversation-row,
@@ -227,12 +226,13 @@
 .sidebar .conversation-item.is-active .conversation-row,
 .sidebar__sessions-popover .conversation-item.is-active .conversation-row {
   color: var(--color-text);
-  font-weight: 550;
+  font-weight: 600;
+  background: transparent;
 }
 
 .sidebar .conversation-item.is-active .conversation-row:hover,
 .sidebar__sessions-popover .conversation-item.is-active .conversation-row:hover {
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  background: transparent;
 }
 
 /* Low-frequency row actions stay reserved but only appear on hover / focus. */
@@ -661,7 +661,6 @@
 
 .search-dialog .search-result.is-highlighted {
   background: var(--color-accent-soft);
-  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .search-dialog .search-result__text {
@@ -1003,3 +1002,12 @@
   white-space: normal;
   overflow-wrap: break-word;
 }
+
+.onboarding-quick { display: flex; align-items: center; gap: 4px; color: var(--color-text-muted); }
+.onboarding-quick button {
+  display: inline-flex; align-items: center; border: 0; background: transparent;
+  color: inherit; padding: 5px; font-size: 13px; line-height: 1.4;
+  border-radius: var(--radius-sm);
+}
+.onboarding-quick button:hover { background: var(--color-hover); color: var(--color-text); }
+.onboarding-quick button:focus-visible { outline: 2px solid var(--color-accent); }

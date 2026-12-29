@@ -1,3 +1,4 @@
+import { draftTickets, sameTicket, type DraftAttachment } from "./draftTickets";
 import {
   AgentStatus,
   FileContent,
@@ -96,11 +97,17 @@ export interface SkillCatalogEntry {
   id: string;
   name: string;
   description: string;
+  /** Chinese description, when the backend ships one. */
+  descriptionZh?: string;
+  /** Alternate names the method answers to; searched, never displayed. */
+  aliases?: string[];
   source: "builtin" | "installed";
   category: string;
   library: "skills" | "router";
   version?: string;
   definitionHash?: string;
+  /** Set only for confirmed identical built-in trees in this pilot. */
+  contentHash?: string;
 }
 
 export interface DatasetCatalogEntry {
@@ -570,7 +577,73 @@ export interface WrapUpAgentApiResponse {
   reason?: WrapUpBusinessReason;
 }
 
+function draftPath(sandboxId:string){
+  return API_BASE+"/sandbox/"+encodeURIComponent(sandboxId)+"/files/drafts";
+}
+
+async function draftRequest<T>(path:string, payload?:unknown): Promise<T> {
+  const response=await apiFetch(path,{
+    ...(payload ? { method:"POST",headers:authHeaders(),body:JSON.stringify(payload) } : {}),
+    cache:"no-store",redirect:"error",timeoutMs:SEND_TIMEOUT_MS,
+  });
+  if (!response.ok)throw new ApiResponseError("Draft request not confirmed",response.status);
+  return handleJson<T>(response);
+}
+
+const drafts = {
+  async probe(id:string){
+    if(runtimeConfig.useMockBackend)return;
+    const probes=await Promise.all([API_BASE+"/sessions/draft/start",draftPath(id)+"/status"].map(
+      path=>draftRequest<{version:number;isolatedDrafts:boolean}>(path)));
+    if (!probes.every(x=>x?.version===1 && x.isolatedDrafts===true))throw new Error("Draft mode unavailable");
+  },
+  async check(attachments:DraftAttachment[]){
+    const x=await draftRequest<{version:number;matched:boolean}>(API_BASE+"/sessions/draft/check",{version:1,attachments});
+    if(x?.version!==1 || x.matched!==true)throw new Error("Draft receipt not confirmed");
+  },
+  async remove(attachment:DraftAttachment){
+    const x=await draftRequest<{version:number;removed:boolean}>(API_BASE+"/sessions/draft/remove",{version:1,attachment,confirmed:true});
+    if(x?.version!==1 || x.removed!==true)throw new Error("Draft removal not confirmed");
+  },
+  async upload(sandboxId:string, file:File, opts:UploadFileOptions):Promise<DraftAttachment>{
+    await drafts.probe(sandboxId);
+    if(opts.signal?.aborted)throw new DOMException("Upload aborted","AbortError");
+    const data:DraftAttachment={name:file.name,size:file.size,receipt:crypto.randomUUID()};
+    const raw=file.size>=RAW_UPLOAD_THRESHOLD_BYTES;
+    const response=await xhrUploadJson<unknown>({
+      url:draftPath(sandboxId)+"/"+data.receipt+(raw ? "?name="+encodeURIComponent(file.name):""),
+      headers:{"content-type":raw?"application/octet-stream":"application/json"},
+      body:raw ? file : JSON.stringify({name:data.name,contentBase64:await blobToBase64(file)}),
+      onProgress:opts.onProgress,signal:opts.signal,
+    });
+    if(!sameTicket(data,response))throw new Error("Draft receipt not confirmed");
+    return data;
+  },
+  async start(sandboxId:string,parameters:object,attachments:DraftAttachment[],zh:boolean):Promise<Session>{
+    const retry=zh?"未确认创建结果。请检查对话列表，再以原内容重试。":"Creation unconfirmed. Check your conversations, then retry the original message.";
+    const conflict=zh?"草稿与暂存内容不一致。请核对附件和对话列表，未发出消息。":"The staged draft changed. Check your attachments and conversations. No message sent.";
+    try{
+      await draftTickets.ready();
+      await drafts.probe(sandboxId);
+      if(attachments.length && !draftTickets.pending())await drafts.check(attachments);
+      const body={version:1,...parameters,attachments,confirmed:true};
+      const draftId=await draftTickets.attempt(body);
+      if(!draftId)throw new Error(retry);
+      const x=await draftRequest<{id:string;session:Parameters<typeof normalizeSession>[0]}>(API_BASE+"/sessions/draft/start",{...body,draftId});
+      if(x?.id!==draftId || x.session?.id!==draftId)throw new Error(retry);
+      return normalizeSession(x.session);
+    }catch(e){
+      if(e instanceof ApiResponseError && [400,404,409,413].includes(e.status)){
+        draftTickets.finish();
+        throw new Error(conflict);
+      }
+      throw new Error(retry);
+    }
+  },
+};
+
 export const api = {
+  drafts,
   async getVersion(): Promise<{ version: string }> {
     if (runtimeConfig.useMockBackend) {
       return mockBackend.version();
@@ -851,24 +924,26 @@ export const api = {
 
     async create(
       title = "New research session",
-      opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {},
+      opts: { draft?:{sandboxId:string;attachments:DraftAttachment[];zh:boolean}; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {},
     ): Promise<Session> {
       if (runtimeConfig.useMockBackend) {
         return mockBackend.createSession(title, opts.resources);
       }
-      const raw = await handleJson<unknown>(
-        await apiFetch(`${API_BASE}/sessions`, {
-          method: "POST",
-          headers: authHeaders(),
-          timeoutMs: SEND_TIMEOUT_MS,
-          body: JSON.stringify({
+      const parameters={
             title,
             ...(opts.providerId ? { providerId: opts.providerId } : {}),
             ...(opts.modelId ? { modelId: opts.modelId } : {}),
             ...(opts.domainResources ? { domainResources: opts.domainResources } : {}),
             ...(opts.resources ? { resources: opts.resources } : {}),
             ...(opts.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
-          }),
+      };
+      if(opts.draft)return drafts.start(opts.draft.sandboxId,parameters,opts.draft.attachments,opts.draft.zh);
+      const raw = await handleJson<unknown>(
+        await apiFetch(`${API_BASE}/sessions`, {
+          method: "POST",
+          headers: authHeaders(),
+          timeoutMs: SEND_TIMEOUT_MS,
+          body: JSON.stringify(parameters),
         }),
       );
       // The runtime's POST /sessions returns the envelope `{ id, session }`

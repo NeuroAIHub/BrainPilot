@@ -1,3 +1,4 @@
+import {draftTickets, type DraftAttachment} from "../utils/draftTickets";
 import { internalReviewer, olderProgress, type ResearchProgress } from "../contracts/researchProgress";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 // TODO(dead-code): SessionEventEntry removed with pre-AG-UI polling protocol.
@@ -208,7 +209,7 @@ interface SessionContextValue {
   /** Reports whether Pi accepted the message and whether it entered the
    * in-flight follow-up queue. The composer keeps queued messages above the
    * input until their user-message SSE event confirms actual injection. */
-  sendPrompt: (content: string, opts?: { plainFollowUp?: boolean; reviewed?: ReviewedSend; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; recoveryStored?: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
+  sendPrompt: (content: string, opts?: { draftItems?:DraftAttachment[]; draftZh?:boolean; plainFollowUp?: boolean; reviewed?: ReviewedSend; citationTitle?:string; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel }) => Promise<{ ok: boolean; recoveryStored?: boolean; queued?: boolean; messageId?: string; sessionId?: string }>;
   interruptCurrent: () => Promise<void>;
   interruptSubagent: (childId: string) => Promise<boolean>;
   interruptTool: (toolCallId: string) => Promise<void>;
@@ -866,6 +867,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // it still belongs to the last run/action.
     try {
       const nextSessions = await api.sessions.list();
+      // Hydrate tab-local attachment metadata before deciding whether to restore
+      // an attachment-only draft. Unsupported browsers can still use old chats.
+      await draftTickets.bind(user?.id ?? "").catch(()=>undefined);
       // A newer list request (or a sign-out reset) started while this one was in
       // flight: its outcome wins, so drop this reply entirely.
       if (sessionsRequestSeqRef.current !== seq) return;
@@ -880,7 +884,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         currentSessionId: currentSessionIdRef.current,
         isDraft: isDraftRef.current,
         hasRecoverableDraft:
-          draftStore.has(DRAFT_SESSION_ID) || attachmentStore.has(DRAFT_SESSION_ID),
+          draftStore.has(DRAFT_SESSION_ID) || attachmentStore.has(DRAFT_SESSION_ID) || draftTickets.files().length>0,
       });
       setIsDraft(resolved.isDraft);
       setCurrentSessionId(resolved.sessionId);
@@ -898,7 +902,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       if (sessionsRequestSeqRef.current === seq) setIsLoading(false);
     }
-  }, [isAuthReady, setCurrentSessionId]);
+  }, [isAuthReady, setCurrentSessionId, user?.id]);
 
   useEffect(() => {
     void refreshSessions();
@@ -1124,7 +1128,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [disconnectSession, taskDelivery]);
 
   const createSession = useCallback(
-    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}, beforeSelect?: (session:Session)=>boolean) => {
+    async (title = "New research session", opts: { providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}, beforeSelect?: (session:Session)=>boolean, attachments:DraftAttachment[]=[], zh=true) => {
       if (!currentSandbox || currentSandbox.status !== "running") {
         setError(tg("ctx.session.startSandbox"));
         return null;
@@ -1134,8 +1138,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null);
       setAgentDirError(null);
       try {
-        const session = await api.sessions.create(title, opts);
+        const session = await api.sessions.create(title, {...opts, draft:{sandboxId:currentSandbox.id,attachments,zh}});
         if (beforeSelect && !beforeSelect(session)) return null;
+        draftTickets.finish();
+        for(const file of attachments)draftTickets.forget(file);
         setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
         setIsDraft(false);
         setCurrentSessionId(session.id);
@@ -1178,7 +1184,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ]);
 
   const sendPrompt = useCallback(
-    async (content: string, opts: { plainFollowUp?: boolean; reviewed?: ReviewedSend; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
+    async (content: string, opts: { draftItems?:DraftAttachment[]; draftZh?:boolean; plainFollowUp?: boolean; reviewed?: ReviewedSend; citationTitle?:string; providerId?: string; modelId?: string; domainResources?: DomainResources; resources?: SessionResources; thinkingLevel?: ThinkingLevel } = {}) => {
       const trimmed = content.trim();
       let targetSessionId = currentSession?.id;
       let attempt: { uuid: string; timestamp: string; content: string; recordedAt: number; delivered?: boolean } | undefined;
@@ -1204,9 +1210,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         // The title uses the handwritten question only. No selection or local
         // handle is serialized into session metadata.
-        const {reviewed,plainFollowUp,...nativeOptions}=opts;
-        const session = currentSession ?? (await createSession(deriveSessionTitle(reviewed?.question ?? trimmed), nativeOptions,
-          reviewed ? created => !currentSessionIdRef.current && reviewed.promote(created) : undefined));
+        const {reviewed,plainFollowUp,draftItems,draftZh,citationTitle,...nativeOptions}=opts;
+        const session = currentSession ?? (await createSession(deriveSessionTitle(reviewed?.question ?? citationTitle ?? trimmed), nativeOptions,
+          created => !currentSessionIdRef.current && isDraftRef.current && (!reviewed || reviewed.promote(created)),draftItems,draftZh));
         if (!session) {
           return { ok: false };
         }

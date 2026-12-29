@@ -1,6 +1,8 @@
 ---
 name: "brain-connectivity-modeler"
 description: "Advises on functional/effective connectivity methods: PPI, DCM, Granger causality, graph theory"
+description_zh: "按脑区名称对齐连接矩阵，比较同一对脑区的数值和变化幅度。"
+aliases: ["连接矩阵", "脑连接", "功能连接", "connectivity matrix", "functional connectivity"]
 domain: "cognitive-neuroscience"
 version: "1.0.0"
 authors:
@@ -23,6 +25,20 @@ review_status: "ai-generated"
 ---
 
 # Brain Connectivity Modeler
+
+## Comparing two selected connections
+
+When someone asks whether a connection got stronger, start with the selected cells, in the user's language. Work only from authorized evidence. If all you see is a selection summary, name that limit. Give a way back to the row and column in each source, using a real selection link if available. Never claim to have opened a local file or send it elsewhere.
+
+1. Match the two region names, including hemisphere, **separately** on each axis in each matrix. Check the atlas, parcellation and row-to-column convention. Respect directed edges. Reordered axes are fine. Duplicate or absent labels, changed files and missing or nonfinite values require clarification or reselection. Never substitute a neighboring cell or zero.
+2. Report A and B with their labels and units. Check the metric, scale, transform and units before subtracting. If incompatible, show the readings separately and identify the mismatch. For like-for-like signed weights, distinguish the signed change `B − A`, the change in magnitude `|B| − |A|` and any sign reversal. A difference in displayed synthetic weights describes the example alone. Do not infer significance, causality or biological change from two cells.
+3. If “stronger” is still ambiguous, ask whether the user means a more positive weight or a larger magnitude. Honor an already specified comparison. Before interpreting measurements, check acquisition, preprocessing and comparability. Follow the research planning protocol below before starting a new analysis.
+
+**Verify the source.** Look up the selected pair again after either axis is reordered. Use a different pair as a cross-check only when it is in scope. Never substitute demonstration values for a missing observation. If only one cell is visible, state which other cell is needed. Do not access another file or an external source without permission.
+
+For network analysis choices see [Liu et al., netneurotools](https://www.nature.com/articles/s41596-026-01446-7). For functional connectivity MRI specifically, [Ciric et al.](https://www.nature.com/articles/s41596-018-0065-y) discuss motion artifacts. Cite the CSV cells for the numbers and distinguish a recommended paper from a passage actually checked.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

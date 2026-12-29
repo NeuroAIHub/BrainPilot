@@ -1,4 +1,5 @@
-import { memo, useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { LoadingShape } from "../LoadingShape";
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { ExternalLink, Image as ImageIcon } from "lucide-react";
 import { api } from "../../utils/api";
 import { useT } from "../../i18n/useT";
@@ -16,6 +17,14 @@ function WorkspacePlotImpl({ path, alt, sessionId, onOpenWorkspaceFile }: Worksp
   const t = useT();
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [attempt, retry] = useState(0);
+  const ownedUrl = useRef<string | null>(null);
+  function release(url:string | null) {
+    if (!url || ownedUrl.current !== url) return;
+    ownedUrl.current = null;
+    URL.revokeObjectURL(url);
+  }
 
   // One request per (session, path). `disposed` guards against a late result
   // for A landing after the row switched to B, and the object URL is revoked
@@ -25,11 +34,13 @@ function WorkspacePlotImpl({ path, alt, sessionId, onOpenWorkspaceFile }: Worksp
     let objectUrl: string | null = null;
     setBlobUrl(null);
     setFailed(false);
+    setReady(false);
 
     api.sandbox.readRawFile(sessionId, path).then(
       (blob) => {
         if (disposed) return;
         objectUrl = URL.createObjectURL(blob);
+        ownedUrl.current = objectUrl;
         setBlobUrl(objectUrl);
       },
       () => {
@@ -40,12 +51,15 @@ function WorkspacePlotImpl({ path, alt, sessionId, onOpenWorkspaceFile }: Worksp
 
     return () => {
       disposed = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      release(objectUrl);
     };
-  }, [path, sessionId]);
+  }, [path, sessionId, attempt]);
 
   const displayName = alt || path;
-  const open = () => onOpenWorkspaceFile?.({ path });
+  const open = () => {
+    if (onOpenWorkspaceFile) onOpenWorkspaceFile({path});
+    else if (failed) retry(n => n+1);
+  };
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     // Keep the click from reaching a surrounding Markdown link, which would
     // open the same file twice.
@@ -60,7 +74,7 @@ function WorkspacePlotImpl({ path, alt, sessionId, onOpenWorkspaceFile }: Worksp
       open();
     }
   };
-  const interactive = onOpenWorkspaceFile
+  const interactive = onOpenWorkspaceFile || failed
     ? {
         role: "button" as const,
         tabIndex: 0,
@@ -73,46 +87,49 @@ function WorkspacePlotImpl({ path, alt, sessionId, onOpenWorkspaceFile }: Worksp
     return (
       <span
         className="workspace-plot workspace-plot--error"
-        aria-label={t("chat.workspacePlot.open", { name: displayName })}
+        aria-label={t(onOpenWorkspaceFile ? "chat.workspacePlot.open" : "chat.workspacePlot.retry", { name: displayName })}
         {...interactive}
       >
         <ImageIcon size={16} aria-hidden="true" />
-        <span className="workspace-plot__label">{displayName}</span>
-        <ExternalLink size={12} aria-hidden="true" />
-      </span>
-    );
-  }
-
-  if (!blobUrl) {
-    return (
-      <span className="workspace-plot workspace-plot--loading">
-        <ImageIcon size={16} aria-hidden="true" />
-        <span className="workspace-plot__label">{displayName}</span>
+        <span className="workspace-plot__label">
+          {t("files.preview.imageLoadError")} · {t(onOpenWorkspaceFile ? "chat.workspacePlot.open" : "chat.workspacePlot.retry", { name: displayName })}
+        </span>
+        {onOpenWorkspaceFile && <ExternalLink size={12} aria-hidden="true" />}
       </span>
     );
   }
 
   return (
     <span
-      className="workspace-plot"
-      aria-label={t("chat.workspacePlot.view", { name: displayName })}
-      {...interactive}
+      className={ready ? "workspace-plot" : "workspace-plot workspace-plot--loading"}
+      aria-label={ready ? t("chat.workspacePlot.view", { name: displayName }) : undefined}
+      {...(ready ? interactive : {})}
     >
-      <img
+      {!ready && <span className="workspace-plot__pending" role="status">
+        <LoadingShape kind="image" />
+        <span className="workspace-plot__label">{t("files.preview.loadingImage")}</span>
+      </span>}
+      {blobUrl && <img
+        hidden={!ready}
+        onLoad={() => setReady(true)}
         src={blobUrl}
         alt={displayName}
         className="workspace-plot__image"
         onError={() => {
-          if (blobUrl) URL.revokeObjectURL(blobUrl);
+          release(blobUrl);
           setBlobUrl(null);
+          setReady(false);
           setFailed(true);
         }}
-      />
-      <span className="workspace-plot__overlay" aria-hidden="true">
+      />}
+      {ready && onOpenWorkspaceFile && <span className="workspace-plot__overlay" aria-hidden="true">
         <ExternalLink size={14} aria-hidden="true" />
-      </span>
+      </span>}
     </span>
   );
 }
 
-export const WorkspacePlot = memo(WorkspacePlotImpl);
+// Never reuse a decoded image across distinct files or chats, even for one paint.
+export const WorkspacePlot = memo(function WorkspacePlot(props:WorkspacePlotProps) {
+  return <WorkspacePlotImpl key={JSON.stringify([props.sessionId, props.path])} {...props}/>;
+});

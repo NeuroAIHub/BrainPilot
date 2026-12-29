@@ -1,6 +1,8 @@
 ---
 name: "erp-analysis"
 description: "Domain-validated pipeline and parameter guidance for event-related potential analysis, from preprocessing through statistical testing"
+description_zh: "比较刺激前后或按键前后的脑电，区分单次波形与多次平均的事件相关电位。"
+aliases: ["事件相关电位", "事件前后", "刺激前后", "按键前后", "ERP", "event-related potential"]
 domain: "cognitive-neuroscience"
 version: "1.0.0"
 papers:
@@ -15,6 +17,18 @@ review_status: "ai-generated"
 ---
 
 # ERP Data Analysis
+
+## What happened before and after the event?
+
+Start with the evidence the user shared. A request to compare two windows may concern a single trial, oscillatory power or an average. Use an event-related potential for a time-locked voltage average. Do not silently convert a power question into an ERP.
+
+1. Use the specified alignment if clear. When both a stimulus and a response are plausible, ask which should be time zero. If the protocol and a paper disagree, explain the consequence and let the user decide. Event times need a label, unit and reference clock. If missing, ask for those details or offer a labeled manual comparison. Eyes open and eyes closed alone do not mark stimulus onset.
+2. Return the event identity, original time, channel, units and both intervals. For each reading, identify the statistic, baseline treatment and whether it came from a single trial or an average over a stated number of retained trials. Give a way back to the actual waveform or selection. Do not infer a value from an event list or assume permission to access a raw file.
+3. As a timing check, suppose a stimulus occurs at 2.0 s and a button press at 2.4 s. The same sample at 2.1 s is +100 ms relative to the stimulus and −300 ms relative to the press. These times illustrate alignment only. Confirm an analysis plan before computing new averages or tests.
+
+See [MNE’s ERP tutorial](https://mne.tools/stable/auto_tutorials/evoked/30_eeg_erp.html), “Evoked responses: epoching and averaging”, for example event codes, trial selection and averaging. Its example parameters are not defaults for the user's study.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

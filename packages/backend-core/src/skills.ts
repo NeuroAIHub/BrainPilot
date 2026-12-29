@@ -10,6 +10,8 @@
  * so the category is enough to label a row "已安装" without a second registry
  * read. The id is the category/name pair the runtime uses to scope a session.
  */
+import { createHash } from "node:crypto";
+import { readSkillView } from "@brainpilot/runtime";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -19,6 +21,11 @@ export interface SkillCatalogEntry {
   id: string;
   name: string;
   description: string;
+  descriptionZh?: string;
+  aliases?: string[];
+  version?: string;
+  definitionHash?: string;
+  contentHash?: string;
   source: SkillCatalogSource;
   category: string;
   library: "skills" | "router";
@@ -54,6 +61,19 @@ function frontmatterField(text: string, field: string): string | undefined {
   return undefined;
 }
 
+// Only expose portable, single-line JSON alias lists to the picker.
+// Other YAML formats continue to be handled by the runtime search tool.
+function readAliases(text: string): string[] | undefined {
+  const raw = frontmatterField(text, "aliases");
+  if (!raw) return;
+  try {
+    const values: unknown = JSON.parse(raw);
+    if (Array.isArray(values) && values.every(v => typeof v === "string")) {
+      return values.map(v => v.trim()).filter(Boolean);
+    }
+  } catch { /* optional field */ }
+}
+
 async function listDirs(path: string): Promise<string[]> {
   try {
     const entries = await readdir(path, { withFileTypes: true });
@@ -69,14 +89,29 @@ async function readLibrary(root: string, library: SkillCatalogEntry["library"]):
     if (!SAFE_SEGMENT.test(category)) continue;
     for (const name of await listDirs(join(root, category))) {
       if (!SAFE_SEGMENT.test(name)) continue;
+      const id = `${category}/${name}`;
       let text: string;
+      let contentHash: string | undefined;
       try {
-        text = await readFile(join(root, category, name, "SKILL.md"), "utf8");
+        if (library === "router") {
+          ({ text, contentHash } = await readSkillView(root, id));
+        } else {
+          text = await readFile(join(root, category, name, "SKILL.md"), "utf8");
+        }
       } catch {
         continue;
       }
+      const version = frontmatterField(text, "version");
+      const descriptionZh = frontmatterField(text, "description_zh");
+      const aliases = readAliases(text);
       out.push({
-        id: `${category}/${name}`,
+        id,
+        ...(version && /^\d+(?:\.\d+){0,2}$/.test(version) ? { version } : {}),
+        ...(descriptionZh && { descriptionZh }),
+        ...(aliases?.length && { aliases }),
+        ...(contentHash && { contentHash }),
+        ...(!category.startsWith("99_Marketplace_") &&
+          { definitionHash: createHash("sha256").update(text).digest("hex") }),
         name: frontmatterField(text, "name") ?? name,
         description: frontmatterField(text, "description") ?? "没有说明。",
         source: category.startsWith("99_Marketplace_") ? "installed" : "builtin",
@@ -99,6 +134,16 @@ export async function listSkillCatalog(dataDir: string): Promise<SkillCatalogEnt
   // by default, so the picker should describe that copy.
   for (const entry of [...alwaysOn, ...router]) {
     if (!byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  const counts = new Map<string, number>();
+  for (const entry of byId.values()) {
+    if (entry.source === "builtin") counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
+  }
+  for (const entry of byId.values()) {
+    if ((counts.get(entry.name) ?? 0) < 2) {
+      delete entry.definitionHash;
+      delete entry.contentHash;
+    }
   }
   return [...byId.values()].sort((left, right) =>
     left.source !== right.source

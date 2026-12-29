@@ -1,3 +1,4 @@
+import type { AtlasCitation } from "../components/chat/atlasCitationState";
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
@@ -46,7 +47,39 @@ function readPersistedDrafts(storage: Pick<Storage, "getItem"> | null): Map<stri
   }
 }
 
+const NO_CITATIONS: readonly AtlasCitation[] = [];
+
 export class DraftStore {
+  // A receipt can only fold an exact suffix. The original text is still
+  // the persisted draft and the only submission payload.
+  private onCitationChange?: (scope:string, raw:string, cards:readonly AtlasCitation[])=>void;
+  private revisions=new Map<string,number>();
+
+  revision(scope:string){ return this.revisions.get(scope)??0; }
+
+  observeCitations(fn:(scope:string,raw:string,cards:readonly AtlasCitation[])=>void){
+    this.onCitationChange=fn;
+    return ()=>{if(this.onCitationChange===fn)this.onCitationChange=undefined;};
+  }
+
+  restoreCitations(scope:string,raw:string,revision:number,cards:readonly AtlasCitation[]){
+    if(!cards.length || this.get(scope)!==raw || this.revision(scope)!==revision || this.getCitations(scope).length)return;
+    this.citations.set(scope,cards);
+    this.listeners.get(scope)?.forEach(fn=>fn());
+  }
+
+  private citations = new Map<string, readonly AtlasCitation[]>();
+
+  getCitations(scope: string): readonly AtlasCitation[] {
+    return this.citations.get(scope) ?? NO_CITATIONS;
+  }
+
+  revealCitations(): void {
+    const changed = Array.from(this.citations.keys());
+    this.citations.clear();
+    for (const scope of changed) this.listeners.get(scope)?.forEach(fn => fn());
+  }
+
   private drafts: Map<string, string>;
   private listeners = new Map<string, Set<() => void>>();
 
@@ -72,8 +105,17 @@ export class DraftStore {
   }
 
   set(sessionId: string, value: string): void {
+    this.setWithCitations(sessionId, value, NO_CITATIONS);
+  }
+
+  setWithCitations(sessionId: string, value: string, cards: readonly AtlasCitation[]): void {
+    this.revisions.set(sessionId,this.revision(sessionId)+1);
+    const previous = this.getCitations(sessionId);
+    if (value && cards.length) this.citations.set(sessionId, cards);
+    else this.citations.delete(sessionId);
+    this.onCitationChange?.(sessionId,value,this.getCitations(sessionId));
     if (this.drafts.get(sessionId) === value) {
-      // Skip notify on no-op writes so React doesn't schedule needless work.
+      if (previous !== this.getCitations(sessionId)) this.listeners.get(sessionId)?.forEach(fn => fn());
       return;
     }
     if (value.length > 0) this.drafts.set(sessionId, value);
@@ -109,6 +151,9 @@ export class DraftStore {
   }
 
   delete(sessionId: string): void {
+    this.revisions.set(sessionId,this.revision(sessionId)+1);
+    this.onCitationChange?.(sessionId,"",NO_CITATIONS);
+    this.citations.delete(sessionId);
     this.drafts.delete(sessionId);
     this.persist();
     // Also clear workspace references when deleting a draft scope
@@ -162,4 +207,11 @@ export function useDraft(sessionId: string | null): [string, (value: string) => 
   );
 
   return [draft, setDraft];
+}
+
+export function useDraftCitations(scope: string | null): readonly AtlasCitation[] {
+  const subscribe = useCallback((fn: () => void) =>
+    scope ? draftStore.subscribe(scope, fn) : NOOP_UNSUBSCRIBE, [scope]);
+  const read = useCallback(() => scope ? draftStore.getCitations(scope) : NO_CITATIONS, [scope]);
+  return useSyncExternalStore(subscribe, read, () => NO_CITATIONS);
 }

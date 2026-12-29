@@ -40,6 +40,17 @@ export function OnboardingCard({
     ({ index }) => steps[index] !== true,
   );
   if (visible.length === 0) return null;
+  if (visible.length === 1 && visible[0]!.step.action === "focus") {
+    return (
+      <section className="onboarding-quick" data-testid="onboarding-card" aria-label={t("chat.onboarding.title")}>
+        <button type="button" onClick={onFocusComposer}>{t("chat.onboarding.step.start")}</button>
+        <button type="button" data-testid="onboarding-dismiss" onClick={onDismiss}
+          aria-label={t("chat.onboarding.dismiss")} title={t("chat.onboarding.dismiss")}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section

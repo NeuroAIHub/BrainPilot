@@ -24,7 +24,9 @@ import {
   resolveSessionModel,
   type PiProviderSdk,
 } from "./pi-provider.js";
+import { independentReviewOrder } from "./extensions/independent-review-order.js";
 import { makeTraceReminderExt } from "./extensions/trace-reminder.js";
+import { methodReferenceExtensions } from "./extensions/method-reference.js";
 import { makeAgentStatusExt } from "./extensions/agent-status.js";
 import { makeTaskContextExt } from "./extensions/task-context.js";
 import { makeRouterSkillGuardExt } from "./extensions/router-skill-guard.js";
@@ -170,11 +172,19 @@ export const realAgentFactory: AgentSessionFactory = async (params) => {
       claimTaskReminder: params.claimTaskReminder,
     }));
   }
+  // Observe the actual input before status/task hooks add their own context.
+  if (params.agentName === "principal" && params.role === "principal" && params.renderMethodReference
+      && !params.blockRouterSkills && params.allowedToolNames.includes("skill_search")) {
+    extensionFactories.push(...methodReferenceExtensions(params.renderMethodReference, params.managedPathRoots));
+  }
   if (params.renderAgentStatus) {
     extensionFactories.push(makeAgentStatusExt({ renderStatus: params.renderAgentStatus }));
   }
   if (params.renderTaskContext) {
     extensionFactories.push(makeTaskContextExt({ renderTasks: params.renderTaskContext }));
+  }
+  if (params.agentName === "principal" && params.role === "principal") {
+    extensionFactories.push(independentReviewOrder);
   }
   if (params.principalWorkflowGuard) {
     extensionFactories.push(makePrincipalWorkflowGuardExt(params.principalWorkflowGuard));

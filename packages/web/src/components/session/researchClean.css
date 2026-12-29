@@ -498,3 +498,10 @@
     margin-right: 8px;
   }
 }
+
+.trace-panel .trace-return-chat {
+  display:inline-flex;align-self:flex-start;align-items:center;
+  min-height:30px;background:transparent;border:0;border-radius:var(--radius-sm);
+  padding:4px 6px;color:var(--color-accent-strong);font:inherit;font-size:13px;cursor:pointer;
+}
+.trace-panel .trace-return-chat:hover {background:var(--color-hover);}

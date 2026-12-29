@@ -27,7 +27,7 @@ const csp="default-src 'none'; connect-src 'none'; script-src 'sha256-"+hash(js,
 const html='<!doctype html><html lang="zh-CN" translate="no"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body spellcheck="false"><div id="local-root"></div><script>'+js+'</script></body></html>';
 const doc=JSON.stringify(html);
 const digest=hash(doc);
-assert.equal(digest,'bdb928bc10d59f41f8bca4c84b67b09325c8e60c4b90b48f1cfc2788e01458f2');
+assert.equal(digest,'28670aa8cee4f806ce037bd75e940400776f56575baf426d338a78a6f065c531');
 const file='offline-'+digest.slice(0,16)+'.json';
 mkdirSync(dest,{recursive:true});
 writeFileSync(path.join(dest,file),doc);

@@ -30,6 +30,7 @@ import {
 } from "@brainpilot/protocol";
 import { join } from "node:path";
 import { SessionManager, type SessionManagerOptions } from "./session-manager.js";
+import { mountDrafts } from "./draft-routes.js";
 import { ManagedPathError } from "./managed-files.js";
 import { HistoryReadError } from "./event-history.js";
 import { resolveKbPaths } from "./tools/kb/paths.js";
@@ -96,6 +97,7 @@ export function createServer(opts: SessionManagerOptions & {
   app.get("/mcp/status", async (c) => c.json(await manager.getMcpRuntimeStatus()));
 
   app.use("/sessions/:id/*", validSession);
+  mountDrafts(app, manager);
   app.use("/sse/:id", validSession);
 
   app.post("/sessions", async (c) => {

@@ -147,6 +147,11 @@ const TRACE_REMINDER = SYS(
     "Record the milestone before finishing. " + INTERNAL_ONLY +
     ": <!--NO-RENDER-->trace reminder handled<!--/NO-RENDER-->.",
 );
+/** Exact host reminder only. Callers must separately establish which user
+ * input was actually admitted immediately before the current one. */
+export function isTraceReminder(text: string): boolean {
+  return text === TRACE_REMINDER;
+}
 const REPLY_REMINDER = SYS(
   "reply",
   "Act on the pending assigned task: complete_task with its exact ID, or dispatch_task if another agent must contribute. " +

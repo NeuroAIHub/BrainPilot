@@ -200,9 +200,11 @@ export function reviewInstruction(target: ReviewTarget, scope: ReviewScope): str
     paths.length
       ? "Read every listed file before PASS. Missing, unreadable or incomplete evidence requires BLOCK. Paths: " + JSON.stringify(paths)
       : "Only the exact supplied text is in scope. Do not claim verification of files, raw data or external sources.",
-    "Use complete_task with outcome final and reply consisting of exactly one JSON object. Replace example findings.",
+    "Call complete_task once with outcome final. Its reply argument is a string: serialize exactly one JSON object once.",
+    "The string must begin with { and end with }. No Markdown, surrounding explanation or second encoding.",
+    "Use exactly the five keys below. Copy scope and version verbatim. Replace the example findings.",
     JSON.stringify({ scope, version: target.version, verdict: "BLOCK", evidence: [], unchecked: ["what remains unchecked"] }),
-    "verdict must be PASS, REVISE or BLOCK. Use evidence for concrete checks and findings, unchecked for gaps. " +
+    "verdict must be PASS, REVISE or BLOCK. Use evidence for concrete checks and findings, unchecked for gaps. Both fields must each be an array of at most 16 nonempty strings (1000 characters per item). " +
     "PASS requires evidence and an empty unchecked list. Do not include verdict labels in findings.",
   ].join("\n");
 }

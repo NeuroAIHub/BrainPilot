@@ -1,0 +1,32 @@
+BrainPilot · Task contrasts and coordinate-based evidence
+Seven public NeuroVault group maps · CC0 1.0 · https://www.neurovault.org/FAQ · https://creativecommons.org/publicdomain/zero/1.0/
+BrainPilot transformed these volumes to approximate samples on the Brain Atlas fsaverage5 pial mesh using each NIfTI sform and trilinear interpolation. Units for 869461 and 869463 are assumed to be millimetres. No subject registration. The original surface licence and attributions accompany the shared mesh. For research and teaching only.
+七张图仅供浏览。以文件 sform 将标准皮层顶点映射到原体积做三线性插值，未做个人配准。缺失或未覆盖的点不计为零。869461 和 869463 空间单位按毫米估算。下列七项之外的新增条目仅提供出处，适用各自的来源条件。Neurosynth 词项链接不附数据。
+
+https://neurovault.org/images/50291/ · https://neurovault.org/collections/2621/ · t-value contrast 2-back minus 0-back
+Egli T, Coynel D, Spalek K, Fastenrath M, Freytag V, Heck A, Loos E, Auschra B, Papassotiropoulos A, de Quervain DJ, Milnik A · Identification of Two Distinct Working Memory-Related Brain Networks in Healthy Young Adults · 10.1523/ENEURO.0222-17.2018
+GenericMNI · 18447 sampled · 2037 missing
+
+https://neurovault.org/images/790833/ · https://neurovault.org/collections/13137/ · Forward vs reversed Russian speech (spmT)
+Panikratova et al. · NeuroVault 13137 · No collection DOI
+GenericMNI · 15593 sampled · 4891 missing
+
+https://neurovault.org/images/42332/ · https://neurovault.org/collections/2180/ · Rivalry Perceptual Transitions - Smooth Replay Perceptual Transitions
+Roy AV, Jamison KW, He S, Engel SA, He B · Deactivation in the posterior mid-cingulate cortex reflects perceptual transitions during binocular rivalry: Evidence from simultaneous EEG-fMRI · 10.1016/j.neuroimage.2017.02.041
+GenericMNI · 12960 sampled · 7524 missing
+
+https://neurovault.org/images/42333/ · https://neurovault.org/collections/2180/ · Rivalry SSVEP Peaks - Smooth Replay SSVEP Peaks
+Roy AV, Jamison KW, He S, Engel SA, He B · Deactivation in the posterior mid-cingulate cortex reflects perceptual transitions during binocular rivalry: Evidence from simultaneous EEG-fMRI · 10.1016/j.neuroimage.2017.02.041
+GenericMNI · 12960 sampled · 7524 missing
+
+https://neurovault.org/images/869461/ · https://neurovault.org/collections/17373/ · Prestimulus ongoing activity's influence on criterion (Fig 2B, S2A)
+Wu Y, Podvalny E, Levinson M, He BJ · Network mechanisms of ongoing brain activity’s influence on conscious visual perception · 10.1038/s41467-024-50102-9
+MNI152NLin2009cAsym · 20020 sampled · 464 missing
+
+https://neurovault.org/images/869463/ · https://neurovault.org/collections/17373/ · Prestimulus ongoing activity's influence on sensitivity(Fig 2C, S2B)
+Wu Y, Podvalny E, Levinson M, He BJ · Network mechanisms of ongoing brain activity’s influence on conscious visual perception · 10.1038/s41467-024-50102-9
+MNI152NLin2009cAsym · 20020 sampled · 464 missing
+
+https://neurovault.org/images/65133/ · https://neurovault.org/collections/3957/ · Unthresholded ALE meta-analysis: mathematical problem solving
+Bartley JE, Boeving ER, Riedel MC, Bottenhorn KL, Salo T, Eickhoff SB, Brewe E, Sutherland MT, Laird AR · Meta-analytic evidence for a core problem solving network across multiple representational domains · 10.1016/j.neubiorev.2018.06.009
+GenericMNI · 19933 sampled · 551 missing

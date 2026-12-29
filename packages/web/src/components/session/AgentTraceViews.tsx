@@ -1,7 +1,7 @@
 import { ResearchTeamProgress } from "../chat/ResearchTeamProgress";
 import { workspaceAgentName } from "../chat/agentName";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, FilterX, Maximize2, MessageSquarePlus, Network, Pause, Play, History, RefreshCw, Route, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, FilterX, Maximize2, MessageSquare, MessageSquarePlus, Network, Pause, Play, History, RefreshCw, Route, Search, SlidersHorizontal, X } from "lucide-react";
 import { TraceNode } from "../../contracts/backend";
 import { useSessions } from "../../contexts/SessionContext";
 import { useT } from "../../i18n/useT";
@@ -158,7 +158,7 @@ export function AgentsPanel() {
 export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { onSelectArtifact?: (path: string) => void; isActive?: boolean; bookmark?: TraceBookmark } = {}) {
   // #79: trace is now live — seeded + kept current by SessionContext via SSE
   // (CUSTOM:trace_node), so this panel reads it instead of polling.
-  const { currentSession, currentTrace, researchProgress, refreshTrace, workActive, messages = [], tasks, startDraftSession, setCurrentView } = useSessions();
+  const { currentSession, currentTrace, researchProgress, refreshTrace, workActive, messages = [], tasks, setCurrentView, runActive, historyLoadError, isConnected, isRefreshingMessages, isSending } = useSessions();
   const t = useT();
   const trace = currentTrace;
   const hasFailed = Boolean(currentSession) && hasLastTurnPrincipalFailure(messages);
@@ -210,9 +210,9 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
     getNodeKind(node) === "session_start" ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const formatAgent = (agent: string) =>
     agent === "host" ? t("trace.origin.system") : workspaceAgentName(agent, t);
-  const newConversation = () => {
-    startDraftSession();
+  const returnToChat = () => {
     setCurrentView("chat");
+    requestAnimationFrame(()=>document.getElementById("prompt-input")?.focus({preventScroll:true}));
   };
 
   const allNodes = trace?.nodes ?? [];
@@ -432,8 +432,8 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
           <div className="trace-empty">
             <Route size={32} aria-hidden="true" />
             <p>{t("trace.emptyNoSession")}</p>
-            <button className="trace-empty__action" onClick={newConversation} type="button">
-              <MessageSquarePlus size={16} aria-hidden="true" />
+            <button className="trace-empty__action" onClick={returnToChat} type="button">
+              <MessageSquare size={16} aria-hidden="true" />
               {t("trace.emptyAction")}
             </button>
           </div>
@@ -670,8 +670,8 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
                   emptyLabel={emptyLabel}
                   emptyAction={
                     emptyReason === "no-nodes" ? (
-                      <button className="trace-empty__action" onClick={newConversation} type="button">
-                        <MessageSquarePlus size={16} aria-hidden="true" />
+                      <button className="trace-empty__action" onClick={returnToChat} type="button">
+                        <MessageSquare size={16} aria-hidden="true" />
                         {t("trace.emptyAction")}
                       </button>
                     ) : undefined
@@ -726,6 +726,10 @@ export function TracePanel({ onSelectArtifact, isActive = true, bookmark }: { on
                   node={selectedNode}
                   nodes={allNodes}
                   graph={trace}
+                  onReturnFromStart={isActive && isConnected && !!trace && !isRefreshing && !isRefreshingMessages &&
+                    !historyLoadError && !hasFailed && !isSending && !workActive?.active && !runActive?.active &&
+                    !researchProgress && !query.trim() && !filtersAdjusted && !playbackOpen && allNodes.length===1
+                      ? returnToChat : undefined}
                   onSelectNode={handleSelectNode}
                   onSelectArtifact={onSelectArtifact}
                   formatKind={formatNodeKind}

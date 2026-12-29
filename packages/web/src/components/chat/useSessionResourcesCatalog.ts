@@ -7,7 +7,8 @@
  * one probe on open plus at most one refresh every ten seconds. A failed probe
  * is non-fatal — the saved configuration stays selectable.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { builtinSkillLabel, englishSkillPreview } from "./skillChoices";
 import type { SessionResourceCatalog, SessionResourceItem, ToolRuntimeStatus } from "./sessionResources";
 import { EMPTY_RESOURCE_CATALOG, mcpResourceItems } from "./sessionResources";
 import type { McpServerEntry } from "../../contracts/backend";
@@ -138,13 +139,17 @@ export function useSessionResourcesCatalog(
             return {
               ...current,
               errors,
-              skills: entries.map(({ id, name, description, source, version, definitionHash, category, library }) => ({
+              skills: entries.map(({ id, name, description, descriptionZh, aliases, source, version, definitionHash, contentHash, category, library }) => ({
                 id,
                 name,
                 description,
+                descriptionEn: description,
+                descriptionZh,
+                aliases,
                 source,
                 version,
                 definitionHash,
+                contentHash,
                 category,
                 library,
               })),
@@ -247,5 +252,14 @@ export function useSessionResourcesCatalog(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  return catalog;
+  // Resolve presentation at render time, including when a request started in
+  // another language. Neither a refetch nor a selection change is needed.
+  const skills = useMemo(() => catalog.skills.map(item => ({
+    ...item,
+    displayName: builtinSkillLabel(item, language) ?? item.name,
+    description: language.startsWith("zh")
+      ? item.descriptionZh || item.description
+      : englishSkillPreview(item) ?? item.description,
+  })), [catalog.skills, language]);
+  return useMemo(() => ({ ...catalog, skills }), [catalog, skills]);
 }

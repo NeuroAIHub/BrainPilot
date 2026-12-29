@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ChangeEvent, ClipboardEvent, SyntheticEvent } from "react";
-import { useDraft, draftStore } from "../../contexts/draftStore";
+import {AtlasCitationCards} from "./AtlasCitationCards";
+import {composeCitations,splitCitations,editCitation,removeCitation,type AtlasCitation} from "./atlasCitationState";
+import { useDraft, draftStore, useDraftCitations } from "../../contexts/draftStore";
 import { useT } from "../../i18n/useT";
 import { MentionPicker } from "./MentionPicker";
 import { offerClipboardImages } from "./clipboardImages";
@@ -27,7 +29,7 @@ import "./workspaceReferences.css";
 
 /**
  * D01: the placeholder no longer carries the whole `@` tutorial. The first
- * focus shows a one-time bubble instead; the persisted flag keeps it to once
+ * focus shows a one-time hint instead; the persisted flag keeps it to once
  * per browser without touching the `@` feature itself.
  */
 const MENTION_HINT_SEEN_KEY = "brainpilot.mention-hint.seen.v1";
@@ -41,6 +43,7 @@ export type MentionSources = {
 };
 
 interface ComposerInputProps {
+  zh?:boolean;
   /** Active session id; drafts are isolated per session. null disables editing. */
   sessionId: string | null;
   placeholder: string;
@@ -67,6 +70,7 @@ interface ComposerInputProps {
  * so PromptComposer never re-renders on each keystroke of an open menu.
  */
 export function ComposerInput({
+  zh=true,
   sessionId,
   placeholder,
   ariaLabel,
@@ -74,7 +78,8 @@ export function ComposerInput({
   onPasteImages,
 }: ComposerInputProps) {
   const t = useT();
-  const [draftPayload, setDraftPayload] = useDraft(sessionId);
+  const [draftPayload] = useDraft(sessionId);
+  const confirmed=useDraftCitations(sessionId);
   const [workspaceRefs, removeWorkspaceRef] = useWorkspaceReferences(sessionId);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listboxId = useId();
@@ -84,11 +89,36 @@ export function ComposerInput({
    * is split apart; on mismatch the whole payload is the body and the stored
    * references are not shown, so no user text can be hidden behind a chip.
    */
-  const { body: draftBody, matched: referencesMatch } = useMemo(
+  const { body: storedBody, matched: referencesMatch } = useMemo(
     () => splitDraftPayload(draftPayload, workspaceRefs),
     [draftPayload, workspaceRefs],
   );
   const activeReferences = referencesMatch ? workspaceRefs : NO_REFERENCES;
+  const {text:draftBody,cards}=splitCitations(storedBody,referencesMatch?confirmed:[]);
+
+  function updateText(value:string,refs:readonly WorkspaceReference[]=activeReferences){
+    if(!sessionId)return;
+    draftStore.setWithCitations(sessionId,composeDraftPayload(composeCitations(value,cards),refs),cards);
+  }
+
+  function changeCard(item:AtlasCitation,mode:"remove"|"edit"){
+    if(!sessionId||draftStore.get(sessionId)!==draftPayload||draftStore.getCitations(sessionId)!==confirmed||
+       workspaceReferenceStore.get(sessionId)!==workspaceRefs||!referencesMatch)return;
+    const next=(mode==="edit"?editCitation:removeCitation)(storedBody,cards,item);
+    if(!next)return;
+    const raw=composeDraftPayload(composeCitations(next.text,next.cards),activeReferences);
+    draftStore.setWithCitations(sessionId,raw,next.cards);
+    requestAnimationFrame(()=>{
+      const el=textareaRef.current;
+      if(!el||el.value!==next.text||draftStore.get(sessionId)!==raw)return;
+      const expanded=el.parentElement?.querySelector<HTMLButtonElement>('.atlas-citation-main[aria-expanded="true"]');
+      if(mode==="remove"&&expanded){expanded.focus();return;}
+      el.focus({preventScroll:true});
+      const end=next.text.length;
+      el.setSelectionRange(mode==="edit"?end-item.text.length:end,end);
+      autoResize();
+    });
+  }
 
   const [mention, setMention] = useState<MentionQuery | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -108,7 +138,7 @@ export function ComposerInput({
     // The composer is autofocused on the first screen, but that autofocus can
     // land after this effect (and the focus event can fire before React
     // attaches its handler). Watch briefly for the textarea becoming active so
-    // the first-focus bubble is not lost to the mount race.
+    // the inline first-focus hint is not lost to the mount race.
     let interval = 0;
     const check = () => {
       if (mentionHintSeenRef.current) {
@@ -137,7 +167,7 @@ export function ComposerInput({
     try {
       window.localStorage.setItem(MENTION_HINT_SEEN_KEY, "1");
     } catch {
-      // Storage unavailable: the bubble simply shows again next visit.
+      // Storage unavailable: the hint simply shows again next visit.
     }
   };
 
@@ -266,7 +296,7 @@ export function ComposerInput({
     const value = event.target.value;
     // The textarea only ever shows the body; the reference suffix is rebuilt
     // verbatim so typing can never duplicate or rewrite it.
-    setDraftPayload(composeDraftPayload(value, activeReferences));
+    updateText(value);
     autoResize();
     syncMentionFromCaret(value, event.target.selectionStart ?? value.length);
   };
@@ -281,7 +311,7 @@ export function ComposerInput({
     const item = items[index];
     if (!item || !item.selectable) return;
     const { text, caret } = applyMention(draftBody, mention, item.insertion);
-    setDraftPayload(composeDraftPayload(text, activeReferences));
+    updateText(text);
     setMention(null);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -310,7 +340,9 @@ export function ComposerInput({
         return;
       }
       if (event.key === "Escape") {
+        if (event.nativeEvent.isComposing || composing.current || event.nativeEvent.keyCode === 229) return;
         event.preventDefault();
+        event.stopPropagation();
         setMention(null);
         return;
       }
@@ -360,7 +392,7 @@ export function ComposerInput({
     // remaining references. Nothing is searched, replaced, trimmed or collapsed
     // in the user's text.
     const remaining = workspaceRefs.filter((ref) => ref.path !== path);
-    setDraftPayload(composeDraftPayload(draftBody, remaining));
+    updateText(draftBody,remaining);
     removeWorkspaceRef(path);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -409,6 +441,7 @@ export function ComposerInput({
           </span>
         </div>
       ) : null}
+      {cards.length>0&&<AtlasCitationCards key={sessionId} cards={cards} zh={zh} change={changeCard}/>}
       <textarea
         ref={textareaRef}
         id="prompt-input"
@@ -421,21 +454,23 @@ export function ComposerInput({
         onFocus={handleFocus}
         onSelect={handleSelect}
         onClick={handleSelect}
-        onKeyUp={handleSelect}
+        onKeyUp={event => {
+          // Escape dismisses the menu, but deliberately keeps the @ in the draft.
+          if (event.key !== "Escape") handleSelect(event);
+        }}
         onBlur={handleBlur}
         onPaste={handlePaste}
-        placeholder={placeholder}
+        placeholder={cards.length?(zh?"补充问题，或直接发送引用文字":"Add a question or send the citation text"):placeholder}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? listboxId : undefined}
         aria-activedescendant={activeOptionId}
       />
-      {showMentionHint && !menuOpen ? (
-        <div className="composer-notice composer-mention-hint" role="status" data-testid="mention-hint">
-          <span className="composer-notice__icon" aria-hidden="true">@</span>
-          <span className="composer-notice__text">{t("chat.mention.hint")}</span>
-        </div>
+      {showMentionHint && !cards.length && !draftBody && !menuOpen && mentionSources ? (
+        <span className="composer-mention-hint" role="status" data-testid="mention-hint">
+          {t("chat.mention.hint")}
+        </span>
       ) : null}
       {menuOpen ? (
         <MentionPicker
