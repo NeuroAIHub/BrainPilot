@@ -47,10 +47,19 @@ const CONCEPTUAL_REQUEST = /\b(?:principles?|concepts?|differences?|pros?\s+and\
 const DIRECT_EXECUTION_ACTION = /\b(?:process|clean|transform|train|fit|fine[- ]?tune|optimi[sz]e|simulate|run|execute|implement|build|develop|design|perform|conduct|model|predict|classify|cluster|forecast)\b|(?:处理|清洗|转换|训练|拟合|微调|优化|模拟|运行|执行|实现|构建|开发|设计|建模|预测|分类|聚类)/i;
 const INPUT_BOUND_ACTION = /\b(?:analy[sz]e|evaluate|benchmark|validate|test|compare|interpret|infer|inspect|check|find|detect|identify)\b|(?:分析|评估|基准测试|验证|测试|比较|解读|推断|检查|查看|看看|寻找|找出|识别|检测)/i;
 const SCIENTIFIC_SCOPE = /\b(?:data|dataset|experiment|study|analysis|model|statistic|inference|training|evaluation|benchmark|simulation|prediction|classification|clustering|forecast|scientific|literature|results?|treatments?)s?\b|(?:数据|数据集|实验|研究|分析|模型|统计|推断|训练|评估|基准|模拟|预测|分类|聚类|科学|文献|结果|处理组)/i;
-const CONCRETE_INPUT = /\b(?:(?:this|that|these|those|the|my|our|attached|uploaded|provided|given|current|existing)\s+(?:[\w-]+\s+){0,3}(?:data|dataset|file|table|results?|predictions?|checkpoint|validation\s+set|test\s+set)|(?:attached|uploaded|provided|trained|saved)\s+(?:[\w-]+\s+){0,2}models?)\b|(?:[\w./-]+\.(?:csv|tsv|json|jsonl|parquet|xlsx?|sav|h5|pt|pth|onnx))\b|(?:(?:这个|这份|这组|这些|上述|当前|现有|我的|我们的|附件中的|上传的|提供的)(?:[^，。,.]{0,12})(?:数据|数据集|文件|表格|结果|预测|检查点|验证集|测试集)|(?:上传的|提供的|训练好的|保存的)(?:[^，。,.]{0,8})模型)/i;
+const CONCRETE_INPUT = /\b(?:(?:this|that|these|those|the|my|our|attached|uploaded|provided|given|current|existing)\s+(?:[\w-]+\s+){0,3}(?:data|datasets?|files?|tables?|results?|predictions?|checkpoints?|validation\s+set|test\s+set)|(?:attached|uploaded|provided|trained|saved)\s+(?:[\w-]+\s+){0,2}models?)\b|(?:[\w./-]+\.(?:csv|tsv|json|jsonl|parquet|xlsx?|sav|h5|pt|pth|onnx))\b|(?:(?:这个|这份|这组|这批|这些|上述|当前|现有|我的|我们的|附件中的|上传的|提供的)(?:[^，。,.]{0,12})(?:数据|数据集|文件|表格|结果|预测|检查点|验证集|测试集)|(?:上传的|提供的|训练好的|保存的)(?:[^，。,.]{0,8})模型)/i;
 
 const ATTACHMENT_NOTICE = /^\[(?:Conversation attachments[^\]]*|本次对话附件[^\]]*)\]\s*/iu;
 const TEST_INPUT_NOUN = /\btest\s+(?:file|attachment)\b|测试(?:文件|附件|样本)(?!中|里|内)/giu;
+
+// These are labels and declined actions, not commands. Remove only the
+// recognized noun or verb phrase, never the remaining request or a later task.
+const RUN_ENTITY = /\brun-\d+(?![a-z0-9])/gi;
+const DECLINED_ZH = /(?:不用|无需|不需要|不必|不要|请勿|禁止|(?<![区分])别|不(?=分析|处理|运行|训练|拟合|评估))(?:再|实际|真的|对这批文件)?(?:做|进行|运行|执行)?(?:任何|统计|数据)?(?:分析|处理|建模|训练|拟合|比较|评估|验证|测试|检查|运行|执行)/gu;
+const DECLINED_EN = /\b(?:do not|don['’]t|no need to|without|skip|never|no)\s+(?:(?:run|do|perform|conduct)\s+)?(?:(?:an?|any|the|actual|statistical|data)\s+)*(?:analysis|analy[sz]e|analy[sz]ing|process(?:ing)?|fit(?:ting)?|train(?:ing)?|model(?:ling|ing)?|test(?:ing)?|evaluate|validate|compare|run|execute)\b/gi;
+// Looking for a rule is not an instruction to inspect the named file.
+const RULE_LOCATION = /\bwhere (?:can|should|do) (?:i|we) (?:check|find) (?=(?:the )?(?:bids )?(?:inheritance|rules?|specification|standard|documentation|guidelines?)\b)/gi;
+const DOCUMENT_LOOKUP = /\b(?:check|find) (?:the )?(?:applicable )?(?:BIDS )?(?:rules?|specification|standard|documentation|guidelines?)\b|(?:查阅|查看|检查)(?:一下)?(?:BIDS\s*)?(?:规范|官方文档|指南)/giu;
 
 function intentText(content: string): string {
   // The web prepends a localized transport notice containing attachment names.
@@ -59,6 +68,11 @@ function intentText(content: string): string {
   // input there, while “test the attached dataset” remains an execution verb.
   return content
     .replace(ATTACHMENT_NOTICE, "")
+    .replace(RUN_ENTITY, "acquisition")
+    .replace(DECLINED_ZH, " ")
+    .replace(DECLINED_EN, " ")
+    .replace(RULE_LOCATION, " ")
+    .replace(DOCUMENT_LOOKUP, " ")
     .replace(TEST_INPUT_NOUN, (phrase) => phrase.replace(/^(?:test|测试)/iu, ""))
     .trim();
 }
@@ -70,7 +84,7 @@ export function isSubstantiveScientificExecutionRequest(content: string): boolea
   // A conceptual first clause does not exempt an independent execution
   // request. Keep "explain how to train" and quoted examples informational.
   const normalized = INFORMATIONAL_REQUEST.test(request)
-    ? request.split(/(?:[。；;！？!?]|[.](?=\s)|(?:，|,)?\s*(?:然后|接着|再用|并用|随后|\b(?:and\s+)?then\b))\s*/iu)
+    ? request.split(/(?:[。；;！？!?]|[.](?=\s)|(?:，|,)?\s*(?:然后|接着|再用|再(?=分析|验证|检查|评估|处理|运行|训练)|并用|随后|\b(?:and\s+)?then\b))\s*/iu)
       .slice(1).filter((part) => !INFORMATIONAL_REQUEST.test(part)).join(" ")
     : request;
   if (!normalized) return false;

@@ -1,6 +1,8 @@
 ---
 name: "fmri-glm-analysis-guide"
 description: "Domain-validated guidance for fMRI General Linear Model specification: HRF modeling, design matrix construction, contrast definition, confound regression, and statistical inference"
+description_zh: "按任务和采集轮次配对功能像与事件表，检查设计矩阵和条件对比。"
+aliases: ["任务态", "设计矩阵", "条件对比", "task fMRI", "GLM"]
 domain: "cognitive-neuroscience"
 version: "1.0.0"
 authors:
@@ -18,6 +20,18 @@ review_status: "ai-generated"
 ---
 
 # fMRI GLM Analysis Guide
+
+## Check the task inputs before proposing a contrast
+
+For each acquisition, pair the authorized functional series with the applicable event timing. Match participant, session, task, run and relevant acquisition identifiers. Verify the chosen space, timing metadata and any confounds used. With filenames only, report provisional matches and gaps. A report, a single image or a list does not show that a model was fitted.
+
+**Example.** For the same participant and task, two BOLD runs plus only a run-01 events table leave run-02 unresolved. Show the matched first run and ask for the timing or documented shared design for the second. Do not copy run-01 events. A valid inherited BIDS table may cover both runs if its scope and timing apply and no more specific file overrides it.
+
+Check onset and duration in seconds, the condition coding, the time origin relative to the first stored volume, and consistency with the series length and confound rows. Resolve missing or conflicting timings before constructing a task regressor. Report the source of each match, the condition contrast requested and the next missing input. Apply the planning protocol before fitting a model.
+
+Check [BIDS events](https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/events.html) for inheritance and time columns, and [fMRIPrep outputs](https://fmriprep.org/en/stable/outputs.html) for functional series and confounds. [Esteban et al.](https://www.nature.com/articles/s41596-020-0327-3) describe a task-analysis workflow after preprocessing. That reference cannot establish the result of a particular run.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

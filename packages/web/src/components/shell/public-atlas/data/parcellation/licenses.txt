@@ -1,0 +1,29 @@
+Schaefer 2018 — 100 cortical parcels, 7-network ordering
+Schaefer A, Kong R, Gordon EM, Laumann TO, Zuo XN, Holmes AJ, Eickhoff SB, Yeo BTT.
+Local-Global Parcellation of the Human Cerebral Cortex from Intrinsic Functional Connectivity MRI.
+Cerebral Cortex (2018). https://doi.org/10.1093/cercor/bhx179
+Network assignments refer to Yeo et al. (2011).
+https://doi.org/10.1152/jn.00338.2011
+
+Source: ThomasYeoLab/CBIG, revision 634f676630929a71297852d01dd92a287103e861
+https://github.com/ThomasYeoLab/CBIG/tree/634f676630929a71297852d01dd92a287103e861/stable_projects/brain_parcellation/Schaefer2018_LocalGlobal/Parcellations/FreeSurfer5.3/fsaverage5/label
+lh.Schaefer2018_100Parcels_7Networks_order.annot  SHA-256 b19c45830f473c802db40171d6af745950edccd614d58f1cf5a25d1b2aa6adce
+rh.Schaefer2018_100Parcels_7Networks_order.annot  SHA-256 49f7fa5960baca9b291557499a125eb242f3dd17001cc41e5d345d69d3f30c86
+
+Changes: decoded the paired fsaverage5 FreeSurfer annotations by vertex index.
+Left indices precede right indices. Parcel labels 1–50 are left and 51–100
+are right. Label 0 preserves background and medial wall on both sides.
+English and Chinese network labels are display names, derived from the
+original network codes. No interpolation or individual localization.
+The license below covers this atlas, separately from the displayed maps.
+
+MIT License
+https://github.com/ThomasYeoLab/CBIG/blob/634f676630929a71297852d01dd92a287103e861/LICENSE.md
+
+Copyright (c) 2016 Computational Brain Imaging Group (CBIG)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

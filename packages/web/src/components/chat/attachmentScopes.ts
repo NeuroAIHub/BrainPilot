@@ -1,3 +1,4 @@
+import {draftTickets} from "../../utils/draftTickets";
 import { useCallback, useSyncExternalStore } from "react";
 
 export type AttachmentsBySession = Record<string, string[]>;
@@ -106,7 +107,11 @@ export class AttachmentStore {
   private persist(): void {
     if (!this.storage) return;
     try {
-      const nonEmpty = Object.fromEntries(Object.entries(this.values).filter(([, names]) => names.length > 0));
+      // New draft names stay with their receipts in this tab. Preserve the
+      // pre-existing attachment records, including unresolved legacy drafts.
+      const persisted={...this.values};
+      if (persisted.__draft__) persisted.__draft__=persisted.__draft__.filter(name=>!draftTickets.get(name));
+      const nonEmpty = Object.fromEntries(Object.entries(persisted).filter(([, names]) => names.length > 0));
       if (Object.keys(nonEmpty).length === 0) this.storage.removeItem(ATTACHMENT_STORAGE_KEY);
       else this.storage.setItem(ATTACHMENT_STORAGE_KEY, JSON.stringify(nonEmpty));
     } catch {

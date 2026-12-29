@@ -1,3 +1,4 @@
+import { LoadingShape } from "../LoadingShape";
 import { DetailsSection } from "../primitives/DetailsSection";
 import { usePreferences } from "../../contexts/PreferencesContext";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -368,6 +369,7 @@ export function FileSidebar({
   const beginSelectionRequest = () => (selectionRequestRef.current += 1);
   const isLatestSelectionRequest = (seq: number) => selectionRequestRef.current === seq;
   const workspaceEpochRef = useRef(0);
+  const [listing, setListing] = useState(() => new Set<string>());
   const directoryRequestsRef = useRef(new Map<string, number>());
 
   // Synchronous mirrors of what the panel shows *right now*. React state is
@@ -424,6 +426,7 @@ export function FileSidebar({
     const workspaceChanged = sandboxIdRef.current !== sandboxId;
     if (workspaceChanged || isOpenRef.current !== isOpen || sandboxReadyRef.current !== nextReady) {
       workspaceEpochRef.current += 1;
+      setListing(new Set());
       selectionRequestRef.current += 1;
       setIsDeleting(new Set());
       setIsDeletingSelection(false);
@@ -544,7 +547,10 @@ export function FileSidebar({
         if (ownsWorkspace(owner)) setError(t("files.error.notRunning"));
         return;
       }
-      if (isCurrent()) setError(null);
+      if (isCurrent()) {
+        setError(null);
+        setListing(current => new Set(current).add(path));
+      }
       try {
         // #193 diagnostics: log the exact request being addressed so an empty or
         // failing listing can be traced to the real sandboxId + path on the wire.
@@ -558,6 +564,12 @@ export function FileSidebar({
         // rather than leaving the panel stuck loading with no feedback.
         console.error("[FileSidebar] listFiles failed", { sandboxId, path, error: err });
         if (isCurrent()) setError(err instanceof Error ? err.message : t("files.error.loadFailed"));
+      } finally {
+        if (isCurrent()) setListing(current => {
+          const next = new Set(current);
+          next.delete(path);
+          return next;
+        });
       }
     },
     [currentSandbox, currentSession, ownsWorkspace, sandboxId, t],
@@ -1359,7 +1371,7 @@ export function FileSidebar({
     return (
       <div className={`file-tier ${isWorkspace ? "file-tier--workspace" : "file-tier--data"}`} key={node.path}>
         <div className="file-tier__header">
-          <button className="file-tier__toggle" type="button" onClick={() => void toggleFolder(node)}>
+          <button className="file-tier__toggle" aria-expanded={isExpanded} aria-busy={listing.has(node.path)} type="button" onClick={() => void toggleFolder(node)}>
             <span className={`file-row__chevron ${isExpanded ? "is-expanded" : ""}`}>
               <ChevronRight size={14} />
             </span>
@@ -1407,6 +1419,11 @@ export function FileSidebar({
         {isExpanded ? (
           children.length > 0 ? (
             children.map((child) => renderNode(child, 1))
+          ) : !node.loaded && listing.has(node.path) ? (
+            <div role="status">
+              <span className="sr-only">{t("files.tier.loading")}</span>
+              <LoadingShape kind="files" />
+            </div>
           ) : node.loaded ? (
             <p className="file-tier__empty">
               {t(isWorkspace ? "files.tier.empty" : "files.tier.emptyData")}
@@ -1443,6 +1460,9 @@ export function FileSidebar({
           </label>
           <button
             className="file-row__open"
+            aria-expanded={isFolder ? isExpanded : undefined}
+            aria-current={!isFolder && isSelected ? "true" : undefined}
+            aria-busy={isFolder && listing.has(node.path) || undefined}
             onClick={() => {
               if (isFolder) {
                 void toggleFolder(node);
@@ -1472,6 +1492,12 @@ export function FileSidebar({
             </button>
           ) : null}
         </div>
+        {isFolder && isExpanded && !node.loaded && listing.has(node.path) && (
+          <div role="status">
+            <span className="sr-only">{t("files.tier.loading")}</span>
+            <LoadingShape kind="files" />
+          </div>
+        )}
         {isFolder && isExpanded ? node.children?.map((child) => renderNode(child, depth + 1)) : null}
       </div>
     );
@@ -1496,7 +1522,6 @@ export function FileSidebar({
         />
         <header className="file-sidebar__header">
           <div>
-            <span className="file-sidebar__eyebrow">{t("files.eyebrow.workspace")}</span>
             <h2>{t("files.title")}</h2>
           </div>
           <div className="file-sidebar__actions">
@@ -1746,7 +1771,7 @@ function FilePreviewPanel({
     return () => { cancelled = true; window.removeEventListener("brainpilot:plugins-changed", load); };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       !file ||
       !sandboxId ||
@@ -1929,10 +1954,11 @@ function FilePreviewPanel({
               <span>{t("files.preview.useInConversation")}</span>
             </button>
           ) : null}
-          {editable && content ? (
+          {editable && previewKind === "text" && !pluginPreviewer && file.size <= ONE_MB ? (
             <>
               <button
                 className={`file-preview__mode ${!isEditing ? "is-active" : ""}`}
+                disabled={!content}
                 onClick={onPreview}
                 type="button"
               >
@@ -1941,6 +1967,7 @@ function FilePreviewPanel({
               </button>
               <button
                 className={`file-preview__mode ${isEditing ? "is-active" : ""}`}
+                disabled={!content}
                 onClick={onEdit}
                 type="button"
               >
@@ -1949,7 +1976,7 @@ function FilePreviewPanel({
               </button>
               <button
                 className="file-preview__save"
-                disabled={!isDirty || isSaving}
+                disabled={!content || !isDirty || isSaving}
                 onClick={() => onSave(false)}
                 type="button"
               >

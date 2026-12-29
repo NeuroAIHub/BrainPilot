@@ -1,3 +1,4 @@
+import {AtlasCitationHistory,type CitationOwner} from "./AtlasCitationReturn";
 import { MeasurementReceipt } from "./MeasurementReview";
 import { AlertCircle, Check, ChevronDown, Copy } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -76,6 +77,7 @@ type CopyFeedback =
   | { id: string; status: "error"; reason: CopyFailureReason };
 
 interface MessageStreamProps {
+  citationOwner?:CitationOwner;
   /** Already filtered / time-sliced by the host. */
   messages: ChatMessage[];
   /** Pin to bottom as new messages arrive (live chat). Default false. */
@@ -174,6 +176,7 @@ function MessageStreamImpl({
   tasks,
   groupExpertActivity = false,
   sessionId,
+  citationOwner,
   workspaceFileSessionId,
   onOpenWorkspaceFile,
 }: MessageStreamProps) {
@@ -496,8 +499,10 @@ function MessageStreamImpl({
     if (message.role === "user") {
       return (
         <div className="message-row message-row--user" key={message.id}>
-          <MeasurementReceipt sessionId={sessionId} id={message.id} text={message.content}
-            fallback={message.streaming ? t("chat.generating") : ""}/>
+            <AtlasCitationHistory owner={citationOwner} sessionId={sessionId} message={message} zh={language==="zh-CN"}>
+            <MeasurementReceipt sessionId={sessionId} id={message.id} text={message.content}
+              fallback={message.streaming ? t("chat.generating") : ""}/>
+            </AtlasCitationHistory>
           <div className="message-row__user-actions">{copyButtonFor(message)}</div>
         </div>
       );

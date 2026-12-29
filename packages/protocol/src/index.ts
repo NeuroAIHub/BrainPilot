@@ -12,3 +12,5 @@ export * from "./http.js";
 export * from "./result-sections.js";
 export * from "./research-review.js";
 export * from "./managed-id.js";
+
+export { getBundledSkillRevision, type BundledSkillRevision } from "./skill-revisions.js";

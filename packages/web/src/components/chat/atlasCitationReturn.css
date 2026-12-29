@@ -1,0 +1,36 @@
+.message-bubble.atlas-history {min-width:0;max-width:min(80%,680px);padding:10px 14px 8px}
+.atlas-history-question {margin-bottom:8px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.atlas-history-entry+.atlas-history-entry,.atlas-history-question+.atlas-history-list{border-top:1px solid var(--color-border)}
+.atlas-history-entry button[aria-expanded] {
+  width:100%;display:grid;grid-template-columns:16px minmax(0,1fr) 14px;align-items:center;
+  gap:7px;background:transparent;border:0;border-radius:6px;color:var(--color-text-muted);
+  text-align:left;font:13px/1.5 var(--font-sans);padding:7px 2px;cursor:pointer;
+}
+.atlas-history-entry button:hover{background:var(--color-hover)}
+.atlas-history-entry button[aria-expanded]>span{display:flex;flex-wrap:wrap;column-gap:10px;align-items:baseline;overflow-wrap:anywhere}
+.atlas-history-entry button b{font-weight:500;color:var(--color-text)}
+.atlas-history-entry button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.atlas-history-entry pre{
+  contain:inline-size;margin:0 0 10px;padding:6px 12px;text-align:left;max-height:152px;overflow:auto;overscroll-behavior:contain;
+  font:13px/20px var(--font-sans);white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;
+  border-radius:6px;background:var(--color-surface);color:var(--color-text);user-select:text;
+}
+.atlas-history-entry :is(button,pre):focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
+.atlas-history-question{font-size:15px;font-weight:500}
+.atlas-history-entry .atlas-citation-read>span{background:var(--color-text-subtle)}
+@media(max-height:590px){.atlas-history-entry pre{max-height:112px}}
+
+.atlas-history-line {display:flex;align-items:center;gap:8px}
+.atlas-history-line button[aria-expanded]{flex:1;min-width:0}
+.atlas-history-line .atlas-locate,.atlas-citation-row .atlas-locate {
+ display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:4px;
+ font:500 12px/1.4 var(--font-sans);color:var(--color-accent-strong);padding:6px;
+ background:none;border:none;border-radius:6px;cursor:pointer;white-space:nowrap;
+}
+.atlas-history-line .atlas-locate:hover,.atlas-citation-row .atlas-locate:hover {
+ background:var(--color-hover);color:var(--color-accent-strong)
+}
+@media(max-width:860px){
+ .atlas-history-line .atlas-locate span,.atlas-citation-row .atlas-locate span{display:none}
+ .atlas-history-line{gap:3px}
+}

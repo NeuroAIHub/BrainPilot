@@ -59,11 +59,24 @@ describe("settings Escape handling", () => {
     expect(add).toBeDefined();
     expect(dialogs()).toHaveLength(1);
     act(() => { add!.props.onClick(); });
-    expect(dialogs()).toHaveLength(2);
+    const titleId = tab === "providers" ? "provider-form-title" : "mcp-form-title";
+    const hostDialogs = () => root!.root.findAll(node =>
+      typeof node.type === "string" && node.props["aria-modal"] === "true");
+    expect(dialogs()).toHaveLength(1);
+    expect(hostDialogs()).toHaveLength(1);
+    expect(hostDialogs()[0]!.props["aria-labelledby"]).toBe(titleId);
+    expect(root!.root.findByProps({ id: titleId }).type).toBe("h3");
+    expect(root!.root.findAllByType("form").some(form =>
+      form.props.className?.includes("provider-form--modal"))).toBe(true);
     expect(press("ArrowUp")).toBe(false);
-    expect(dialogs()).toHaveLength(2);
+    expect(dialogs()).toHaveLength(1);
+    expect(hostDialogs()[0]!.props["aria-labelledby"]).toBe(titleId);
     expect(press("Escape")).toBe(true);
     expect(dialogs()).toHaveLength(1);
+    expect(hostDialogs()[0]!.props["aria-labelledby"]).toBe("settings-dialog-title");
+    expect(root!.root.findAllByProps({ id: titleId })).toHaveLength(0);
+    expect(root!.root.findByProps({ className: "settings-overview" }).props.hidden).toBe(false);
+    expect(root!.root.findAllByType("button").find(b => b.children.includes(addLabel))).toBeDefined();
     expect(close).not.toHaveBeenCalled();
     expect(press("Escape")).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);

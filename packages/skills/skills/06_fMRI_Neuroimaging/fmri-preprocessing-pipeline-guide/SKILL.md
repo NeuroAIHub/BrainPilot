@@ -1,6 +1,8 @@
 ---
 name: "fmri-preprocessing-pipeline-guide"
 description: "Domain-validated guidance for fMRI preprocessing decisions: motion correction, slice timing, spatial normalization, smoothing, confound regression, and quality control"
+description_zh: "从 DICOM 到 NIfTI，核对功能磁共振影像的方向、时序和预处理质量。"
+aliases: ["功能磁共振预处理", "DICOM", "NIfTI"]
 domain: "neuroimaging-methodology"
 version: "1.0.0"
 authors:
@@ -22,6 +24,14 @@ review_status: "ai-generated"
 ---
 
 # fMRI Preprocessing Pipeline Guide
+
+## When the input is a scan or a report
+
+Use the stated goal. If unclear, distinguish looking at an image, reviewing quality and preparing a task comparison. From authorized metadata, identify the modality, acquisition, spatial reference, timing and processing stage. A NIfTI extension alone does not establish whether this is a structural scan, a BOLD series or a result map.
+
+For a quality question, point to a specific run and the relevant motion trace, mask or alignment panel in the report. If only filenames are available, name the panel to inspect and state that its quality remains unchecked. Do not restart preprocessing on existing derivatives by default. For a task comparison, locate the corresponding functional series and event timing first. Check the visual reports and functional derivatives in [fMRIPrep outputs](https://fmriprep.org/en/stable/outputs.html).
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

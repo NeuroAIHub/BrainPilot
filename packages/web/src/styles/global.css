@@ -1895,12 +1895,6 @@ button {
   transition: border-color var(--ease-standard), box-shadow var(--ease-standard);
 }
 
-/* D01 — allow the one-time `@` bubble to sit above the composer instead of
-   being clipped by its rounded-corner overflow. */
-.composer:has(.composer-mention-hint) {
-  overflow: visible;
-}
-
 .composer:focus-within {
   border-color: var(--color-border-strong);
   box-shadow:
@@ -2911,14 +2905,29 @@ button.onboarding-card__step:focus-visible {
   width: 100%;
 }
 
-/* D01 — one-time `@` teaching bubble shown on first focus only. Position and
-   sizing only; the surface comes from .composer-notice. */
-.composer-mention-hint {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 8px;
-  z-index: 145;
-  max-width: min(360px, calc(100vw - 32px));
+/* Only an empty input gets this hint. Share the existing row rather than
+   overlaying the heading or pushing the send button down on focus. */
+.composer:not(:has(.task-delivery)) .composer-input:has(.composer-mention-hint) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: center;
+}
+.composer-input:has(.composer-mention-hint) .workspace-references { grid-column: 1 / -1; }
+.composer-input:has(.composer-mention-hint) textarea { min-width: 0; }
+.composer-input .composer-mention-hint {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  margin: 0 6px;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  animation: none;
   pointer-events: none;
 }
 

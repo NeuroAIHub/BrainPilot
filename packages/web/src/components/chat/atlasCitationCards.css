@@ -1,0 +1,50 @@
+.atlas-citations {
+  min-width:0;display:grid;gap:5px;max-height:min(41vh,286px);overflow:auto;
+  scroll-padding-block:4px;overscroll-behavior:contain;
+  padding:3px;margin:0 -3px 5px;grid-column:1/-1;
+}
+.atlas-citation{
+  border:1px solid var(--color-border);border-radius:11px;
+  background:var(--color-surface-soft);min-width:0;
+}
+.atlas-citation-row,.atlas-citation-main,.atlas-citation-text>div,.atlas-citation-info>span:first-child{display:flex;align-items:center}
+.atlas-citation-row{gap:4px;padding:3px 8px 3px 4px}
+.atlas-citations button{
+ font:inherit;color:var(--color-text-muted);background:transparent;cursor:pointer;
+ border:0;border-radius:7px;padding:4px;
+}
+.atlas-citations button:hover{background:var(--color-hover);color:var(--color-text)}
+.atlas-citations :is(button,pre):focus-visible{outline:2px solid var(--color-accent);outline-offset:0}
+.atlas-citations .atlas-citation-main{min-width:0;flex:1;text-align:left;gap:10px}
+.atlas-citation-image{display:grid;place-items:center;flex:none;width:58px;height:41px;background:var(--color-surface);border-radius:6px}
+.atlas-citation-image img{width:100%;height:100%;object-fit:contain;display:block}
+.atlas-citation-info{flex:1;min-width:0;display:grid;gap:2px;line-height:1.4}
+.atlas-citation-info>span:first-child{gap:8px;min-width:0}
+.atlas-citation-info small{font-size:12px;color:var(--color-accent-strong);font-weight:560}
+.atlas-citation-info b,.atlas-citation-info>span+span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atlas-citation-info b{font-size:14px;color:var(--color-text);font-weight:570}
+.atlas-citation-info>span+span{font-size:13px}
+.atlas-citation-main[aria-expanded=true]>svg{transform:rotate(180deg)}
+.atlas-citations .atlas-citation-remove{padding:7px;display:grid;place-items:center}
+.atlas-citation-text{margin:0 12px;padding:7px 0 10px;border-top:1px solid var(--color-border)}
+.atlas-citation-text>div:first-child{justify-content:space-between;gap:6px;font-size:12px;color:var(--color-text-muted)}
+.atlas-citation-text button{color:var(--color-accent-strong);display:flex;gap:5px;align-items:center;white-space:nowrap}
+.atlas-citation-text pre{
+  max-height:120px;overflow:auto;overscroll-behavior:contain;
+  white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;
+  font:13px/20px var(--font-sans);color:var(--color-text);margin:4px 0 0;
+}
+@media(max-height:590px){
+ .atlas-citations{max-height:36vh}
+ .atlas-citation-text pre{max-height:60px}
+ .atlas-citation-image{width:52px;height:37px}
+}
+
+.atlas-citation-read{position:relative;margin-right:1px}
+.atlas-citation-read>span{position:absolute;right:0;width:4px;border-radius:4px;background:var(--color-border-strong);pointer-events:none}
+.atlas-citation-read pre{margin-right:10px;scrollbar-width:none}
+.atlas-citation-read pre::-webkit-scrollbar{display:none}
+/* With two references keep both headers visible on compact desktops. */
+.atlas-citations:has(> .atlas-citation:nth-child(2)):has(.atlas-citation-text) {
+  max-height:min(48vh,302px);
+}

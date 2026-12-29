@@ -36,6 +36,7 @@ interface TraceNodeDetailProps {
   formatKind?: (kind: string) => string;
   t: (key: string, vars?: TranslateVars) => string;
   sessionId?: string;
+  onReturnFromStart?: () => void;
   restoreDisabled?: boolean;
   onRestored?: () => Promise<void> | void;
   onDependencyDecision?: (dependencyId: string, decision: "accept" | "reject") => Promise<void> | void;
@@ -45,7 +46,7 @@ interface TraceNodeDetailProps {
  * TracePanel so the live trace view and the demo replay share it. In the demo
  * an `onSelectArtifact` handler wires artifact rows to the file preview.
  */
-export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArtifact, activeArtifactPath, formatKind, t, sessionId, restoreDisabled, onRestored, onDependencyDecision }: TraceNodeDetailProps) {
+export function TraceNodeDetail({ node, nodes, onReturnFromStart, graph, onSelectNode, onSelectArtifact, activeArtifactPath, formatKind, t, sessionId, restoreDisabled, onRestored, onDependencyDecision }: TraceNodeDetailProps) {
   if (!node) {
     return <p>{t("trace.node.noneSelected")}</p>;
   }
@@ -55,11 +56,13 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
   const nodeById = new Map((nodes ?? []).map((item) => [item.id, item]));
   const kind = getNodeKind(node);
   const isSessionStart = kind === "session_start";
+  const normalStart = isSessionStart && normalizeStatus(node.status)==="done" && !node.errorMessage && !node.revoked;
+  const onlyStart = normalStart && onReturnFromStart && nodes?.length===1 && nodes[0].id===node.id;
   const kindKey = getNodeKindLabelKey(kind);
   const kindLabel = formatKind?.(kind) ?? (kindKey ? t(kindKey) : t("trace.kind.other"));
   const nodeTitle = isSessionStart ? t("trace.sessionStart.title") : formatTraceNodeTitle(node.title, t);
   const nodeSummary = isSessionStart
-    ? t("trace.sessionStart.summary")
+    ? t(onlyStart ? "trace.sessionStart.only" : "trace.sessionStart.summary")
     : node.summary || node.description || node.content || t("trace.node.summaryFallback");
   const confidenceReason = isSessionStart ? t("trace.sessionStart.confidenceReason") : node.confidenceReason;
   const NodeIcon = getTraceNodeIcon(node);
@@ -146,10 +149,10 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
       <div className="trace-detail__title">
         <NodeIcon size={17} aria-hidden="true" />
         <h3 title={isSessionStart ? undefined : node.title}>{nodeTitle}</h3>
-        <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
+        {!normalStart && <span className={`trace-detail__status trace-detail__status--${normalizeStatus(node.status)}`}>
           <StatusIcon status={normalizeStatus(node.status) as StatusIconKind} />
           {statusLabel}
-        </span>
+        </span>}
       </div>
       {!isSessionStart && (node.agent && node.agent !== "host") ? (
         <div className="trace-detail__badges">
@@ -162,6 +165,7 @@ export function TraceNodeDetail({ node, nodes, graph, onSelectNode, onSelectArti
         </div>
       ) : null}
       {nodeSummary !== nodeTitle && <p>{nodeSummary}</p>}
+      {onlyStart&&<button type="button" className="trace-return-chat" onClick={onReturnFromStart}>{t("trace.emptyAction")}</button>}
       {node.errorMessage ? (
         <section className="trace-detail__section trace-detail__section--error">
           <h4><AlertTriangle size={13} /> {t("trace.node.error")}</h4>

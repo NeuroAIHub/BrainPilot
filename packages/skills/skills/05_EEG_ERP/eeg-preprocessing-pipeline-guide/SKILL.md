@@ -1,6 +1,8 @@
 ---
 name: "eeg-preprocessing-pipeline-guide"
 description: "Guides EEG preprocessing: filtering, artifact rejection (ICA/ASR), re-referencing, interpolation"
+description_zh: "检查坏道、滤波和参考方式，选择适合这份记录的脑电预处理步骤。"
+aliases: ["脑电预处理", "脑电", "EEG preprocessing"]
 domain: "neuroimaging-methodology"
 version: "1.0.0"
 authors:
@@ -23,6 +25,14 @@ review_status: "ai-generated"
 ---
 
 # EEG Preprocessing Pipeline Guide
+
+## When someone asks to see EEG around an event
+
+Point to one authorized channel and one labeled event in the unmodified recording. Report the time, units, reference and any known filtering. Check for a bad segment, recording boundary or missing event before proposing preprocessing. A local selection summary supports only the details shown. Do not request a private recording when an event label and time would suffice.
+
+Keep a simple waveform comparison separate from an ERP average. If the event is already clear, use it. Otherwise distinguish stimulus onset from a response. Without markers, offer a manually selected interval or ask for event type and onset with its time base. Do not relabel resting recordings as stimulus trials. Before changing filters, reference or rejection settings, follow the planning protocol below. See [MNE’s ERP tutorial](https://mne.tools/stable/auto_tutorials/evoked/30_eeg_erp.html), especially the sections on filtering and epoching.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

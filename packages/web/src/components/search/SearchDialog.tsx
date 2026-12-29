@@ -1,3 +1,4 @@
+import { LoadingShape } from "../LoadingShape";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useSessions } from "../../contexts/SessionContext";
@@ -283,10 +284,11 @@ export function SearchDialog({ isOpen, onClose, onOpenWorkspace, confirmNavigati
               })}
             </ul>
           ) : listUnavailable ? (
-            isListPending ? (
-              <p className="search-dialog__empty" role="status" data-testid="search-list-loading">
-                {t("search.loading")}
-              </p>
+            isListPending && !hasListError ? (
+              <div role="status" data-testid="search-list-loading">
+                <span className="sr-only">{t("search.loading")}</span>
+                <LoadingShape kind="search" />
+              </div>
             ) : null
           ) : (
             <p className="search-dialog__empty">{t("search.empty")}</p>

@@ -10,6 +10,7 @@ import type {
   SessionResources,
   ToolToggles,
 } from "../../contracts/backend";
+import { countSelectedSkillIds, groupSkillChoices, type SkillChoice } from "./skillChoices";
 
 export type SessionResourceTab = "skills" | "knowledgeBases" | "datasets" | "tools";
 
@@ -30,6 +31,8 @@ export interface ToolRuntimeStatus {
 export interface SessionResourceItem {
   id: string;
   name: string;
+  /** Localized title only. Grouping and requests keep the original name and id. */
+  displayName?: string;
   description: string;
   source: "builtin" | "installed";
   /** Disabled rows are visible but cannot be selected. */
@@ -46,8 +49,19 @@ export interface SessionResourceItem {
   runtimeError?: string;
   version?: string;
   definitionHash?: string;
+  /**
+   * Backend proof over the full instruction tree, present only for built-in
+   * entries confirmed identical in this pilot. Never displayed.
+   */
+  contentHash?: string;
   category?: string;
   library?: string;
+  /** Raw English text for cross-language search; `description` is display text. */
+  descriptionEn?: string;
+  /** Raw Chinese text for cross-language search. */
+  descriptionZh?: string;
+  /** Alternate names the method answers to; searched, never displayed. */
+  aliases?: string[];
 }
 
 export interface SessionResourceCatalog {
@@ -200,13 +214,41 @@ export function toggleResource(
   return withIds(selection, tab, next);
 }
 
+/**
+ * Toggle a picker row with the catalog in scope. Proven-identical built-in
+ * skill copies share one row: a fresh check stores exactly one real id (the
+ * row's own), an uncheck clears every equivalent stored id in this single
+ * update, and unrelated selections stay untouched. Stored legacy ids are
+ * never rewritten on their own — only an explicit click reshapes them.
+ */
+export function toggleCatalogResource(
+  selection: SessionResourceSelection,
+  tab: SessionResourceTab,
+  id: string,
+  checked: boolean,
+  catalog: SessionResourceCatalog,
+): SessionResourceSelection {
+  if (tab !== "skills") return toggleResource(selection, tab, id, checked);
+  const choice = groupSkillChoices(catalog.skills).find((entry) => entry.ids.includes(id));
+  if (!choice?.merged) return toggleResource(selection, tab, id, checked);
+  const equivalent = new Set(choice.ids);
+  const rest = selection.skillIds.filter((value) => !equivalent.has(value));
+  return { ...selection, skillIds: checked ? [...rest, id] : rest };
+}
+
 /** Clear the four scoped resource kinds; built-in switches are separate. */
 export function clearResources(selection: SessionResourceSelection): SessionResourceSelection {
   return { ...emptyResourceSelection(), ...(selection.builtinToolIds ? { builtinToolIds: selection.builtinToolIds } : {}) };
 }
 
-export function selectedResourceCount(selection: SessionResourceSelection): number {
-  return selection.skillIds.length
+export function selectedResourceCount(
+  selection: SessionResourceSelection,
+  skills?: SessionResourceItem[],
+): number {
+  const skillCount = skills
+    ? countSelectedSkillIds(selection.skillIds, skills)
+    : selection.skillIds.length;
+  return skillCount
     + selection.knowledgeBaseIds.length
     + selection.datasetIds.length
     + selection.toolIds.length;
@@ -233,25 +275,45 @@ export function selectedResourceChips(
     runtimeError?: string;
   }> = [];
 
-  // Detect name conflicts in skills to add category disambiguation
-  const skillNameCounts = new Map<string, number>();
-  for (const skill of catalog.skills) {
-    skillNameCounts.set(skill.name, (skillNameCounts.get(skill.name) ?? 0) + 1);
+  // Detect name conflicts across the visible skill choices to add category
+  // disambiguation; a proven-identical group is one visible choice, so it
+  // counts once.
+  const skillChoices = groupSkillChoices(catalog.skills);
+  const skillChoiceById = new Map<string, SkillChoice>();
+  for (const choice of skillChoices) {
+    for (const id of choice.ids) skillChoiceById.set(id, choice);
   }
+  const skillNameCounts = new Map<string, number>();
+  for (const choice of skillChoices) {
+    skillNameCounts.set(choice.item.name, (skillNameCounts.get(choice.item.name) ?? 0) + 1);
+  }
+  const emittedMerged = new Set<SkillChoice>();
 
   for (const tab of ["skills", "knowledgeBases", "datasets", "tools"] as const) {
     const items = catalogForTab(catalog, tab);
-    for (const id of idsForTab(selection, tab)) {
-      const item = items.find((entry) => entry.id === id);
+    for (const storedId of idsForTab(selection, tab)) {
+      let id = storedId;
+      let item = items.find((entry) => entry.id === storedId);
+      if (tab === "skills") {
+        const choice = skillChoiceById.get(storedId);
+        if (choice?.merged) {
+          // One chip per equivalent group no matter how many legacy ids are
+          // stored; removing it clears the whole group in one update.
+          if (emittedMerged.has(choice)) continue;
+          emittedMerged.add(choice);
+          id = choice.item.id;
+          item = choice.item;
+        }
+      }
       // Datasets are never selectable. A tool that was selected before it
       // failed stays visible so its chip can carry the failure dot.
       if (item?.disabled && !item.runtimeState) continue;
 
-      let displayName = item?.name ?? id;
+      let displayName = item?.displayName ?? item?.name ?? id;
       // Add category suffix for conflicting skill names
       if (tab === "skills" && item && (skillNameCounts.get(item.name) ?? 0) > 1 && item.category) {
         const formattedCategory = item.category.replace(/_/g, ' ');
-        displayName = `${item.name} (${formattedCategory})`;
+        displayName = `${displayName} (${formattedCategory})`;
       }
 
       out.push({

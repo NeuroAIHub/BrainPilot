@@ -1,6 +1,8 @@
 ---
 name: "fmriprep"
 description: "Preprocess task-based or resting-state fMRI data with fMRIPrep — a robust, BIDS-App preprocessing pipeline built on FSL, ANTs, FreeSurfer, AFNI, and Nilearn. Use this skill whenever the user asks to preprocess fMRI/BOLD data, run fMRIPrep on a BIDS dataset, set up Docker/Singularity/Apptainer containers for fMRIPrep, choose output spaces (MNI152NLin2009cAsym, fsaverage, fsLR/CIFTI), configure susceptibility distortion correction (SDC), extract or interpret the confounds table, resample to surface/grayordinates, cite fMRIPrep and its dependencies, or debug fMRIPrep crashes and hangs."
+description_zh: "运行 fMRIPrep 或复查已有报告，找到每次采集的预处理功能像和混杂变量表。"
+aliases: ["预处理报告", "混杂变量", "NIfTI derivatives"]
 domain: "fmri-neuroimaging"
 version: "1.0.0"
 authors:
@@ -9,6 +11,16 @@ review_status: "ai-generated"
 ---
 
 # fMRIPrep: Robust fMRI Preprocessing Pipeline
+
+## When preprocessing is already finished
+
+Give the user one concrete place to look. Start from the requested task and run in the participant report. For quality review, point to the corresponding registration or motion panel. For a regional or task analysis, locate the relevant functional time series, its metadata and applicable confounds. For a task contrast, look for event timing in the source dataset, not just the derivatives directory.
+
+- A report can guide inspection. It does not establish that a contrast was estimated. If given only a file list, label the result as a provisional filename match. Never claim to have seen voxels, traces or statistics that were not provided.
+- For each acquisition list what is present, what is missing and the next check. Match participant, session, task, run and any acquisition distinctions. Choose the intended output space. Do not count spatial resamplings as different runs. Check whether a shared event file applies before declaring one missing. Do not borrow a run-specific file from another run.
+- Verify the installed version’s [fMRIPrep outputs](https://fmriprep.org/en/stable/outputs.html) under visual reports, functional derivatives and confounds. Use [BIDS events](https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/events.html) for timing and shared files. Select confound columns for the study design. Do not include every available column by default.
+
+Use only evidence available for this request. Links are for reference. Obtain permission before external access. Distinguish a source you recommend from a section you actually verified.
 
 ## Purpose
 

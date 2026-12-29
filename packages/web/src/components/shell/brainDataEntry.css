@@ -46,3 +46,8 @@
 .workspace.workspace--files-open:has(.local-entry) .workspace-toolbar {grid-column:1/-1}
 .workspace.workspace--files-open:has(.local-entry) .file-sidebar {grid-row:2;height:100%}
 .workspace.workspace--files-open:has(.local-entry) .file-preview-panel {top:var(--toolbar-height)}
+.brain-map-host{display:grid;grid-column:1;grid-row:2;min-height:0;min-width:0;}
+.brain-map-host[hidden]{display:none;}
+.brain-map-choices {display:flex;align-items:center;gap:2px;padding:2px;background:var(--color-hover);border-radius:var(--radius-md);}
+.brain-workbench .brain-map-choices [aria-pressed=true] { color:var(--color-accent-strong); background:var(--color-accent-soft); font-weight:550; }
+.brain-return .brain-map-choices+span { font-size:12px; }

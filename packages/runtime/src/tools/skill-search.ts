@@ -41,13 +41,18 @@ import { isAbsolute, join, resolve, sep, posix } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { SystemTool } from "../types.js";
 import { isRouterSkillAllowed } from "../session-resources.js";
+import { readSkillView, type SkillView } from "../skill-view.js";
+import { matchPublicMethod, appendMethodCards, findMethodCards, loadCuratedMethods, supportsMethodCards } from "./curated-methods.js";
+import { methodKeywords, specifiesEdition } from "./method-keywords.js";
 import type { ToolDeps } from "./system-tools.js";
 
 /* ------------------------------ types ----------------------------- */
 
 export interface SkillRecord {
   name: string;
+  reviewed?: true;
   description: string;
+  descriptionZh?: string;
   domain?: string;
   aliases: string[];
   categories: string[];
@@ -70,6 +75,15 @@ export interface QueryResultEntry {
   /** True when this agent lacks a required tool, so executing the skill will fail. */
   unavailable?: boolean;
   capability_notice?: string;
+  curated?: {
+    version: string;
+    cards: Array<{
+      id: string;
+      title: string;
+      limits: string;
+      sources: Array<{ title: string; url: string; level: string; support: string; doi?: string }>;
+    }>;
+  };
 }
 
 export interface QueryResult {
@@ -83,6 +97,7 @@ export interface QueryResult {
 
 interface SkillFrontmatter {
   description: string;
+  descriptionZh?: string;
   domain?: string;
   aliases: string[];
 }
@@ -98,6 +113,7 @@ function parseSkillFrontmatter(content: string): SkillFrontmatter {
     }
     const fields = parsed as Record<string, unknown>;
     const description = typeof fields.description === "string" ? fields.description.trim() : "";
+    const descriptionZh = typeof fields.description_zh === "string" ? fields.description_zh.trim() : "";
     const domain = typeof fields.domain === "string" && fields.domain.trim() ? fields.domain.trim() : undefined;
     const aliases = Array.isArray(fields.aliases)
       ? fields.aliases
@@ -105,7 +121,7 @@ function parseSkillFrontmatter(content: string): SkillFrontmatter {
         .map((value) => value.trim())
         .filter(Boolean)
       : [];
-    return { description, ...(domain ? { domain } : {}), aliases };
+    return { description, ...(descriptionZh ? { descriptionZh } : {}), ...(domain ? { domain } : {}), aliases };
   } catch {
     return { description: "", aliases: [] };
   }
@@ -147,45 +163,40 @@ async function listDirs(path: string): Promise<string[]> {
  * in multiple categories, descriptions are taken from the first occurrence and
  * subsequent paths are appended to `relative_paths`.
  */
-export async function collectAllSkills(base: string): Promise<SkillRecord[]> {
+export async function collectAllSkills(
+  base: string, allowed?: ReadonlySet<string>, matchedMethods?: ReadonlySet<string>,
+): Promise<SkillRecord[]> {
   const byName = new Map<string, SkillRecord>();
   const categories = await listDirs(base);
   for (const category of categories) {
     const catPath = join(base, category);
     const skills = await listDirs(catPath);
     for (const skillName of skills) {
-      const skillMd = join(catPath, skillName, "SKILL.md");
-      if (!(await exists(skillMd))) continue;
-      // Cross-platform (#5): the relative path leaves the runtime and is
-      // shown both to the model (in `relative_paths`) and round-tripped back
-      // through the `browse` mode. Standardize on POSIX `/` so the API
-      // surface is identical on Windows and POSIX, the model never sees a
-      // backslash it has to JSON-escape, and URL/query forms stay valid.
       const relPath = posix.join(category, skillName);
-      const existing = byName.get(skillName);
+      if (!isRouterSkillAllowed(relPath, allowed)) continue;
+      let metadata: SkillFrontmatter;
+      let view: SkillView;
+      try {
+        view = await readSkillView(base, relPath, undefined, matchedMethods?.has(skillName));
+        metadata = parseSkillFrontmatter(view.text);
+      } catch {
+        continue;
+      }
+      // Never pool an unreviewed namesake's aliases or instructions with
+      // reviewed method references. Preserve the legacy index elsewhere.
+      const key = supportsMethodCards(skillName) && !view.verified ? relPath : skillName;
+      const existing = byName.get(key);
       if (existing) {
         existing.relative_paths.push(relPath);
         if (!existing.categories.includes(category)) existing.categories.push(category);
-        try {
-          const metadata = parseSkillFrontmatter(await readFile(skillMd, "utf8"));
-          existing.aliases = [...new Set([...existing.aliases, ...metadata.aliases])];
-          if (!existing.domain && metadata.domain) existing.domain = metadata.domain;
-        } catch {
-          /* unreadable duplicate → retain the first occurrence metadata */
-        }
+        existing.aliases = [...new Set([...existing.aliases, ...metadata.aliases])];
+        if (!existing.domain && metadata.domain) existing.domain = metadata.domain;
         continue;
       }
-      let metadata: SkillFrontmatter = { description: "", aliases: [] };
-      try {
-        metadata = parseSkillFrontmatter(await readFile(skillMd, "utf8"));
-      } catch {
-        /* unreadable SKILL.md → empty metadata */
-      }
-      byName.set(skillName, {
+      byName.set(key, {
         name: skillName,
-        description: metadata.description,
-        ...(metadata.domain ? { domain: metadata.domain } : {}),
-        aliases: metadata.aliases,
+        ...(view.verified && supportsMethodCards(skillName) ? { reviewed: true } : {}),
+        ...metadata,
         categories: [category],
         relative_paths: [relPath],
       });
@@ -236,7 +247,7 @@ export function scoreSkill(skill: SkillRecord, keywords: string[]): SkillScore {
     ["aliases", skill.aliases],
     ["domain", skill.domain ? [skill.domain] : []],
     ["categories", skill.categories],
-    ["description", [skill.description]],
+    ["description", [skill.description, skill.descriptionZh ?? ""]],
   ];
   const matchedFields = new Set<string>();
   const matchedTerms = new Set<string>();
@@ -347,6 +358,44 @@ function annotateSkillBody(body: string, builtinTools: readonly string[] | undef
   return notice ? `${body}${notice}` : body;
 }
 
+/** Shared by explicit name lookup and the optional, read-only context hook. */
+async function resolveNamedView(base: string, name: string, allowed?: ReadonlySet<string>, requireProof = false) {
+  let selected: SkillView | undefined;
+  for (const cat of await listDirs(base)) {
+    const id = `${cat}/${name}`;
+    if (!isRouterSkillAllowed(id, allowed) || !(await exists(join(base, id, "SKILL.md")))) continue;
+    const view = await readSkillView(base, id, undefined, true);
+    if (!requireProof && !supportsMethodCards(name)) return view;
+    if (selected && !(selected.verified && view.verified)) {
+      throw new Error("Several editions share this name. Use browse with the selected relative path and SKILL.md.");
+    }
+    selected = view;
+  }
+  return selected;
+}
+
+export async function renderMethodReference(
+  base: string, input: string, allowed?: ReadonlySet<string>,
+): Promise<string | undefined> {
+  return (await resolveMethodContext(base, input, allowed))?.text;
+}
+
+export async function resolveMethodContext(
+  base: string, input: string, allowed?: ReadonlySet<string>,
+) {
+  if (allowed?.size === 0) return;
+  const match = await matchPublicMethod(input);
+  if (!match) return;
+  const view = await resolveNamedView(base, match.name, allowed, true);
+  return view?.verified ? match : undefined;
+}
+
+async function viewBody(view: SkillView, name: string, tools?: readonly string[]): Promise<string> {
+  const text = annotateSkillBody(view.text, tools);
+  if (!view.verified || !supportsMethodCards(name)) return text;
+  return appendMethodCards(text, name, await loadCuratedMethods());
+}
+
 export async function searchSkills(
   base: string,
   args: SkillSearchArgs,
@@ -376,15 +425,9 @@ export async function searchSkills(
       const names = [...new Set([name, name.split(":").at(-1) ?? ""])]
         .filter((candidate) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(candidate));
       if (names.length === 0) throw new Error(`invalid skill name '${name}'`);
-      const cats = await listDirs(baseAbs);
       for (const skillName of names) {
-        for (const cat of cats) {
-          if (!isRouterSkillAllowed(`${cat}/${skillName}`, allowed)) continue;
-          const candidate = join(baseAbs, cat, skillName, "SKILL.md");
-          if (await exists(candidate)) {
-            return annotateSkillBody(await readFile(candidate, "utf8"), builtinTools);
-          }
-        }
+        const selected = await resolveNamedView(baseAbs, skillName, allowed);
+        if (selected) return viewBody(selected, skillName, builtinTools);
       }
       throw new Error(
         `skill '${name}' not found in router; use mode='query' with keywords=[...] to discover available skills`,
@@ -392,41 +435,69 @@ export async function searchSkills(
     }
 
     // Sub-mode A: keyword search.
-    const kws = normalizeKeywords(args.keywords);
-    if (kws.length === 0) {
+    const terms = normalizeKeywords(String(args.keywords ?? "").replace(/[，、；]/g, ","));
+    if (terms.length === 0) {
       throw new Error(
         "in query mode you must pass either 'keywords' (comma-separated string, e.g. \"eeg, fmri, signal preprocessing\") or 'skill_name' (exact name)",
       );
     }
-    const skills = (await collectAllSkills(baseAbs))
-      .filter((skill) => skill.relative_paths.some((path) => isRouterSkillAllowed(path, allowed)));
+    const raw = String(args.keywords);
+    const snapshot = allowed?.size !== 0 && !specifiesEdition(raw) ? await loadCuratedMethods() : null;
+    const candidates = findMethodCards(snapshot, raw);
+    const skills = await collectAllSkills(baseAbs, allowed, new Set(candidates.map(hit => hit.card.skillName)));
+    const allLiteral = terms.every(term => skills.some(skill => scoreSkill(skill, [term]).score > 0));
+    const kws = methodKeywords(terms, allLiteral);
+    const useChinese = terms.some(term => /\p{Script=Han}/u.test(term));
     const topk = typeof args.topk === "number" && args.topk > 0 ? Math.floor(args.topk) : 5;
-    const scored = skills
-      .map((skill) => ({ skill, ...scoreSkill(skill, kws) }))
-      .filter(({ score }) => score > 0)
-      .map((entry) => ({ ...entry, required: [] as string[] }));
-    scored.sort((a, b) => b.score - a.score || a.skill.name.localeCompare(b.skill.name));
+    const hits = kws.length ? candidates : [];
+    const scored = skills.map(skill => {
+      const rank = scoreSkill(skill, kws);
+      const matches = skill.reviewed ? hits.filter(hit => hit.card.skillName === skill.name) : [];
+      const explicit = matches.find(hit => hit.weight >= 2);
+      if (explicit) {
+        rank.score += FIELD_WEIGHTS.aliases;
+        rank.matchedFields.push("curated." + explicit.reason);
+        rank.matchedTerms.push(explicit.card.title[useChinese ? "zh" : "en"]);
+      }
+      return { skill, ...rank, matches, citation: !!explicit && explicit.reason !== "topic" };
+    }).filter(({ score }) => score > 0);
+    // A named publication or section is more specific than a generic word
+    // (such as "MNE") found inside its title.
+    scored.sort((a, b) => Number(b.citation) - Number(a.citation)
+      || b.score - a.score || a.skill.name.localeCompare(b.skill.name));
     const top = scored.slice(0, topk);
     // Read the actual SKILL.md body for the returned candidates: command
     // prerequisites live in the instructions, not in the one-line description.
-    const enriched = await Promise.all(top.map(async ({ skill, score, matchedFields, matchedTerms }) => {
+    const enriched = await Promise.all(top.map(async ({ skill, score, matchedFields, matchedTerms, matches }) => {
       let required: string[] = [];
       const firstPath = skill.relative_paths[0];
       if (firstPath) {
         try {
           required = skillRequiredTools(
-            await readFile(join(baseAbs, ...firstPath.split("/"), "SKILL.md"), "utf8"),
+            (await readSkillView(baseAbs, firstPath)).text,
           );
         } catch {
           /* unreadable body → no capability claim */
         }
       }
       const notice = skillCapabilityNotice(required, builtinTools);
+      const language = useChinese ? "zh" : "en";
+      const description = useChinese && skill.descriptionZh ? skill.descriptionZh : skill.description;
+      const curated = snapshot && matches.length ? {
+        version: snapshot.version,
+        cards: matches.slice(0, 2).map(({ card }) => ({
+          id: card.id, title: card.title[language], limits: card.limits[language],
+          sources: card.sources.map(({ title, url, doi, level, support }) => ({
+            title, url, doi, level, support: support[language],
+          })),
+        })),
+      } : undefined;
       return {
         name: skill.name,
-        description: skill.description,
+        description,
         relative_paths: skill.relative_paths,
-        keyword_hits: countKeywordHits(skill.description, kws),
+        ...(curated && { curated }),
+        keyword_hits: countKeywordHits(description, kws),
         score,
         matched_fields: matchedFields,
         matched_terms: matchedTerms,
@@ -435,7 +506,7 @@ export async function searchSkills(
       };
     }));
     const result: QueryResult = {
-      keywords: kws,
+      keywords: terms,
       total_matched: scored.length,
       returned: enriched.length,
       results: enriched,
@@ -513,6 +584,11 @@ export async function searchSkills(
     if (!isRouterSkillAllowed(displayPath, allowed)) {
       throw new Error("path is not available in this conversation");
     }
+    const parts = displayPath.split("/");
+    if (parts.length === 3 && parts[2] === "SKILL.md") {
+      const view = await readSkillView(baseAbs, parts.slice(0, 2).join("/"), undefined, true);
+      return viewBody(view, parts[1]!, builtinTools);
+    }
     const body = await readFile(target, "utf8");
     return /\bSKILL\.md$/i.test(target) ? annotateSkillBody(body, builtinTools) : body;
   }
@@ -544,12 +620,12 @@ export function createSkillSearchTool(deps: ToolDeps): SystemTool {
     name: "skill_search",
     prepareArguments: prepareSkillQuery,
     description:
-      "Search and load skills from the router skill library — a domain-specific " +
-      "catalog NOT included in <available_skills>. Use this whenever the skill " +
-      "you need is not visible in <available_skills>. Always include mode: 'query' with " +
-      "keywords (top-K ranked metadata), 'query' with skill_name (full SKILL.md), " +
-      "or 'browse' with relative_path (list directory or read a file). For " +
-      "non-English tasks, query with concise English technical terms and standard abbreviations.",
+      "Find and load methods outside <available_skills>. For interpretation of brain-data comparisons or " +
+      "questions about method evidence, first look up the relevant method. Use the current selection's " +
+      "readings, distinguish observations from inference, and cite curated sources only for what they support. " +
+      "Simple readouts and arithmetic need no lookup. Query with concise Chinese or English keywords, " +
+      "a title or DOI; query by skill_name to read the method, or browse by relative_path. " +
+      "Public references are separate from local papers.",
     parameters: {
       type: "object",
       properties: {
@@ -563,8 +639,7 @@ export function createSkillSearchTool(deps: ToolDeps): SystemTool {
           description:
             "(query mode) comma-separated technical terms matched against skill " +
             "names, aliases, domains, categories, and descriptions — e.g. " +
-            "\"eeg, fmri, signal preprocessing\". For non-English tasks, use " +
-            "concise English terms and standard abbreviations. Do NOT wrap in " +
+            "\"eeg, fmri, signal preprocessing\". Chinese terms are supported. Do NOT wrap in " +
             "an array or JSON-encode it; splitting on ',' happens server-side.",
         },
         topk: {

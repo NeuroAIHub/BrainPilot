@@ -7,7 +7,7 @@
  *
  *   - Filters: title (exact), authors (any-overlap exact), journal (exact),
  *     published_year (year prefix). Each filter is OPTIONAL.
- *   - Ranking: count whole-word keyword matches against title + abstract,
+ *   - Ranking: with keywords require a positive match, then count whole-word keyword matches against title + abstract,
  *     and optionally the full .mmd body in full-paper mode. Ties break by
  *     publication date desc.
  *   - Output: "meta-data" returns metadata + keyword_hits. "full-paper"
@@ -184,10 +184,10 @@ export async function searchPapers(
       }
     }
     for (const p of filtered) {
-      const mmd = await readMmd(p.mmd_path);
+      const mmd = mode === "full-paper" ? await readMmd(p.mmd_path) : "";
       const blob = `${p.title ?? ""} ${p.abstract ?? ""} ${mmd}`;
       const hits = countKeywordHits(blob, patterns);
-      ranked.push({ paper: p, hits, mmd });
+      if (hits > 0) ranked.push({ paper: p, hits, mmd });
     }
     ranked.sort((a, b) => {
       if (b.hits !== a.hits) return b.hits - a.hits;

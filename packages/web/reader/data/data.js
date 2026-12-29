@@ -132,7 +132,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
   const desc=add(intro,'p','选整个实验目录，自动匹配事件和个体影像。打开记录时才读取内容。')
   const controls=line(intro)
   const history=new Map()
-  let items=[],serial=0,ctl,stop,disposed=false,verification
+  let items=[],serial=0,ctl,stop,disposed=false,verification,receipt
   const clear=()=>{history.clear();onClear?.()}
   function clearLocator(){
     verification?.abort()
@@ -143,6 +143,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
     reason.textContent=''
   }
   function leave(){
+    receipt=undefined
     clearLocator()
     ctl?.abort();stop?.();stop=null
     view.replaceChildren()
@@ -283,6 +284,12 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
     const review=add(kind==='wave'?document.createElement('div'):view,'div',undefined,'bp-review')
     const details=add(review,'div')
     const status=add(review,'p')
+    let revision=0
+    function notice(text,ids){
+      revision++
+      status.textContent=text
+      receipt=ids?{status,ids}:undefined
+    }
     const buttons=line(review)
     const compare=button(buttons,'比较前后',()=>transfer(true),'primary')
     const send=button(buttons,'确认带回原对话',()=>transfer(false),'primary')
@@ -300,7 +307,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
         saved.value=token
         savedBox.hidden=false
         saved.select()
-      }catch(e){if(!signal.aborted)status.textContent=e.message}
+      }catch(e){if(!signal.aborted)notice(e.message)}
       finally{if(!signal.aborted)bookmark.disabled=false}
     })
     const savedBox=add(review,'div',undefined,'bp-locator')
@@ -326,7 +333,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
     }
     function refresh(clearStatus=true){
       if(!read||signal.aborted)return
-      if(clearStatus){status.textContent='';saved.value='';savedBox.hidden=true}
+      if(clearStatus){notice('');saved.value='';savedBox.hidden=true}
       try{
         const choice=current()
         details.textContent=''
@@ -354,7 +361,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
     async function transfer(both){
       if(active||signal.aborted||!read||verifying)return
       active=true;send.disabled=compare.disabled=true
-      let ids=[]
+      const ids=[],started=revision
       try{
         const {values,timing}=both?pair():{values:[current()]}
         if(history.size+values.length>100)throw Error('最多保留 100 个选区。请移除待发送的选区，或点「清空」结束本次浏览与回看。')
@@ -366,8 +373,13 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
         })
         const ok=both?await onPair(slots,timing):await onSelection(slots[0].value,slots[0].id)
         if(!ok)throw Error('未带回。原有选区和问题已保留。')
-        status.textContent=both?'已带回两段。请在原对话查看。':'已带回选段。请在原对话查看。'
-      }catch(e){for(const id of ids)history.delete(id);status.textContent=e.message}
+        if(!signal.aborted&&started===revision&&ids.every(id=>history.has(id))){
+          notice(both?'已带回两段。请在原对话查看。':'已带回选段。请在原对话查看。',ids)
+        }
+      }catch(e){
+        for(const id of ids)history.delete(id)
+        if(!signal.aborted&&started===revision)notice(e.message)
+      }
       finally{active=false;refresh(false)}
     }
     try{
@@ -384,7 +396,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
       if(read){
         review.hidden=false
         refresh()
-        if(snap?.verify)status.textContent='已核对原件和读数。定位已恢复，未带回对话。'
+        if(snap?.verify)notice('已核对原件和读数。定位已恢复，未带回对话。')
         if(snap?.id&&JSON.stringify(current().summary)!==JSON.stringify(snap.summary))throw Error('无法还原原始读数，请重新选择。')
       }
       return true
@@ -402,7 +414,13 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
   }
   reset.hidden=library.hidden=true
   return {
-    release:id=>history.delete(id),
+    release(id){
+      history.delete(id)
+      if(receipt?.ids.includes(id)){
+        receipt.status.textContent=''
+        receipt=undefined
+      }
+    },
     has:id=>!disposed&&history.has(id),
     async reopen(id){
       const snap=history.get(id)
@@ -410,7 +428,7 @@ export function mount(root,{onSelection,onPair,onClear,mountMRI}={}){
       return !!await show(snap.entry,snap.kind,snap)
     },
     dispose(){
-      disposed=true;clearLocator();ctl?.abort();stop?.();history.clear();items=[]
+      disposed=true;receipt=undefined;clearLocator();ctl?.abort();stop?.();history.clear();items=[]
       root.replaceChildren()
     }
   }

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { LoadingShape } from "../LoadingShape";
 import { MarkdownMessage } from "../chat/MarkdownMessage";
 import { TranslateVars } from "../../i18n/translate";
 import { codeLanguage, isMarkdown } from "./filePreview";
@@ -42,6 +44,30 @@ interface FilePreviewViewProps {
   isDownloading?: boolean;
   /** Callback to retry loading after an error. */
   onRetry?: () => void;
+}
+
+function PreviewImage({src,name,t,onRetry}: Pick<FilePreviewViewProps,"name"|"t"|"onRetry"> & {src:string}) {
+  const [state, setState] = useState<"waiting"|"ready"|"failed">("waiting");
+  if (state === "failed") return (
+    <div className="file-preview__notice" role="alert">
+      <p>{t("files.preview.imageLoadError")}</p>
+      {onRetry && <button type="button" className="file-preview__download" onClick={onRetry}>
+        {t("files.preview.retry")}
+      </button>}
+    </div>
+  );
+  return <>
+    {state === "waiting" && <PreviewWait label={t("files.preview.loadingImage")} />}
+    <img src={src} alt={name} hidden={state !== "ready"}
+      onLoad={() => setState("ready")} onError={() => setState("failed")} />
+  </>;
+}
+
+function PreviewWait({label,document = false}: {label:string; document?:boolean}) {
+  return <div className="file-preview__waiting" role="status">
+    <LoadingShape kind={document ? "document" : "image"} />
+    <span>{label}</span>
+  </div>;
 }
 
 /** Notice text + an optional download fallback for un-previewable files. */
@@ -91,9 +117,7 @@ export function FilePreviewView({
 }: FilePreviewViewProps) {
   if (source.kind === "loading") {
     return (
-      <div className="file-preview__notice">
-        <p>{t("files.preview.loadingFile", { name: source.fileName })}</p>
-      </div>
+      <PreviewWait document label={t("files.preview.loadingFile", { name: source.fileName })} />
     );
   }
   if (source.kind === "tooLarge") {
@@ -156,9 +180,9 @@ export function FilePreviewView({
             ) : null}
           </div>
         ) : source.blobUrl ? (
-          <img alt={name} src={source.blobUrl} />
+          <PreviewImage key={source.blobUrl} src={source.blobUrl} name={name} t={t} onRetry={onRetry} />
         ) : (
-          <p>{t("files.preview.loadingImage")}</p>
+          <PreviewWait label={t("files.preview.loadingImage")} />
         )}
       </div>
     );
@@ -178,7 +202,7 @@ export function FilePreviewView({
         ) : source.blobUrl ? (
           <iframe src={source.blobUrl} title={name} />
         ) : (
-          <p>{t("files.preview.loadingPdf")}</p>
+          <PreviewWait document label={t("files.preview.loadingPdf")} />
         )}
       </div>
     );

@@ -3,6 +3,8 @@ import { CloudOff, FolderOpen, GitBranch, MessageSquare, RefreshCw } from "lucid
 import { useAuth } from "../../contexts/AuthContext";
 import { useSandbox } from "../../contexts/SandboxContext";
 import { DRAFT_SESSION_ID, useSessions } from "../../contexts/SessionContext";
+import {LocateContext,type LocateRequest} from "../chat/atlasLocate";
+import { useCitationOwner } from "../chat/AtlasCitationReturn";
 import { draftStore } from "../../contexts/draftStore";
 import { useT } from "../../i18n/useT";
 import { runtimeConfig } from "../../config";
@@ -42,7 +44,7 @@ const DemoView = lazy(() => import("../demo/DemoView").then((module) => ({ defau
 const PluginMarketplace = lazy(() => import("../plugins/PluginMarketplace").then((module) => ({ default: module.PluginMarketplace })));
 
 export function DesktopShell() {
-  const { isAuthReady } = useAuth();
+  const { isAuthReady, user } = useAuth();
   const { currentSandbox, operation, error, stats } = useSandbox();
   const {
     sessions,
@@ -59,6 +61,12 @@ export function DesktopShell() {
     hiddenErrorsUnread,
   } = useSessions();
   const dataScope = currentSession?.id ?? (isDraft ? DRAFT_SESSION_ID : null);
+  const [atlasAllowed, setAtlasAllowed] = useState(false);
+  const citationOwner=useCitationOwner(user?.id,currentSandbox?.id,dataScope,atlasAllowed && !runtimeConfig.localMode);
+  const openMap=useRef<(request:LocateRequest)=>void>();
+  const locateHost=useMemo(()=>citationOwner&&dataScope?{
+    owner:citationOwner,scope:dataScope,open:(request:LocateRequest)=>openMap.current?.(request)
+  }:null,[citationOwner,dataScope]);
   const {incoming, current: selection, publicView, localPeer, localOpen, scope:linkedScope} = useMeasurements();
   useLayoutEffect(() => { bindMeasurements(dataScope, currentSandbox?.id); }, [dataScope, currentSandbox?.id]);
   useLayoutEffect(() => {
@@ -208,9 +216,10 @@ export function DesktopShell() {
     const refs = matched ? storedRefs : [];
     // Picking the same file twice must not append a second copy of its path.
     if (!refs.some((ref) => ref.path === path)) {
-      draftStore.set(
+      draftStore.setWithCitations(
         composerScope,
         composeDraftPayload(body, [...refs, { path, displayName: extractDisplayName(path) }]),
+        matched ? draftStore.getCitations(composerScope) : [],
       );
       workspaceReferenceStore.add(composerScope, path);
     }
@@ -513,7 +522,7 @@ export function DesktopShell() {
               traceUnread={traceUnread}
               t={t}
             />
-            {(runtimeConfig.localMode || import.meta.env.BASE_URL === "/app/") && <BrainDataEntry />}
+            {(runtimeConfig.localMode || import.meta.env.BASE_URL === "/app/") && <BrainDataEntry onAtlasAccess={setAtlasAllowed} locateRef={openMap} host={locateHost}/>}
             {currentView === "chat" ? (
               <IconButton
                 className={isRefreshingMessages ? "is-active" : ""}
@@ -548,11 +557,14 @@ export function DesktopShell() {
         </header>
 
         {currentView === "chat" ? (
+          <LocateContext.Provider value={locateHost}>
           <PromptComposer
+            citationOwner={citationOwner}
             onOpenProviderSettings={(trigger) => openSettings("providers", trigger)}
             onOpenSettings={(tab, trigger) => openSettings(tab, trigger)}
             onOpenWorkspaceFile={openWorkspaceFile}
           />
+          </LocateContext.Provider>
         ) : null}
         {localPeer && <LocalFilePanel peer={localPeer} visible={!!(localOpen&&showingEvents)}/>}
         {showingEvents && publicView && <PublicEventPanel view={publicView}/>}

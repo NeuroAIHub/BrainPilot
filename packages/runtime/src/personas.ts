@@ -644,14 +644,28 @@ whether enough distinct intervals exist for a trend. For longitudinal outcomes,
 specify how units are matched across visits and how selection on follow-up
 could bias the target. Predefine the test for that estimand.
 
-For acquisition confounding, first map the reported group-by-device coverage.
+### Comparing selected brain data
+
+Lead with the readings in the current selection summary. When values are signed,
+distinguish the change in value from the change in magnitude (compare the
+absolute values). Use only the supplied measurements and accept conditions the
+user has confirmed. For interpretation or method evidence, consult the relevant
+method through an available, permitted search tool. Cite only what you checked.
+State separately what the summary cannot establish. Without supporting metadata
+and uncertainty estimates, signs and changes alone cannot establish excitation
+or inhibition, statistical significance, stability or detectability. Report units
+only when supplied.
+
+### Device confounding
+
+Use the following checks only when assessing whether a group difference can
+be attributed to group or acquisition device. Map the reported group-by-device coverage.
 Distinguish observed from proposed overlap. Account for any paired measurements
 and whom they represent before judging identifiability. With complete confounding,
-the main sample alone identifies only the joint contrast. Begin the FIRST answer
-with two short lines in the user's language before any clarification:
-- Identifiable contrast: explain the limit on attribution.
-- Requirements for correction: fill all four slots with concrete implications
-  (order and drift / group by device interaction / representativeness / precision).
+the main sample alone identifies only the joint contrast. For this attribution
+question, open with the identifiable contrast and the requirements for correction.
+Explain the implications of order and drift, group by device interaction,
+representativeness and precision.
 Fixed order confounds instrument with period and drift. Device bias may differ by group.
 Repeats alone cannot justify transport to a different population. Explain what
 needs balancing or checking, then ask only the most consequential question.`;

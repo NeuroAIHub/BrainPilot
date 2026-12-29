@@ -1674,3 +1674,135 @@ input[type="checkbox"] {
     min-height: 0;
   }
 }
+
+/* The overview owns scroll and in-progress edits. Details replace it inside
+   the same panel so the backdrop and the keyboard boundary never stack. */
+.settings-overview:not([hidden]) { display: contents; }
+.settings-overview[hidden] { display: none; }
+.settings-modal .settings-detail {
+  grid-area: 1 / 1 / -1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.settings-detail .provider-form--modal {
+  width: min(100%, 740px);
+  margin-inline: auto;
+  max-height: none;
+  padding: 0 24px;
+  gap: 0;
+  box-shadow: none;
+  background: transparent;
+  overflow: visible;
+  border: none;
+  animation: none;
+}
+.settings-detail form.provider-form--modal {
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.settings-detail .settings-detail__fields {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: -8px;
+  padding: 16px 8px 22px;
+  scroll-padding-block: 12px;
+}
+.settings-detail .provider-form__grid { padding: 0; align-items: start; gap: 14px 18px; }
+.settings-detail .provider-form__key input { width: 100%; padding-right: 44px; }
+.settings-detail .provider-form__key button { bottom: auto; top: 50%; transform: translateY(-50%); }
+.settings-detail .provider-form-modal__header, .settings-detail .provider-form-modal__actions { padding: 12px 0; }
+.settings-detail .provider-form-modal__actions { border-top: 1px solid var(--color-border); }
+.settings-detail__back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+}
+.settings-detail__back:hover { color: var(--color-text); }
+.settings-detail__back:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.settings-modal[role="alertdialog"] .settings-modal__panel {
+  width: min(450px, calc(100vw - 48px));
+  min-height: 0;
+  height: auto;
+  display: block;
+  overflow: auto;
+}
+.settings-detail--remove .settings-confirm { padding: 24px; gap: 16px; }
+.settings-detail--remove .provider-form-modal__header { border: none; padding: 0; }
+.settings-detail--remove p { margin: 0; line-height: 1.6; }
+.settings-confirm__name { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
+.settings-detail .provider-form__field > label[for="provider-form-apiKey"] {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: inherit;
+}
+
+/* Connection editors share one scroll area with an always reachable footer. */
+.settings-detail .settings-field-guide {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+}
+.settings-detail .settings-detail__fields > * { min-width: 0; }
+.settings-detail .provider-form__models-hint,
+.settings-detail .provider-form__context-hint,
+.settings-detail .provider-form__error { margin: 0; }
+.settings-detail .provider-form__models { gap: 6px; }
+.settings-detail .provider-model-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.settings-detail .provider-options {
+  border-top: 1px solid var(--color-border);
+  min-width: 0;
+  padding: 0;
+}
+.settings-detail .provider-options summary {
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 500;
+  padding: 9px 0;
+}
+.settings-detail .provider-options summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.settings-detail .provider-options summary small {
+  display: inline;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  margin-inline-start: 10px;
+  overflow-wrap: anywhere;
+}
+.settings-detail .provider-options .provider-form__grid { padding-top: 6px; }
+.settings-detail .provider-options .provider-form__appearance { margin-top: 12px; }
+.settings-detail .provider-options .provider-form__appearance > div { display: flex; align-items: center; }
+.settings-detail .provider-form__grid input { min-width: 0; }
+.settings-detail .provider-form__grid label small { line-height: 1.5; }
+.settings-detail .mcp-form--modal .provider-form__grid { row-gap: 16px; }
+.settings-detail .mcp-form--modal .settings-field-guide { color: var(--color-text); }
+
+/* A failed save must be visible even when the fields are scrolled to the end. */
+.settings-detail form.provider-form--modal { grid-template-columns: minmax(0, 1fr); }
+.settings-detail .settings-detail__footer { min-width: 0; }
+.settings-detail .settings-detail__footer .settings-note--error {
+  max-height: min(7.5em, 17vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--color-danger);
+}
+.settings-detail .settings-detail__footer .settings-note--error:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}

@@ -1,0 +1,65 @@
+.bp-loading-shape {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0,1fr);
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+  gap: 2px;
+  --line: var(--color-border);
+}
+.bp-loading-shape > span {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  grid-template-columns: minmax(0,1fr);
+  height: 34px;
+  margin-inline: 10px;
+  --fill: 66%;
+}
+.bp-loading-shape > span:nth-child(3n + 2) { --fill: 82%; }
+.bp-loading-shape > span:nth-child(3n) { --fill: 48%; }
+.bp-loading-shape > span::before, .bp-loading-shape > span::after {
+  content: "";
+  height: 9px;
+  width: var(--fill);
+  border-radius: 5px;
+  background: var(--line);
+}
+.bp-loading-shape > span::after { display: none; height: 6px; width: 32%; }
+.bp-loading-shape[data-kind="search"] > span { height: 52px; }
+.bp-loading-shape:is([data-kind="search"], [data-kind="resources"], [data-kind="history"]) > span::after { display: block; }
+.bp-loading-shape[data-kind="resources"] > span {
+  height: 54px;
+  padding-left: 24px;
+  background: linear-gradient(var(--line),var(--line)) no-repeat left center / 14px 14px;
+}
+.history-pending { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.bp-loading-shape[data-kind="history"] { gap: 28px; }
+.bp-loading-shape[data-kind="history"] > span { height: 80px; gap: 14px; margin: 0; }
+.bp-loading-shape[data-kind="history"] > span:first-child {
+  justify-self: end;
+  background: var(--color-surface-soft);
+  border-radius: 12px;
+  width: 45%;
+  padding: 0 16px;
+  height: 54px;
+}
+.bp-loading-shape[data-kind="history"] > span:nth-child(2)::after { width: 65%; }
+.bp-loading-shape[data-kind="files"] > span {
+  margin-left: 26px;
+  padding-left: 24px;
+  background: linear-gradient(var(--line),var(--line)) no-repeat left center / 13px 15px;
+}
+.bp-loading-shape[data-kind="document"] > span { height: 20px; }
+.bp-loading-shape[data-kind="image"] > span {
+  height: clamp(96px, 19vh, 210px);
+  background: var(--color-surface-soft);
+  margin: 0;
+  border-radius: 8px;
+}
+.bp-loading-shape[data-kind="image"] > span::before { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-loading-shape { animation: bp-waiting-rows 1.75s ease-in-out infinite alternate; }
+  @keyframes bp-waiting-rows { from { opacity: .62; } to { opacity: 1; } }
+}

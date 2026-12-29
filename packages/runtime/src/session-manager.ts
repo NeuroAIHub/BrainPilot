@@ -90,6 +90,8 @@ import {
   type ToolDeps,
   type TraceDispatchResult,
 } from "./tools/system-tools.js";
+import { selectionNoteRequest } from "./extensions/method-reference.js";
+import { resolveMethodContext } from "./tools/skill-search.js";
 import { ev } from "./events.js";
 import { selectFactory, isMockMode } from "./agent-factory.js";
 import { assertPiAgentDirWritable, resolvePiAgentDir } from "./pi-agent-dir.js";
@@ -644,6 +646,13 @@ function formatBytes(n: number): string {
 }
 
 export class SessionManager {
+  // Never persisted with a goal. Only an admitted user message can consume it.
+  private readonly referenceInputs = new WeakMap<WorkGoal, {
+    digest: string;
+    prefixLength: number;
+    previousDigest?: string;
+    reference?: ReturnType<typeof resolveMethodContext>;
+  }>();
   private activeHistoryReads = 0;
   private shuttingDown = false;
   private shutdownPromise: Promise<void> | null = null;
@@ -658,6 +667,10 @@ export class SessionManager {
    */
   private readonly loading = new Map<string, Promise<boolean>>();
   private readonly dataRoot: string;
+  /** Host-only storage anchor for this manager. Never exposed on the wire. */
+  get researchDataRoot(): string | undefined {
+    return this.shuttingDown || !this.persist ? undefined : this.dataRoot;
+  }
   private readonly agentFactory: AgentSessionFactory;
   private readonly persist: boolean;
   private readonly userInputTimeoutMs: number;
@@ -1639,10 +1652,27 @@ export class SessionManager {
     return this.openSession(id, input, _restore);
   }
 
+  /** Only the dedicated handoff accepts an empty workspace. This is a
+   * normal session with the original model, resource and thinking policy. */
+  get draftUploadLimit() { return this.uploadMaxBytes; }
+
+  async createIsolatedSession(input: import("@brainpilot/protocol").CreateSessionRequest & {id:string}) {
+    const {id}=input;
+    assertSessionId(id);
+    if (!this.researchDataRoot || this.memWatchdog?.isOverSoftLimit() ||
+        this.creating.has(id) || this.sessions.has(id) ||
+        checkManagedPath(this.dataRoot,this.bpDir(id)) ||
+        checkManagedPath(this.dataRoot,this.workspaceDir(id))) return;
+    const operation=this.openSession(id,input,undefined,true);
+    this.creating.set(id,operation);
+    try { return await operation; } finally { this.creating.delete(id); }
+  }
+
   private async openSession(
     id: string,
     input: NonNullable<Parameters<SessionManager["createSession"]>[0]>,
     _restore?: Parameters<SessionManager["createSession"]>[1],
+    skipLocalUploads = false,
   ): Promise<Session> {
     if (this.persist) await this.ensurePersistentLayout();
     // Retrying creation with an evicted ID must behave like reopening a live
@@ -1903,7 +1933,7 @@ export class SessionManager {
       if (_restore) await this.cancelRestoredOrphanInputs(entry);
     }
     await subagents.restore();
-    if (!_restore) {
+    if (!_restore && !skipLocalUploads) {
       await this.drainLocalUploads(id);
     }
     this.emitTaskSnapshot(entry);
@@ -2273,7 +2303,7 @@ export class SessionManager {
     } else {
       entry.bus.emit(userMessage);
     }
-    if (agentName === "principal") this.beginGoal(entry, messageId, content, runId);
+    if (agentName === "principal") this.beginGoal(entry, messageId, content, runId, undefined, modelInput);
     // Fire-and-track: don't block the HTTP response on the full run.
     // #167: the principal's own turn also counts against the session provider cap.
     void this.withProviderSlot(sessionId, () => agent.prompt(modelInput))
@@ -3123,6 +3153,32 @@ export class SessionManager {
       renderAgentStatus:
         name === "principal" ? () => this.renderAgentStatus(entry) : undefined,
       renderTaskContext: () => this.renderTaskContext(entry, name),
+      renderMethodReference: name === "principal" && entry.domainResources === "full" && skillSearchEnabled
+        ? async (input, reuseOnly) => {
+            const goal = entry.goal;
+            const current = () => entry.runActive && goal === entry.goal && !this.isStopping(entry, name);
+            if (!goal || !current()) return;
+            const admitted = this.referenceInputs.get(goal);
+            if (!admitted || admitted.digest !== hashId(input)) return;
+            if (reuseOnly && !admitted.reference) return;
+            // Pi can project this input twice after a stop. Reuse only this
+            // generation's read, never a previous turn or a queued sibling.
+            admitted.reference ??= resolveMethodContext(
+              this.routerSkillsDir, input.slice(admitted.prefixLength), deps.skillAllowlist,
+            ).catch(() => undefined);
+            const match = await admitted.reference;
+            if (!current()) return;
+            const reviewActive = entry.dispatchingReview || goal.review ||
+              entry.taskLedger.pendingCreatedBy(name).some(task => task.review_scope || task.assigned_to === "auditor");
+            if (reviewActive || entry.workflowGuardRequired || this.hasPendingExpert(entry)) {
+              return match ? { ...match, delivery: undefined } : undefined;
+            }
+            if (match) return match;
+            const note = selectionNoteRequest(input.slice(admitted.prefixLength),
+              candidate => admitted.previousDigest === hashId(candidate));
+            return reuseOnly || (note && "selectionNote" in note && note.multiple) ? note : undefined;
+          }
+        : undefined,
       principalWorkflowGuard:
         name === "principal"
           ? {
@@ -3349,13 +3405,24 @@ export class SessionManager {
 
   /** Start work only when the host accepts an idle prompt, or Pi actually
    * consumes a queued user object. A steering message revises the same goal. */
-  private beginGoal(entry: SessionEntry, uuid: string, text: string, runId?: string, prior?: WorkGoal): void {
+  private beginGoal(
+    entry: SessionEntry, uuid: string, text: string, runId?: string, prior?: WorkGoal, modelInput = text,
+  ): void {
     const requestedInputs = inputRefs(text);
+    const previous = entry.goal && !prior && modelInput === text ? this.referenceInputs.get(entry.goal) : undefined;
     entry.goal = {
       id: prior?.id ?? hashId(uuid).slice(0, 32), revision: (prior?.revision ?? 0) + 1, runId,
       requestedInputs: requestedInputs.length ? requestedInputs : prior?.requestedInputs ?? [],
       targets: {},
     };
+    // Only an actual post-stop prompt has a host-added prefix. A user typing
+    // the same words never changes this offset or the session's permissions.
+    if (entry.domainResources === "full") {
+      this.referenceInputs.set(entry.goal, {
+        digest: hashId(modelInput), prefixLength: modelInput.length - text.length,
+        previousDigest: previous?.prefixLength === 0 ? previous.digest : undefined,
+      });
+    }
     entry.deliverFirst.disarm();
     entry.workflowTaskSeqBaseline = entry.taskLedger.list().reduce((seq, task) => Math.max(seq, task.seq), 0);
     entry.workflowGuardRequired = isSubstantiveScientificExecutionRequest(text);
