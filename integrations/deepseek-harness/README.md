@@ -8,17 +8,23 @@
 
 The new package is **`@brainpilot/dsh-lab`**. Check for it and **`@brainpilot/dsh-neuro-previewer`** first. Stop if either is already installed, even if disabled. Follow the [migration guide](docs/installation.md) before switching names. Do not install both.
 
-Keep the extracted ZIP folder in place and open **Start.html**. Copy the package path, paste it in **Plugins → Add plugin**, then install and enable. Or copy the assistant request and review each approval. This may disclose the local path to your model provider. The local example needs no model.
+**Try it locally.** Build the ZIP below, extract it on the computer running DSH and leave the folder in place. Open **Start.html**. Copy the package path into **Plugins → Add plugin → Package name or address**, then install and enable it. The five-mouse exercise runs locally without a model. Asking an assistant to install the plugin requires a configured model and may disclose your local path.
+
+**After publication.** Once your registry lists the exact release, paste `@brainpilot/dsh-lab@0.2.0` into the same field instead of the local path. Check the name and version before installing. Use one installation method only.
 
 ## Delegate a study and review its evidence
 
 Open **Research tasks**, start a task and try the five-mouse example. Review the paired rows before choosing local calculation or explicitly delegating to the selected model. B03 has no follow-up. Two complete pairs in each group give mean changes of +0.5 and +2.5. Use only de-identified values you have permission to process.
 
-![Review a task before submitting it](design-demos/brainpilot/tasks.png)
+![Reviewed synthetic pairs with mean changes of +0.5 and +2.5 and a missing follow-up for B03](design-demos/brainpilot/tasks.png)
 
-A connected assistant can also draft a plan from a question alone. Ask DSH to hold a plain question for review in the Lab. A confirmed proposal stays in the same conversation for ten minutes or until restart. It never starts a task. Review the inputs, model and potential costs yourself. BrainPilot Runtime 0.4.1 delegates research and review to separate child sessions using the same selected DSH model. The reviewer checks source data, while local code checks the PNG. Local practice uses deterministic calculations and no model.
+*Earlier development build. This example used separate model calls for research and review. Local practice uses rules for both calculations and checks.*
 
-![Check the independent review](design-demos/brainpilot/tasks-review.png)
+To delegate work, configure a model in DSH and point `BRAINPILOT_RUNTIME_ROOT` to a trusted installation of BrainPilot Runtime 0.4.1 before starting DSH Web. A question alone is enough for a study plan. If you approve a chat proposal, the Lab holds the question for up to ten minutes in the same conversation, or until restart. To start work, review the inputs, select the model and confirm possible charges. The researcher and reviewer use separate child sessions with the same selected model. The reviewer sees the source rows. Local code checks the PNG.
+
+![Reviewed EEG preprocessing plan showing the design, checks and limitations before any data analysis](design-demos/brainpilot/tasks-review.png)
+
+*Earlier development build. This is a planning example, with no measured EEG results.*
 
 Find saved reports, plots and review records in the same DSH profile, 50 tasks per page. Stopping a task prevents further processing. A request already sent can incur charges. Interrupted or flagged drafts remain unapproved. See [Research tasks](docs/research-tasks.md) for trusted runtime setup, transfer scope and offline verification.
 
@@ -31,7 +37,9 @@ Open **Skills & methods → Find a method**. Try “Should I filter my EEG befor
 
 ![Finding an EEG method](design-demos/brainpilot/methods.png)
 
-![Reviewing the handoff](design-demos/brainpilot/handoff.png)
+![Earlier handoff screen for reviewing and downloading an EEG research outline](design-demos/brainpilot/handoff.png)
+
+*The method and handoff images show an earlier layout. Review the text before sharing it. Downloading an outline does not start a study.*
 
 The [research guide](docs/brainpilot-guide.md) covers the five native DSH skills, one-time approval, optional method shortcuts and the limits of keyword search. Neither an AI-generated label nor a missing review status implies expert review.
 
@@ -44,13 +52,15 @@ Open **BrainPilot Lab** in the DSH Web sidebar. The example compares [NeuroVault
 - Under **Skills & methods**, search **Find a method** for `EEG preprocessing`. Open a single method to review the assumptions before using it. Viewing reference text runs no code.
 - Use **Review summary** to inspect text before copying or downloading. You decide what to paste and send. The public atlas is a separate read-only document. A selected vertex does not automatically become a chat attachment.
 
-![Comparing two working memory sources](design-demos/brainpilot/sources.png)
+![Earlier source comparison for NeuroVault 50291 and 3190, showing different statistics](design-demos/brainpilot/sources.png)
 
-![Public maps in BrainPilot Lab](design-demos/brainpilot/atlas.png)
+![Public cortical map in an earlier BrainPilot Lab viewer](design-demos/brainpilot/atlas.png)
+
+*These images illustrate the records and map. Navigation may differ in the current build.*
 
 ## Version
 
-This build targets an existing DSH Web installation. The tested combination uses DSH `0.4.0-rc.2`, Node.js `24.22.3` and pnpm 10. Installation may require registry access.
+The plugin targets DSH Web `0.4.0-rc.2`. Earlier local checks used Node.js `24.22.3` and pnpm 10 on macOS. Installation may require registry access. The earlier assistant-installation check for this package used a local model fixture. Model behavior and approvals depend on your provider and profile.
 
 
 ## What the plugin can check
@@ -63,7 +73,7 @@ For research and teaching only. Do not use the viewer to make a diagnosis. Only 
 The plugin retains the [MIT licence](LICENSE). Independent BrainPilot documents and methods retain AGPL-3.0-only and the applicable third-party terms. See [notices and corresponding source](NOTICE.md).
 ## Build from source
 
-This integration lives outside the root npm workspaces and release set. The local `0.2.0-alpha.5` build is unpublished. In `integrations/deepseek-harness`, use Node 24.22.3, npm and Python 3.10+:
+The plugin has its own release cycle outside the root npm workspaces. To build the local ZIP from `integrations/deepseek-harness`, use Node 24.22.3, npm and Python 3.10+.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

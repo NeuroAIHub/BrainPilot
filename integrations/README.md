@@ -2,7 +2,7 @@
 
 [BrainPilot Lab](deepseek-harness/README.md) · [中文说明](deepseek-harness/README.zh-CN.md) · [Installation and migration](deepseek-harness/docs/installation.md)
 
-BrainPilot Lab is an independent community plugin for DeepSeek Harness Web. Its source is in `integrations/deepseek-harness`, with a separate lockfile and package ID `@brainpilot/dsh-lab`. This source integration keeps the development version `0.2.0-alpha.5`. It does not imply publication to npm or inclusion in a plugin catalogue.
+BrainPilot Lab is an independent community plugin for DeepSeek Harness Web. Its source lives in `integrations/deepseek-harness`, with its own lockfile and package ID, `@brainpilot/dsh-lab`. The planned plugin version is `0.2.0`. Merging source does not publish an npm package or add it to a catalogue. See the [installation guide](deepseek-harness/docs/installation.md) for the local ZIP and the registry path after publication.
 
 如果已装过 `@brainpilot/dsh-neuro-previewer` 或 `@brainpilot/dsh-lab`，请先停下核对。两个名称共享运行时入口，不能同时启用。先留好旧包、配置和研究记录，再决定是否按[迁移说明](deepseek-harness/docs/installation.md)继续。用新生成的 ZIP 和摘要确认构建，不能只看版本号。旧的 V4 页面与脚本仅用于复测旧交付。
 
