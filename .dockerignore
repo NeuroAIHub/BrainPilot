@@ -33,3 +33,7 @@ KnowledgeBase/vectorstore
 KnowledgeBase/scripts/__pycache__
 **/__pycache__
 *.pyc
+
+# DSH has a separate host and build.
+integrations/deepseek-harness
+integrations/README.md

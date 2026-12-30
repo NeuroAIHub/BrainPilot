@@ -1,0 +1,68 @@
+name: BrainPilot Lab for DeepSeek Harness
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/deepseek-harness.yml'
+      - 'integrations/**'
+      - '.dockerignore'
+      - '.gitignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'packages/skills/skills/**/SKILL.md'
+      - 'packages/web/reader/**'
+      - 'packages/web/src/local-viewer/brain-lab/edf/assets/offline-*.json'
+      - 'packages/web/src/components/shell/public-atlas/**'
+      - 'packages/web/src/components/shell/brainDataEntry.css'
+      - 'packages/web/src/styles/tokens.css'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deepseek-harness.yml'
+      - 'integrations/**'
+      - '.dockerignore'
+      - '.gitignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'packages/skills/skills/**/SKILL.md'
+      - 'packages/web/reader/**'
+      - 'packages/web/src/local-viewer/brain-lab/edf/assets/offline-*.json'
+      - 'packages/web/src/components/shell/public-atlas/**'
+      - 'packages/web/src/components/shell/brainDataEntry.css'
+      - 'packages/web/src/styles/tokens.css'
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: integrations/deepseek-harness
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            integrations/deepseek-harness/package-lock.json
+      - name: Install root dependencies for the shared readers
+        working-directory: .
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the standalone plugin from its own lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compare methods and rebuild the two shared documents
+        run: node check-shared.mjs
+      - name: Verify the archived installer and the current bundle
+        run: |
+          node --test distribution/quickstart/start.test.mjs
+          python3 -IB -m unittest discover -s distribution/tests
+          npm run bundle -- --out "$RUNNER_TEMP/brainpilot-lab"

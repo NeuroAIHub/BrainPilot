@@ -139,6 +139,8 @@ BrainPilot 是面向神经科学研究者的开源 AI 工作台。从一个问�
 
 ## 🚀 快速开始
 
+如果你已经使用 DeepSeek Harness，可在 DSH 网页里通过 [BrainPilot Lab 研究台](integrations/deepseek-harness/README.zh-CN.md) 查看公开脑图、预览本地数据和复核研究任务。[插件单独构建和安装](integrations/README.md)。
+
 > 以下命令安装 0.4.1。[查看本版更新](release-notes/v0.4.1.md)。
 
 BrainPilot 通过 **`@brainpilot/app`** 以本地进程方式运行 —— 无需 Docker，这是推荐的上手方式。
