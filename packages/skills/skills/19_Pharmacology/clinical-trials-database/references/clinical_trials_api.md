@@ -47,7 +47,7 @@ Filter parameters perform exact matching and do not affect relevance ranking.
 
 ### Sortable Fields
 
-Common sortable fields: `LastUpdatePostDate`, `NumericChange`,
+Common sortable fields: `LastUpdatePostDate`,
 `EnrollmentCount`, `StudyFirstPostDate`, `StartDate`.
 
 Format: `FieldName:asc` or `FieldName:desc`.
