@@ -160,11 +160,14 @@ AI-assisted PRs are held to the same quality standard as any other PR.
 
 ## Project Structure
 
-BrainPilot is a TypeScript monorepo of eleven packages under `packages/` (nine
-public npm packages and two private workspaces):
+The root [package.json](package.json) lists the npm workspaces in `workspaces`.
+Use its `scripts.release` list for the public packages and their release order.
+[BrainPilot Lab for DeepSeek Harness](integrations/README.md) has its own lockfile,
+checks and package lifecycle outside those workspaces. The map below highlights the main components.
 
 ```
 BrainPilot/
+├── integrations/       # separately built integrations, including DeepSeek Harness
 ├── packages/
 │   ├── protocol/        # zod wire SSOT: AG-UI events, domain types, HTTP route contract
 │   ├── plugin-sdk/      # plugin manifests, compatibility, packaging, preview RPC
@@ -207,7 +210,7 @@ The `contribute-skills-via-pr` and `verify-skill` Meta-Skills document the full 
 npm login                 # account with @brainpilot scope access
 npm run version:check     # verify all workspace package versions are aligned
 npm run release:dry       # pack-preview all public packages (no upload)
-npm run release           # publish 9 packages: plugin-sdk → skills → plugin-auditor → kb-scripts → protocol → runtime → backend-core → web → app
+npm run release           # after approval, publish only the workspaces named by scripts.release
 ```
 
 `@brainpilot/client-cli` stays private and is never published.

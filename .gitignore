@@ -97,3 +97,7 @@ brainpilot/
 # Local brain-science landscape research drafts
 packages/docs/research/brain-science-domain-landscape-v0.1.md
 packages/docs/research/brain-science-landscape-related-work.md
+
+# The Lab source module and reviewed illustrations are not user data.
+!/integrations/deepseek-harness/src/brainpilot/
+!/integrations/deepseek-harness/design-demos/brainpilot/

@@ -1,0 +1,8 @@
+- insert:
+    - id: brainpilot-lab
+      name: '@brainpilot/dsh-lab'
+      config:
+        maxFileBytes: 268435456
+        maxSlicePixels: 4194304
+        maxOpenDatasets: 2
+        maxTimeSeriesPoints: 1024

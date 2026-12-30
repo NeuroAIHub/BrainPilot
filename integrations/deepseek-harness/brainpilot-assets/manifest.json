@@ -1,0 +1,15 @@
+{
+  "version": "0.4.1",
+  "assets": {
+    "atlas": {
+      "file": "atlas.html",
+      "sha256": "b47ae0b4cd4461ef335f94d23f2e1ccdf3751bf7b13173670f6f8e5bbe47259f",
+      "bytes": 4583274
+    },
+    "reader": {
+      "file": "reader.json",
+      "sha256": "28670aa8cee4f806ce037bd75e940400776f56575baf426d338a78a6f065c531",
+      "bytes": 180957
+    }
+  }
+}
