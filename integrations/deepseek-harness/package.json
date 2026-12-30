@@ -1,6 +1,6 @@
 {
   "name": "@brainpilot/dsh-lab",
-  "version": "0.2.0-alpha.5",
+  "version": "0.2.0",
   "description": "BrainPilot Lab · BrainPilot 研究台 — a community plugin for DeepSeek Harness for public brain-map research and local neuroscience data previews",
   "type": "module",
   "main": "lib/index.js",

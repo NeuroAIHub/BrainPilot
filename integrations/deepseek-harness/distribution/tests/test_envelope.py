@@ -1,5 +1,6 @@
 """Local-only checks for the source-to-archive boundary."""
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,10 +9,14 @@ spec = importlib.util.spec_from_file_location('envelope', Path(__file__).resolve
 envelope = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(envelope)
 
+PACKAGE = json.loads((envelope.ROOT / 'package.json').read_bytes())
+ARCHIVE = f"{PACKAGE['name'].removeprefix('@').replace('/', '-')}-{PACKAGE['version']}.tgz"
+
 
 class Shipping(unittest.TestCase):
     def test_filename_does_not_allow_a_directory_or_an_older_identity(self):
-        for filename in ['../brainpilot-dsh-lab-0.2.0-alpha.5.tgz', 'brainpilot-dsh-neuro-previewer-0.2.0-alpha.5.tgz']:
+        legacy = f"brainpilot-dsh-neuro-previewer-{PACKAGE['version']}.tgz"
+        for filename in ['../' + ARCHIVE, legacy]:
             with self.assertRaisesRegex(ValueError, 'Unexpected package identity'):
                 envelope.build(Path('.'), filename, 'unreachable')
 
@@ -24,7 +29,7 @@ class Shipping(unittest.TestCase):
     def test_wrong_sha_never_builds_an_envelope(self):
         with tempfile.TemporaryDirectory() as name:
             out = Path(name)
-            archive = 'brainpilot-dsh-lab-0.2.0-alpha.5.tgz'
+            archive = ARCHIVE
             (out / archive).write_bytes(b'corrupt')
             with self.assertRaisesRegex(ValueError, 'Wrong SHA-256'):
                 envelope.build(out, archive, '0' * 64)
