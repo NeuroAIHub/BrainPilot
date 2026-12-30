@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sk9qDmgXzKgeiVRgK0+ZaHOqv8LNGP6gmDb5kTQjGlY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>BrainPilot Lab · 安装到 DeepSeek Harness</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--bg:#f7f8fa;--ink:#15181e;--muted:#535e70;--accent:#3263cb;--hover:#2855b8;--line:#dde2eb;--tint:#edf3ff}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);text-rendering:optimizeLegibility}
+main{width:min(866px,94%);margin:auto;padding:clamp(20px,5vh,62px) 12px 26px}
+header,.brand,.row,.foot,footer{display:flex;gap:14px;align-items:center}
+header,footer{justify-content:space-between}
+.brand{gap:10px;font-weight:650;font-size:19px;letter-spacing:-.5px}
+svg{width:28px;height:28px;flex:none;color:var(--accent)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,32px);font-weight:650;line-height:1.35;letter-spacing:-.7px;margin:clamp(20px,4vh,40px) 0 7px}
+h2{font-size:17px;font-weight:620;line-height:1.45}
+p{color:var(--muted)}
+hr{height:1px;border:none;background:var(--line);margin:0 24px}
+.options{border-radius:15px;border:1px solid var(--line);background:var(--paper);margin:20px 0 18px}
+section{padding:21px 24px}
+.row>div{flex:1;min-width:0}
+.row{gap:30px}
+.row p{font-size:14px;margin-top:6px;text-wrap:pretty}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;display:inline-flex;gap:8px;align-items:center;justify-content:center;background:var(--paper);border:1px solid var(--line);padding:9px 16px;border-radius:9px;font-size:14px;font-weight:560;min-height:40px}
+button:hover{color:var(--accent);background:var(--tint)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,summary:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button.primary{background:var(--accent);border-color:var(--accent);color:white}
+button.primary:hover{background:var(--hover)}
+button svg{width:17px;height:17px;color:inherit}
+button.action{min-width:176px;flex:none}
+header button,.peek{border:0;background:none;min-height:0;font-size:13px;padding:4px 0;color:var(--accent)}
+header button{padding:5px 10px}
+.peek{margin-top:5px}
+.peek:hover,header button:hover{background:none;text-decoration:underline}
+textarea{width:100%;resize:vertical;font:13px/1.6 ui-monospace,monospace;border-radius:7px;border:1px solid var(--line);background:var(--bg);padding:9px 11px;overflow-wrap:anywhere}
+[role=status]:not(:empty){font-size:14px;color:var(--accent);margin-top:9px}
+[role=alert]{margin:16px 0;padding:12px;border-radius:10px;background:var(--tint)}
+.foot{align-items:flex-start;gap:11px;padding:0 3px}
+.foot svg{width:22px;height:22px;margin-top:2px}
+.foot p,details{font-size:14px}
+summary{cursor:pointer}
+details{margin:18px 0 0;color:var(--muted);padding:10px 3px;border-top:1px solid var(--line)}
+details p{margin:8px 0}
+code{font-size:13px;overflow-wrap:anywhere}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+@media(min-width:1100px) and (min-height:760px){section{padding:26px 30px}.options{margin:28px 0}.row{gap:52px}.row p{font-size:15px}}
+@media(max-width:700px){main{width:96%}.row{flex-direction:column;align-items:stretch;gap:14px}section{padding:16px}.row button.action{width:100%}}
+@media(prefers-color-scheme:dark){:root{--paper:#1d2128;--bg:#14181d;--ink:#f3f5fa;--muted:#c1cad6;--accent:#97b5ff;--line:#3a4351;--tint:#25334e;--hover:#3561c5}button.primary{background:#3263cb;border-color:#3263cb}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M7 1.75v16.5M1.75 9h16.5"/><circle cx="7" cy="9" r="1.7" fill="currentColor"/><path d="M13 6.5h3.25v6.75H9.5"/></svg>BrainPilot Lab</div>
+<button id="lang" type="button">English</button></header>
+<h1 data-text="title"></h1>
+<p data-text="intro"></p>
+<noscript>请在浏览器中打开此文件并启用 JavaScript，或查看同目录的 INSTALL.md。Open this file in a browser, or read INSTALL.md.</noscript>
+<div role="alert" id="invalid" hidden></div>
+<div class="options">
+<section>
+<div class="row">
+<div><h2 data-text="manual"></h2><p data-text="where"></p>
+<button type="button" class="peek" aria-expanded="false" aria-controls="path" data-text="seePath"></button></div>
+<button type="button" class="action primary" id="manual" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="6" width="11" height="11" rx="2"/><path d="M3 13V5a2 2 0 0 1 2-2h8"/></svg><span data-text="copyPath"></span></button>
+</div>
+<textarea id="path" rows="2" hidden readonly spellcheck="false" dir="ltr"></textarea>
+<div role="status" id="manualStatus" aria-live="polite"></div>
+</section>
+<hr>
+<section>
+<div class="row">
+<div><h2 data-text="agent"></h2><p data-text="agentWhere"></p>
+<button type="button" class="peek" aria-expanded="false" aria-controls="message" data-text="seeAgent"></button></div>
+<button type="button" class="action" id="agent" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="6" width="11" height="11" rx="2"/><path d="M3 13V5a2 2 0 0 1 2-2h8"/></svg><span data-text="copyAgent"></span></button>
+</div>
+<textarea id="message" rows="5" hidden readonly spellcheck="false" dir="ltr"></textarea>
+<div role="status" id="agentStatus" aria-live="polite"></div>
+</section>
+</div>
+<div class="foot">
+<svg aria-hidden="true" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.5"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M7 3v14M10 9l2 2 3-4"/></svg>
+<div><h2 data-text="verify"></h2><p data-text="trial"></p></div>
+</div>
+<details id="clarify"><summary data-text="ifAsked"></summary>
+<p data-text="when"></p>
+<textarea id="explain" rows="4" readonly spellcheck="false" dir="ltr"></textarea>
+<button type="button" id="extra" data-text="copyMore" disabled></button>
+<div id="extraStatus" role="status" aria-live="polite"></div>
+</details>
+<details><summary data-text="details"></summary>
+<p data-text="first"></p>
+<code>brainpilot-dsh-neuro-previewer-0.2.0-alpha.5.tgz</code>
+<p data-text="check"></p>
+<code>SHA-256 · 940cca49343bd127d81562aef7d8baaf5b8c10beb3541d555729689d201fd360</code>
+<p data-text="external"></p><a id="guide" data-text="guide"></a>
+</details>
+</main>
+<script>
+'use strict';
+const file = 'brainpilot-dsh-neuro-previewer-0.2.0-alpha.5.tgz';
+const words = {
+ ifAsked:['如果助手询问本地包','If the assistant asks about the local package'],
+ when:['仅在同一台电脑、同一段对话中使用。必须已查完所有页面、没有同名插件，且尚未发起安装。若正在等安装批准，请直接核对弹窗，不发这句话。','Use only in the same chat on the same computer, after every page has been checked and no matching plugin was found. Do not send this if installation has started or an approval is pending.'],
+ more:['这是同一台电脑上的第三方本地压缩包，不是官方目录项。请按名称和页数判断清单是否查全，其他未安装的官方可选项没有版本号不影响查重。如果已查全且没有同名包，请把上条消息的路径按原样传给 install_bundle 的 target，并直接发起 DSH 单次安装和启用审批。我会核对弹窗，未获批准就停止。','This is a third-party local archive on this computer, not an official catalogue item. Check that the list is complete by package names and page counts. Missing versions on other uninstalled official options do not affect the name check. Only if the list is complete and there is no match, pass the original path from my previous message unchanged as the target for install_bundle. Request DSH one-time approval to install and enable it now. I will check the dialog. Stop without approval.'],
+ copyMore:['复制补充说明','Copy clarification'],
+ extraStatus:['已复制。请核对上述条件，再粘贴到原对话。','Copied. Check the conditions above before pasting into the same chat.'],
+ title:['安装到 DeepSeek Harness','Install in DeepSeek Harness'],
+ intro:['在运行 DSH 的电脑上解压到固定位置，安装后保留整个文件夹。若已有同名插件，请先停下。','Extract to a permanent folder on the computer running DSH and keep it after installation. Stop if this plugin is already installed.'],
+ manual:['在 DSH 里直接添加','Add the plugin in DSH'],
+ where:['在「插件 → 添加插件」粘贴到「包名或地址」，不用改安装源。点「安装」，完成后点「立即启用」。','Go to Plugins → Add plugin. Paste into the package field. Keep the default source. Choose Install, then Enable now.'],
+ seePath:['查看路径','Show path'],copyPath:['复制安装包路径','Copy package path'],
+ agent:['让 DSH 助手安装','Ask the DSH assistant'],
+ agentWhere:['粘贴到 DSH 对话，核对后发送。逐次批准清单检查和安装。提问含完整路径，可能将用户名发给模型服务。介意请用上方方式。','Paste into DSH chat. Review before sending. Approve each check and installation separately. The path may reveal your username to the model provider. Use the first option to avoid this.'],
+ seeAgent:['查看提问','Show message'],copyAgent:['复制给助手','Copy for assistant'],
+ verify:['在侧栏打开 BrainPilot Lab','Open BrainPilot Lab from the sidebar'],
+ trial:['能从侧栏打开，才算安装成功。在「研究任务」填入五鼠示例，可直接本机演练。助手安装和研究委派需另配模型。','Verify that Lab opens. Try Research tasks → Try five mice without a model. Assistant installation and delegated tasks need a configured model.'],
+ details:['安装包与常见问题','Package and help'],
+ first:['仅用于兼容的 DSH Web。本页不检查文件或安装状态。移动整个文件夹后请重新打开本页并再次复制。安装包应与本页放在一起。','For compatible DSH Web installations. This page does not inspect files or installed plugins. Reopen after moving the folder. Keep this file beside the package.'],
+ check:['核对来源和摘要，同版本也可能是不同构建。助手通常先申请两次列表检查，再申请一次安装。清单不全或安装中断时，先查插件列表，不要直接再试。','Verify the source and checksum, not just the version. Expect two list approvals and one install approval in a typical profile. If the list is incomplete or installation stops, check the plugin list before retrying.'],
+ external:['使用本机其他 Agent？让它从解压目录阅读 INSTALL.md 并先核对同名插件。','Using another local agent? Ask it to read INSTALL.md from the extracted folder and check for an existing plugin first.'],
+ guide:['查看 INSTALL.md','Open INSTALL.md'],
+ invalid:['请下载完整压缩包并解压，再用浏览器打开解压目录中的 Start.html。远程 DSH 必须能访问同一台主机上的安装包。','Download and extract the complete ZIP. Open Start.html from the extracted folder in a browser. A remote DSH must have access to the package on its own host.'],
+ manualStatus:['已复制。请粘贴到「包名或地址」，再点「安装」。','Path copied. Paste into the package field and select Install.'],
+ agentStatus:['已复制。请粘贴到 DSH 对话，核对后再发送。','Message copied. Paste into DSH chat and review before sending.'],
+ blocked:['已全选，请按 ⌘C 或 Ctrl+C 手动复制。','Text selected. Use ⌘C or Ctrl+C to copy.'],
+ unsupported:['路径含特殊字符。请把整个文件夹移到名称简单的本机目录后重开。','Move the entire folder to a simpler local path and reopen the page.'],
+ hide:['收起','Hide'],
+};
+function resolvePath(locationText) {
+ const u=new URL(locationText);
+ if(u.protocol!=='file:' || u.host || u.search || u.hash || /%2f|%5c/i.test(u.pathname)) return '';
+ const path=decodeURIComponent(u.pathname);
+ if(!/^\/(?!\/)/.test(path)||/[\p{C}\u2028\u2029\\]/u.test(path)||!path.toLowerCase().endsWith('/start.html'))return '';
+ const sibling=path.slice(0,path.lastIndexOf('/')+1)+file;
+ return /^\/[a-z]:\//i.test(sibling)?sibling.slice(1).replaceAll('/','\\'):sibling;
+}
+function request(path,locale) {
+ const msg=[
+  '请用 DSH 内置插件管理器检查 @brainpilot/dsh-neuro-previewer。先列前 2 个插件包，再从下一页起每页 100 个，查到末页。任一页同名已存在或清单不完整就停止，不能覆盖。确认没有后，只从下方本机来源安装并启用 BrainPilot Lab。检查和安装时直接发起 DSH 本次批准弹窗，不先在聊天里询问；口头同意不能代替批准。不用终端，不改其他设置。',
+  'Use the built-in DSH plugin manager to check for @brainpilot/dsh-neuro-previewer. List the first 2 bundles, then 100 per page from the next cursor through the last page. Stop without replacing anything if the name appears or the list is incomplete. Only after confirming its absence, install and enable BrainPilot Lab from the local source below. Request the native DSH one-time approval dialog directly for each check and for installation. Do not ask in chat first. A chat reply cannot replace approval. No terminal or other settings changes.',
+ ];
+ return msg[locale]+'\n'+JSON.stringify(path);
+}
+const el=id=>document.getElementById(id);
+let path='';
+try{path=resolvePath(location.href)}catch{}
+let locale=0,revision=0;
+const word=k=>words[k][locale];
+const allowAgent=!!path&&!/[<>`$|;&!{}]/u.test(path);
+function render(){
+ revision++;
+ document.documentElement.lang=locale?'en':'zh-CN';
+ document.title='BrainPilot Lab · '+word('title');
+ document.querySelectorAll('[data-text]').forEach(n=>{n.textContent=word(n.dataset.text)});
+ el('lang').textContent=locale?'中文':'English';
+ for(const [id,field] of [['manual','path'],['agent','message']]){
+  const b=el(id),peek=document.querySelector('[aria-controls="'+field+'"]');
+  b.disabled=peek.disabled=!path||id==='agent'&&!allowAgent;
+  el(field).value='';
+  el(field).hidden=true;
+  el(field).setAttribute('aria-label',b.innerText||word(id==='agent'?'copyAgent':'copyPath'));
+  peek.setAttribute('aria-expanded','false');
+  el(id+'Status').textContent=path&&b.disabled?word('unsupported'):'';
+ }
+ el('clarify').hidden=!allowAgent;
+ el('clarify').open=false;
+ el('explain').setAttribute('aria-label',word('ifAsked'));
+ el('explain').value=word('more');
+ el('extra').disabled=!allowAgent;
+ el('extraStatus').textContent='';
+ el('invalid').hidden=!!path;
+ if(path)el('guide').setAttribute('href','./INSTALL.md');
+}
+function reveal(id,field,visible) {
+ const area=el(field),peek=document.querySelector('[aria-controls="'+field+'"]');
+ area.hidden=!visible;area.value=visible?(id==='manual'?path:request(path,locale)):'';
+ peek.setAttribute('aria-expanded',String(visible));
+ peek.textContent=visible?word('hide'):word(id==='manual'?'seePath':'seeAgent');
+}
+async function copy(id,field){
+ const button=el(id);
+ if(button.disabled)return;
+ const token=++revision;
+ const payload=id==='extra'?word('more'):id==='manual'?path:request(path,locale);
+ el('extraStatus').textContent='';
+ if(allowAgent)el('agentStatus').textContent='';
+ el('manualStatus').textContent='';
+ try{
+  await navigator.clipboard.writeText(payload);
+  if(revision===token)el(id+'Status').textContent=word(id+'Status');
+ }catch{
+  if(token!==revision)return;
+  if(id!=='extra')reveal(id,field,true);
+  el(field).focus();el(field).select();
+  el(id+'Status').textContent=word('blocked');
+ }
+}
+for(const [id,field] of [['manual','path'],['agent','message']]){
+ document.querySelector('[aria-controls="'+field+'"]').addEventListener('click',()=>reveal(id,field,el(field).hidden));
+ el(id).addEventListener('click',()=>copy(id,field));
+}
+el('extra').addEventListener('click',()=>copy('extra','explain'));
+el('lang').addEventListener('click',()=>{locale=1-locale;render()});
+render();
+</script>
+</body>
+</html>

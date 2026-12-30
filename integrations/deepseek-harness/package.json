@@ -1,0 +1,138 @@
+{
+  "name": "@brainpilot/dsh-lab",
+  "version": "0.2.0-alpha.5",
+  "description": "BrainPilot Lab · BrainPilot 研究台 — a community plugin for DeepSeek Harness for public brain-map research and local neuroscience data previews",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./src/dsh/locale/*.json"
+  },
+  "files": [
+    "lib/**",
+    "cordis.patch.yml",
+    "skills/**",
+    "README.md",
+    "README.zh-CN.md",
+    "docs/**",
+    "scripts/**",
+    "design-demos/brainpilot/*.png",
+    "brainpilot-assets/**",
+    "NOTICE*",
+    "src/dsh/locale/*.json"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NeuroAIHub/BrainPilot.git",
+    "directory": "integrations/deepseek-harness"
+  },
+  "homepage": "https://github.com/NeuroAIHub/BrainPilot/tree/main/integrations/deepseek-harness#readme",
+  "bugs": {
+    "url": "https://github.com/NeuroAIHub/BrainPilot/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-tool",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "npm run clean && npm run build:host && npm run build:client",
+    "build:host": "tsdown --config tsdown.host.config.ts",
+    "build:client": "tsdown --config tsdown.client.config.ts",
+    "clean": "rm -rf lib coverage",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:design": "node design-demos/verify-prototypes.cjs",
+    "test:real": "node scripts/smoke-real-data.mjs",
+    "test:deep": "npm run check && npm run test:real",
+    "test:browser:real": "node scripts/browser-real-matrix.mjs",
+    "data:download": "bash scripts/download-real-data.sh",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test && npm run build",
+    "bundle": "node distribution/build.mjs",
+    "prepack": "npm run check"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "neuroscience",
+    "nifti",
+    "neuroimaging",
+    "eeg",
+    "edf",
+    "brainvision",
+    "eeglab",
+    "nwb"
+  ],
+  "license": "SEE LICENSE IN NOTICE.md",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.2"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-layout": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-tool": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-workspace": "0.4.0-rc.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-working-directory": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-user-approval": "0.4.0-rc.2"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-layout": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-tool": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-fs": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-workspace": "0.4.0-rc.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright": "^1.61.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsdown": "^0.22.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.8",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-working-directory": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-util-values": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-user-approval": "0.4.0-rc.2"
+  },
+  "dependencies": {
+    "jsfive": "^0.4.0",
+    "yaml": "^2.8.2"
+  }
+}

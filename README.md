@@ -138,6 +138,8 @@ These cases use real neuroscience data and retain the limits of the evidence.
 
 ## 🚀 Quick Start
 
+Already use DeepSeek Harness? [BrainPilot Lab](integrations/deepseek-harness/README.md) brings public brain maps, local previews and reviewed research tasks into DSH Web. It has a separate [build and installation path](integrations/README.md).
+
 > These commands install 0.4.1. [See what changed](release-notes/v0.4.1.md).
 
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
