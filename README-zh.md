@@ -285,6 +285,8 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 > 按每只鼠连接基线和随访读数，给我一张组会图、一页 Markdown 结果和能重跑的脚本。
 
+可以附上[合成示例表](packages/skills/skills/02_Cross-Domain_Foundation/research-delivery/examples/synthetic-theta.csv)试一试。[看看改动一个数后，两版草稿有哪些变化](release-notes/v0.4.2.md)。原始表格和图片不在文字复核范围内，记得另行核对。
+
 新增的方法卡涵盖脑电与脑磁坏道标记、fMRI 离群扫描复核、尖峰分选质量、钙成像背景扣除和脑连接组预测中的数据泄漏。
 
 技能来源：
