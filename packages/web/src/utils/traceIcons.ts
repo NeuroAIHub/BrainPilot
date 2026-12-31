@@ -69,6 +69,7 @@ export function getToolCategory(toolName: string | undefined | null): ToolIconCa
   const name = (toolName ?? "").toLowerCase();
   if (!name) return "other";
   if (name.startsWith("mcp__") || name.startsWith("tavily_")) return "external";
+  if (toolName === "save_delivery_scripts" || toolName === "run_delivery") return "file";
   if (DELEGATION_TOOLS.has(name) || name.includes("dispatch") || name.includes("subagent")) {
     return "delegation";
   }

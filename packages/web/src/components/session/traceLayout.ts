@@ -240,8 +240,14 @@ const TRACE_TOOL_LABEL_KEYS: Record<string, string> = {
   fetch: "trace.tool.webFetch",
 };
 
+export function deliveryToolLabelKey(name?: string): string | undefined {
+  if (name === "save_delivery_scripts") return "trace.tool.saveAnalysisScripts";
+  if (name === "run_delivery") return "trace.tool.generateDraft";
+  return undefined;
+}
+
 function translateTool(raw: string, t: (key: string) => string): string | null {
-  const key = TRACE_TOOL_LABEL_KEYS[raw.trim().toLowerCase()];
+  const key = deliveryToolLabelKey(raw) ?? TRACE_TOOL_LABEL_KEYS[raw.trim().toLowerCase()];
   return key ? t(key) : null;
 }
 

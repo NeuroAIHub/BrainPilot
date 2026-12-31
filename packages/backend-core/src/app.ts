@@ -131,6 +131,9 @@ const pkg = createRequire(import.meta.url)("../package.json") as {
   version: string;
 };
 
+const retiredOcrMessage = "The OpenAI OCR preset was removed. Select an OCR service and save its key. For custom, also enter the URL and model.";
+const retiredOcr = (preset: unknown) => typeof preset === "string" && preset.trim().toLowerCase() === "openai";
+
 export function createApp(options: CreateAppOptions): Hono {
   const dataDir = options.dataDir ?? process.env.BP_DATA_DIR ?? "./brainpilot";
   const webRoot = options.webRoot ?? process.env.BP_WEB_ROOT ?? "packages/web/dist";
@@ -287,7 +290,7 @@ export function createApp(options: CreateAppOptions): Hono {
       }
     }
     if (kb && !validKbRequest(path.slice("/api/kb/".length), body)) {
-      return c.json({ error: "Invalid Knowledge Base options" }, 400);
+      return c.json({ error: retiredOcr(body.ocrPreset) ? retiredOcrMessage : "Invalid Knowledge Base options" }, 400);
     }
     return next();
   });
@@ -894,7 +897,17 @@ export function createApp(options: CreateAppOptions): Hono {
         if (!metaModel) metaModel = profile.models[0] || undefined;
       }
     }
-    const savedOcr = await readKbApiConfig(kbRootForCfg);
+    let savedOcr = await readKbApiConfig(kbRootForCfg);
+    if (retiredOcr(savedOcr.ocrPreset || process.env.OCR_PRESET)) {
+      // An older installed script may still fill missing fields from disk.
+      const usesOcr = Array.isArray(body.only) && body.only.length
+        ? body.only.includes("ocr") : !(Array.isArray(body.skip) && body.skip.includes("ocr"));
+      if (usesOcr && ![body.ocrPreset, body.ocrApiKey, body.ocrBaseUrl, body.ocrModel]
+          .every(v => typeof v === "string" && v.trim())) {
+        return c.json({ error: retiredOcrMessage }, 400);
+      }
+      savedOcr = {};
+    }
     if (changesSavedOcrDestination(body, savedOcr)) {
       return c.json({ error: "Enter a key for the selected OCR service" }, 400);
     }
@@ -1068,6 +1081,17 @@ export function createApp(options: CreateAppOptions): Hono {
     trimIfString(body.ocrPrompt, "ocrPrompt");
     trimIfString(body.ocrApiKey, "ocrApiKey");
     const saved = await readKbApiConfig(options.kbRoot ?? findKbRoot());
+    const clearingKeyOnly = patch.ocrApiKey === "" && Object.keys(patch).length === 1;
+    if (retiredOcr(saved.ocrPreset) && !clearingKeyOnly) {
+      if (!patch.ocrPreset || !patch.ocrApiKey ||
+          (patch.ocrPreset === "custom" && (!patch.ocrBaseUrl || !patch.ocrModel))) {
+        return c.json({ error: retiredOcrMessage }, 400);
+      }
+      // A deliberate replacement must not retain fields from the retired service.
+      patch.ocrBaseUrl ??= "";
+      patch.ocrModel ??= "";
+      patch.ocrPrompt ??= "";
+    }
     if (patch.ocrApiKey !== "" && changesSavedOcrDestination(patch, saved)) {
       return c.json({ error: "Enter a key for the selected OCR service" }, 400);
     }

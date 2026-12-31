@@ -11,6 +11,9 @@ import { normalizeMarkdownForRendering } from "./normalizeMarkdown";
 import { isSandboxLocalAddress } from "./sandboxLink";
 import {
   buildWorkspaceFileDeepLink,
+  documentFileTarget,
+  relativeFileTarget,
+  type WorkspaceDocument,
   parseWorkspaceFileHref,
   type WorkspaceFileTarget,
 } from "./workspaceFileLink";
@@ -18,6 +21,7 @@ import { WorkspacePlot } from "./WorkspacePlot";
 
 interface MarkdownMessageProps {
   content: string;
+  workspaceDocument?: WorkspaceDocument;
   workspaceFileSessionId?: string;
   onOpenWorkspaceFile?: (target: WorkspaceFileTarget) => void;
   /**
@@ -62,6 +66,7 @@ function inlineWorkspaceImagePath(src: string | undefined): string | null {
 function MarkdownMessageImpl({
   content,
   workspaceFileSessionId,
+  workspaceDocument,
   onOpenWorkspaceFile,
   cloudSandbox = false,
   sandboxLocalLabel,
@@ -83,6 +88,7 @@ function MarkdownMessageImpl({
         remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: true }]]}
         rehypePlugins={[rehypeHighlight, rehypeKatex]}
         urlTransform={(url, key) => {
+          if (workspaceDocument) return defaultUrlTransform(url);
           // Image sources are never rewritten into navigation addresses: the
           // img renderer decides whether the file can be loaded.
           if (key === "src") {
@@ -96,6 +102,18 @@ function MarkdownMessageImpl({
         }}
         components={{
           a: ({ href, children, node: _node, ...props }) => {
+            if (workspaceDocument) {
+              const file = documentFileTarget(workspaceDocument.path, href);
+              if (file) {
+                return <a {...props} href={buildWorkspaceFileDeepLink(workspaceDocument.sessionId, file)}
+                  data-workspace-file={file.path}
+                  onClick={event => { event.preventDefault(); workspaceDocument.open(file); }}>{children}</a>;
+              }
+              if (href && /^https?:\/\//i.test(href)) {
+                return <a {...props} href={href} rel="noreferrer noopener">{children}</a>;
+              }
+              return <span>{children}</span>;
+            }
             const target = href ? parseWorkspaceFileHref(href) : null;
             const warnLocal = cloudSandbox && isSandboxLocalAddress(href);
             const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -127,6 +145,30 @@ function MarkdownMessageImpl({
             );
           },
           img: ({ src, alt, node: _node, ...props }) => {
+            if (workspaceDocument) {
+              const file = documentFileTarget(workspaceDocument.path, src);
+              if (file?.path.toLowerCase().endsWith(".png")) {
+                return <WorkspacePlot path={file.path} alt={alt || ""} sessionId={workspaceDocument.sessionId}
+                  onOpenWorkspaceFile={workspaceDocument.open} />;
+              }
+              return <span className="markdown-image-alt">{alt || ""}</span>;
+            }
+            // An assistant's relative PNG is a link, never an automatic file read.
+            if ((canShowInlineImage || streaming) && src && !/^(?:\/|[a-z][a-z0-9+.-]*:)/i.test(src)) {
+              const file = relativeFileTarget(src);
+              if (file?.path.toLowerCase().endsWith(".png") && canShowInlineImage && workspaceFileSessionId) {
+                return <a href={buildWorkspaceFileDeepLink(workspaceFileSessionId, file)}
+                  data-workspace-file={file.path}
+                  onClick={event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onOpenWorkspaceFile?.(file);
+                  }}>{alt || file.path.split("/").pop()}</a>;
+              }
+              if (!file || file.path.toLowerCase().endsWith(".png")) {
+                return <span className="markdown-image-alt">{alt || ""}</span>;
+              }
+            }
             if (isManagedHref(src)) {
               const path = inlineWorkspaceImagePath(src);
               if (canShowInlineImage && path && workspaceFileSessionId) {

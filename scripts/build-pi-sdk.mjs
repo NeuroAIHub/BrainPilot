@@ -93,7 +93,8 @@ function build() {
     // Preserve the verified Pi code and fail closed if its upstream pins change.
     for (const [name, source, fixed] of [
       ["cross-spawn", "7.0.6", "7.1.2"],
-      ["minimatch", "11.0.3", "11.0.10"],
+      ["brace-expansion", "5.0.12", "5.1.6"],
+      ["minimatch", "11.0.3", "11.0.31"],
       ["semver", "7.8.5", "7.8.6"],
     ]) {
       if (manifest.dependencies[name] !== source) throw new Error("Unexpected Pi dependency: " + name);

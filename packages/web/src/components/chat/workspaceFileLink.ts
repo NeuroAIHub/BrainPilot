@@ -41,6 +41,42 @@ function parseLineHash(hash: string): number | undefined {
   return line && line > 0 ? line : undefined;
 }
 
+/** Only a live file preview supplies this context, never a chat message. */
+export interface WorkspaceDocument {
+  sessionId: string;
+  path: string;
+  open: (target: WorkspaceFileTarget) => void;
+}
+
+/** Resolve a relative reference under the document's own directory.
+ * The document is a decoded workspace path. Decode each URL segment once.
+ */
+export function documentFileTarget(document: string, href?: string): WorkspaceFileTarget | null {
+  if (!href || !document.startsWith("/workspace/")) return null;
+  const parent = document.slice("/workspace/".length).split("/");
+  if (parent.some(part => !part || part.startsWith(".") || /[\\\x00-\x1f]/.test(part))) return null;
+  parent.pop();
+  return relativeFileTarget(href, parent);
+}
+
+export function relativeFileTarget(href: string, directory: readonly string[] = []): WorkspaceFileTarget | null {
+  const [path, hash, extra] = href.split("#");
+  const line = hash ? parseLineHash(hash) : undefined;
+  if (extra !== undefined || (hash && !line) || path.includes("?")) return null;
+  const parent = [...directory];
+  const parts = path.replace(/^\.\//, "").split("/");
+  try {
+    for (const encoded of parts) {
+      const part = decodeURIComponent(encoded);
+      if (!part || part.startsWith(".") || /[\\/:\x00-\x1f\x7f]|%[0-9a-f]{2}/i.test(part)) return null;
+      parent.push(part);
+    }
+  } catch {
+    return null;
+  }
+  return { path: "/workspace/" + parent.join("/"), ...(line ? { line } : {}) };
+}
+
 function normalizeManagedPath(decodedPath: string): string | null {
   const portablePath = decodedPath.replace(/\\/g, "/");
   if (portablePath.includes("\0")) return null;

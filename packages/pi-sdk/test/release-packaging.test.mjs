@@ -100,7 +100,7 @@ test("THIRD_PARTY_NOTICES.md inventories the 121-package tree by license", () =>
   assert.match(notices, /- `@earendil-works\/pi-mcp@1\.8\.0` †/);
   assert.match(notices, /- `cross-spawn@7\.1\.2`/);
   assert.match(notices, /- `semver@7\.8\.6`/);
-  assert.match(notices, /- `minimatch@11\.0\.10`/);
+  assert.match(notices, /- `minimatch@11\.0\.31`/);
   assert.match(notices, /## 0BSD \(1\)/);
 
   // Every package that ships no license file is marked in its group listing and

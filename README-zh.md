@@ -281,6 +281,12 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 
 内置技能由 `@brainpilot/skills` 提供。Pi 按会话设置载入基础技能，专业技能可通过 `skill_search` 按需查找。请在当前对话的**资源**里核对可用范围。
 
+有配对数据时，可以用源码中的 [research-delivery](packages/skills/skills/02_Cross-Domain_Foundation/research-delivery/SKILL.md) 这样提问：
+
+> 按每只鼠连接基线和随访读数，给我一张组会图、一页 Markdown 结果和能重跑的脚本。
+
+新增的方法卡涵盖脑电与脑磁坏道标记、fMRI 离群扫描复核、尖峰分选质量、钙成像背景扣除和脑连接组预测中的数据泄漏。
+
 技能来源：
 
 - [Awesome Cognitive & Neuroscience Skills](https://github.com/NeuroAIHub/awesome_cognitive_and_neuroscience_skills)，精选的认知科学与神经科学技能合集
@@ -291,8 +297,8 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 - `cognitive-map-evidence` 关联 [NeuroVault](https://neurovault.org/) 任务图、[Schaefer 功能分区](https://doi.org/10.1093/cercor/bhx179)和 [Neurosynth](https://neurosynth.org/) 文献词项。任务条件间的对比、参考网络与文献中的坐标汇聚各有含义。
 
 - **目录结构** —— `packages/skills/skills/`，两级目录树 `<category>/<skill-name>/SKILL.md`（可选 `references/` 存放可下钻的细节）。
-- **部署时** —— 基础技能复制到 `<data-dir>/bp_template/skills/`，专业技能复制到 `<data-dir>/bp_template/skills-router/`，保留已有文件。
-- **当前规模** —— 按名称去重后有 74 个内置技能，跨分类共 76 项，覆盖 7 个主流研究领域。
+- **部署时** —— 基础技能复制到 `<data-dir>/bp_template/skills/`，专业技能复制到 `<data-dir>/bp_template/skills-router/`。升级时会补齐缺失文件，并更新与旧版原文一致的 ClinicalTrials.gov 和 openFDA 参考资料。你编辑过的内容会保留。
+- **当前规模** —— 按名称去重后有 75 个内置技能，跨分类共 77 项，覆盖 7 个主流研究领域。
 - **覆盖领域** —— 细胞、分子、遗传与药理；认知与行为；基础方法与基础设施；人类神经影像与电生理；计算建模与理论；文献与报告工具；临床与应用研究。
 
 <details>
@@ -343,7 +349,7 @@ npm run bp -- up     # 从源码启动（-- 用于把 flag 透传给 CLI）
 2.（可选）把参数表、接口说明和示例放入 `references/`。在会话允许的范围内，可用 `skill_search` 的 `browse` 模式按需查看专业技能的参考文件。
 
 3. 执行 `npm run build -w packages/skills`，然后重启运行时。启动时，`01_Meta-Skills` 下的技能复制到
-   `<data-dir>/bp_template/skills/`，其他分类复制到 `<data-dir>/bp_template/skills-router/`。只补缺失文件，保留已有内容。
+   `<data-dir>/bp_template/skills/`，其他分类复制到 `<data-dir>/bp_template/skills-router/`。启动时会补齐缺失文件、应用上述两篇参考资料的勘误，并保留本地修改。
 
 **质量准则：** 技能编码的是经过验证的领域方法学 —— 每个数值参数都需要引用；`SKILL.md` 控制在
 500 行以内；原始参考材料放 `references/` 而非内联。完整的贡献流程见 `contribute-skills-via-pr`

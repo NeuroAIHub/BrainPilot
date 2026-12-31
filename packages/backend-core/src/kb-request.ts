@@ -34,7 +34,7 @@ export function validKbRequest(action: string, body: Record<string, unknown>): b
       if (key.endsWith("BaseUrl") && value.trim()) {
         try { providerBaseUrl(value); } catch { return false; }
       }
-      if (key === "ocrPreset" && value && !["siliconflow","openai","anthropic","mistral","zhipu","qwen","custom"].includes(value)) return false;
+      if (key === "ocrPreset" && value && !["siliconflow","anthropic","mistral","zhipu","qwen","custom"].includes(value)) return false;
     }
   }
   return true;

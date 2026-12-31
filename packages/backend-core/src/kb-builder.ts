@@ -26,13 +26,13 @@ import { fileURLToPath } from "node:url";
 export interface KbBuildOptions {
   /** Per-run override of the KnowledgeBase root. Falls through to env / default. */
   kbRoot?: string;
-  /** OCR provider preset (siliconflow | openai | anthropic | mistral | zhipu
+  /** OCR provider preset (siliconflow | anthropic | mistral | zhipu
    *  | qwen | custom). Sets defaults for base_url / model / prompt; the
    *  three individual fields below override that field-by-field. */
   ocrPreset?: string;
   /** OpenAI-compatible base URL for the OCR vision endpoint. */
   ocrBaseUrl?: string;
-  /** Vision model id (e.g. "gpt-4o", "deepseek-ai/DeepSeek-OCR"). */
+  /** Vision model id (e.g. "deepseek-ai/DeepSeek-OCR"). */
   ocrModel?: string;
   /** Custom instruction sent alongside each rendered page image. */
   ocrPrompt?: string;
@@ -190,8 +190,7 @@ function buildArgv(opts: KbBuildOptions, script: string): string[] {
  * We use the generic ``OCR_API_KEY`` (rather than the preset-specific env
  * name like SILICONFLOW_API_KEY) so a mid-build preset change doesn't
  * require the caller to know which env var maps to which provider —
- * ocr_pdfs.py's resolver checks OCR_API_KEY after the preset-specific one,
- * so this always wins for the key coming from the UI.
+ * the Python resolver also supports provider-specific environment keys.
  */
 function buildChildEnv(opts: KbBuildOptions, root: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -200,6 +199,10 @@ function buildChildEnv(opts: KbBuildOptions, root: string): NodeJS.ProcessEnv {
     // BP_KB_PYTHON is set by the caller so both this env-injection path
     // and any other spawn share the same interpreter.
   };
+  // Do not pair a new selection with overrides from a retired shell preset.
+  if (opts.ocrPreset && env.OCR_PRESET?.trim().toLowerCase() === "openai") {
+    for (const key of ["OCR_PRESET", "OCR_BASE_URL", "OCR_MODEL", "OCR_PROMPT", "OCR_API_KEY"]) delete env[key];
+  }
   if (opts.ocrApiKey) env.OCR_API_KEY = opts.ocrApiKey;
   if (opts.metaApiKey) env.META_LLM_API_KEY = opts.metaApiKey;
   return env;

@@ -1,3 +1,5 @@
+import { matchesResearchDelivery } from "./delivery-intent.js";
+
 /** Drop only the negated side of a contrast before matching method terms or sources. */
 export function positiveClauses(query: string): { raw: string; excluded: boolean } {
   const reject = /而非|并非|(?<!是)不是|不想|不要|排除|不用|无需|(?<![\p{Script=Han}])别|\b(?:not|rather than|instead of|excluding|ignore|forget)\b/iu;
@@ -14,6 +16,17 @@ export function asksForBoldFormatting(text: string): boolean {
   return /\bbold\b/i.test(text)
     && /\b(?:font|typeface|format(?:ting)?|headings?|headers?|titles?|italic|underline|markdown|css|text|labels?|print|typeset)\b|加粗|排版|字体|粗体/i.test(text)
     && !/\b(?:f?mri|hemodynamic|voxels?|neuroimaging|bold signal|bold contrast)\b|磁共振|血氧|功能像/i.test(text);
+}
+
+export function asksAboutBadSensors(text: string): boolean {
+  return /脑电|脑磁|\b(?:eeg|meg|mne)\b/.test(text)
+    && (/坏道|坏段|坏通道|通道异常|电极异常|平直|bad (?:channel|sensor|span)|flatline|reject by annotation/.test(text)
+      || /噪声|伪迹|nois[ey]|art[ie]fact/.test(text) && /电极|通道|导联|几秒|片段|channel|sensor|brief|segment|span/.test(text))
+    && !/颅内|双极|\b(?:seeg|ieeg|ecog)\b/.test(text);
+}
+
+export function asksAboutMriqc(text: string): boolean {
+  return /\bmriqc\b/.test(text) && /离群|异常|指标|质控|剔除|排除|保留|outlier|flagged|exclud|reject|discard|iqm/.test(text);
 }
 
 export const specifiesEdition = (query: string) =>
@@ -53,6 +66,7 @@ export function methodKeywords(terms: string[], allLiteral: boolean): string[] {
   const functional = /功能连接|functional connectivity/.test(raw);
   // Distinguish motion quality checks from interpreting an edge, and a
   // contact's coordinates from an EEG waveform or event-locked analysis.
+  if (asksAboutMriqc(raw)) return ["fMRI preprocessing"];
   if (/fmriprep/.test(raw) && /报告|report/.test(raw)) return ["fmriprep"];
   if (/头动|头部运动|head motion|head movement|framewise displacement|\bdvars\b/.test(raw)
     && (functional || /连接|\bfmri\b|磁共振|去噪|质控|denois|connectivity|confound|\bfd\b/.test(raw))) return ["fMRI preprocessing"];
@@ -67,6 +81,7 @@ export function methodKeywords(terms: string[], allLiteral: boolean): string[] {
   if (connectivity && design) return [];
   if (connectivity) return [functional ? "functional connectivity" : "connectivity matrix"];
 
+  if (asksAboutBadSensors(raw)) return ["MNE"];
   if (/\bmne\b|脑磁图|\bmeg\b/.test(raw)) return ["MNE"];
   const spectral = /功率|时频|频谱|频段|power|spectr|time frequency/.test(raw);
   if (eeg && spectral) return ["MNE"];
@@ -83,5 +98,6 @@ export function methodKeywords(terms: string[], allLiteral: boolean): string[] {
   if ((fmri && (glm || task) && !prep) || (glm && task)) return ["GLM"];
   if (/fmriprep/.test(raw) || (fmri && prep) || (task && /预处理报告|预处理.*质控图/.test(raw))) return ["fmriprep"];
   if (image && prep) return ["NIfTI"];
+  if (!allLiteral && matchesResearchDelivery(query)) return ["research-delivery"];
   return excluded ? [] : terms;
 }

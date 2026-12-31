@@ -38,7 +38,12 @@ const sourceIds = readdirSync(skillRoot, {recursive:true, withFileTypes:true})
   .map(entry => entry.parentPath.slice(skillRoot.length + 1).replaceAll('\\','/'))
   .filter(id => id.split('/').length === 2)
   .sort()
-assert.deepEqual(library.methods.map(m => m.id).sort(), sourceIds, 'Skill inventory changed. Review the DSH method snapshot.')
+// Lab 0.2.0 ships a frozen 76-method snapshot. The separate core workflow
+// relies on workspace execution and supporting scripts absent from this bundle.
+const deliveryId = '02_Cross-Domain_Foundation/research-delivery'
+assert.equal(library.methods.length, 76)
+assert.deepEqual([...library.methods.map(m => m.id), deliveryId].sort(), sourceIds, 'Skill inventory changed. Review the DSH method snapshot.')
+assert.equal(hash(join(skillRoot, deliveryId, 'SKILL.md')), '9b46fa0814408838f4af286c206bfc05fe24f2015b6d1a1ebbb002f59ad433e1', 'Review the core-only research-delivery workflow.')
 for (const method of library.methods) {
   assert.equal(hash(join(skillRoot, method.id, 'SKILL.md')), method.digest, 'Review the DSH copy of ' + method.id)
   assert.equal(createHash('sha256').update(method.text).digest('hex'), method.digest)

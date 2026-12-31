@@ -5,7 +5,7 @@ import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import { studyReference, studyTopic } from "./atlas-methods.js";
 import { z } from "zod";
-import { asksForBoldFormatting, methodKeywords, positiveClauses, specifiesEdition } from "./method-keywords.js";
+import { asksAboutBadSensors, asksAboutMriqc, asksForBoldFormatting, methodKeywords, positiveClauses, specifiesEdition } from "./method-keywords.js";
 import { resolveBundledSkillsDir } from "../materialize-skills.js";
 
 const methods = [
@@ -172,7 +172,7 @@ const wantsEvidence = (text: string) => manual.test(text) || lookup.test(text) |
 function declinesReference(text: string): boolean {
   const plain = text.replace(/[’‘]/g, "'").replace(/\s+/g, " ");
   const noLookup = /(?:不(?:许|准|允许|要|得|必|需|用|想|再|去|可|应|借助|使用|(?=查|检索|搜|调用|联网|参考|引用))|无须|无需|勿|禁止|禁用|拒绝|避免|严禁|(?<![区分])别)[^。!?;]{0,16}(?:资料|外部|参考|依据|方法|解释|查|检索|引用|工具|文献|来源|文档|规范|联网|搜索|出处|调取|调用|翻阅)/u;
-  const onlyGiven = /(?:仅|只|光|单|就)(?:用|凭|看|按|根据|基于|依靠|依据|利用|靠|从).{0,20}(?:读数|原文|摘要|数据|表格|本身|记忆|已知|知识|已有信息)|(?:凭|依靠|根据|按|用).{0,8}记忆/u;
+  const onlyGiven = /(?:只|仅)(?:看|用|根据)(?:当前|本次|已有|这些)结果|\bonly (?:use |consider )?(?:the )?(?:current|provided) results?\b|(?:仅|只|光|单|就)(?:用|凭|看|按|根据|基于|依靠|依据|利用|靠|从).{0,20}(?:读数|原文|摘要|数据|表格|本身|记忆|已知|知识|已有信息)|(?:凭|依靠|根据|按|用).{0,8}记忆/u;
   const optOut = /\b(?:no|without|skip|avoid|never|disable|prohibit|do not|don't|must not|should not|can't|cannot|not to)\b[^.?!;]{0,45}\b(?:search\w*|look(?:ing)?[ -]?up|retriev\w*|fetch\w*|brows\w*|use|consult\w*|references?|sources?|cit\w*|tools?|literature|methods?|docs?|web|external|library|materials?)\b/i;
   const memoryOnly = /\b(?:from memory|(?:your |existing |prior |own |current |internal )+(?:memory|knowledge)|what you (?:already )?know|memory[ -]only|(?:only|solely|just) (?:use |using |based on |from |on )*(?:the |my |these |provided )*(?:data|readings|summary|numbers|values|information))\b/i;
   const justNumbers = /(?:只|仅|直接).{0,12}(?:算|差值|差多少|读数|报数)|\b(?:just|only)\b.{0,24}\b(?:compute|calculate|difference|arithmetic|numbers?)\b/i;
@@ -216,7 +216,7 @@ function referenceIntent(input: string) {
   const { raw } = positiveClauses(question);
   const topic = (raw + (matrix ? " 连接矩阵" : scalp ? " 头皮脑电" : ""))
     .replace(/\bsigned[ -]weight\b/gi, "signed weights");
-  if (!/矩阵|权重|连接|图谱|分区|脑区|电极|触点|导联|脑电|刺激|事件|头动|磁共振|功能像|任务态|预处理|仿真|通道|eeg|erp|meg|\becog\b|mne|bids|fmri|glm|nilearn|atlas|parcellation|connectivity|dvars|brain[ -]?(?:x|mass|py|spike)|electrode|intracranial|neuroimaging|brain regions?|regions?|bipolar|contacts?|seeg|ieeg|band power|time frequency|baseline|task contrast|model neuron|分选|模型神经元|spikeinterface|suite2p|neuropil|tfr|时频|频带|钙成像|荧光|尖峰|放电序列|单元编号|unit ids?|sorters?|segments?|点神经元|脉冲网络|head motion|signed weights|\bbold\b|events\.tsv|10\.\d{4,9}\//i.test(topic)) return;
+  if (!/脑磁|mriqc|connectome|\bcpm\b|spike sort|sorted unit|single unit|neuropixels|矩阵|权重|连接|图谱|分区|脑区|电极|触点|导联|脑电|刺激|事件|头动|磁共振|功能像|任务态|预处理|仿真|通道|eeg|erp|meg|\becog\b|mne|bids|fmri|glm|nilearn|atlas|parcellation|connectivity|dvars|brain[ -]?(?:x|mass|py|spike)|electrode|intracranial|neuroimaging|brain regions?|regions?|bipolar|contacts?|seeg|ieeg|band power|time frequency|baseline|task contrast|model neuron|分选|模型神经元|spikeinterface|suite2p|neuropil|tfr|时频|频带|钙成像|荧光|尖峰|放电序列|单元编号|unit ids?|sorters?|segments?|点神经元|脉冲网络|head motion|signed weights|\bbold\b|events\.tsv|10\.\d{4,9}\//i.test(topic)) return;
   // Reuse the explicit lookup's disambiguation. Do not append broad
   // modality acronyms when a question names a more specific technique.
   const terms = methodKeywords([topic], false);
@@ -228,6 +228,17 @@ function referenceIntent(input: string) {
 // A product name can identify a manual without choosing a specific task.
 // Distinguish a request for a general guide from a named operation or input.
 function methodFocus(text: string): string | undefined {
+  // Decide on the measurement and the question together. Generic terms like
+  // "background", "outlier" and "cross-validation" also occur outside research.
+  if (asksAboutBadSensors(text)) return "sensor-noise";
+  if (asksAboutMriqc(text)) return "mriqc-outlier";
+  if (/尖峰分选|分选单元|放电单元|神经元分选|spikeinterface|spike sort|sorted unit|single unit|neuropixels/.test(text)
+    && /不应期|漏检|污染|完整性|isi violation|refractory|amplitude cutoff|presence ratio|contaminat|missed spikes/.test(text)) return "spike-quality";
+  if (/suite2p|钙成像|fneu|neuropil/.test(text) && /背景|神经纤维网|fneu|neuropil|neucoeff/.test(text)
+    && /扣|减去|校正|去除|系数|subtract|correct|coefficient|neucoeff|remove/.test(text)) return "suite2p-neuropil";
+  if ((/连接组|脑连接|连接矩阵|功能连接|connectome|brain connectivity|functional connectivity/.test(text) || /\bcpm\b/.test(text) && /脑|被试|筛边|选边|交叉验证|subjects?|edges?|cross validation/.test(text))
+    && /筛边|选边|筛选.{0,4}边|边.{0,4}筛选|泄漏|泄露|特征选择|特征筛选|select.{0,15}edges?|edge selection|feature selection|leakage/.test(text)
+    && /预测|交叉验证|训练|全样本|predict|cross validation|training|筛边|edge selection/.test(text)) return "cpm-leakage";
   if (/时频|频带功率|功率比|分贝|\btfr\b|baseline rescale|time frequency|band power|logratio/.test(text)
       || /基线|baseline/.test(text) && /power|频段|功率|归一化|decibels?|ratio|相除|相减/.test(text)) return "tfr-baseline";
   if (/eeg|脑电|erp/.test(text) && /epochs?|average|evoked|分段|事件锁定|平均波形/.test(text)

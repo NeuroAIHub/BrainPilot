@@ -27,12 +27,13 @@ The generator verifies the original pins before applying these packaging changes
 | Package | Version | Source |
 |---|---|---|
 | `undici` | 8.12.4 | Pi 1.7.0 `dependencies` (exact pin) |
-| `brace-expansion` | 5.0.12 | Pi 1.7.0 `dependencies` (exact pin) |
-| `minimatch` | 11.0.10 | Replaces 11.0.3 |
+| `brace-expansion` | 5.1.6 | Replaces 5.0.12 to satisfy minimatch |
+| `minimatch` | 11.0.31 | Replaces 11.0.3 |
 | `cross-spawn` | 7.1.2 | Replaces 7.0.6 |
 | `semver` | 7.8.6 | Replaces 7.8.5 |
 
-They are not consumer-floated and are not recovered from a shrinkwrap. Transitive ranges are resolved once during staging, and the resolved versions are frozen into the tarball. The workspace `overrides.protobufjs` is effective only in the staging root; it currently resolves `protobufjs` 7.6.6, which is then bundled as a fixed byte set.
+The release check also verifies the staged versions of `@isaacs/nonrecursive-glob-match` (1.1.14) and `ws` (8.23.4).
+The pinned versions are not consumer-floated and are not recovered from a shrinkwrap. Transitive ranges are resolved once during staging, and the resolved versions are frozen into the tarball. The workspace `overrides.protobufjs` is effective only in the staging root; it currently resolves `protobufjs` 7.6.6, which is then bundled as a fixed byte set.
 
 ## License and third-party notices
 

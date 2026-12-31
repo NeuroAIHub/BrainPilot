@@ -264,7 +264,7 @@ export type AgentSessionFactory = (params: {
   renderAgentStatus?: () => string;
   /** Ephemeral public reference for the current, admitted Principal input only. */
   renderMethodReference?: (input: string, reuseOnly: boolean) =>
-    Promise<import("./extensions/method-reference.js").MethodContext | undefined>;
+    Promise<import("./extensions/method-reference.js").MethodContext | string | undefined>;
   /** Fresh flat task-list context, injected ephemerally on every turn. */
   renderTaskContext?: () => string;
   /** Principal-only, host-owned mandatory delegation guard. Omitted for other roles. */

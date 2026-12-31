@@ -576,7 +576,6 @@ function GuidedStepper({
 const OCR_PRESET_OPTIONS = [
   { id: "", labelKey: "settings.kb.ocrPreset.chooseHint" },
   { id: "siliconflow", labelKey: "settings.kb.ocrPreset.siliconflow" },
-  { id: "openai", labelKey: "settings.kb.ocrPreset.openai" },
   { id: "anthropic", labelKey: "settings.kb.ocrPreset.anthropic" },
   { id: "mistral", labelKey: "settings.kb.ocrPreset.mistral" },
   { id: "zhipu", labelKey: "settings.kb.ocrPreset.zhipu" },
@@ -590,7 +589,6 @@ const OCR_PRESET_OPTIONS = [
  *  ``OCR_PRESETS`` inside ocr_pdfs.py; these are just the visible echo. */
 const OCR_PRESET_DEFAULTS: Record<string, { baseUrl: string; model: string }> = {
   siliconflow: { baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-OCR" },
-  openai:      { baseUrl: "https://api.openai.com/v1", model: "gpt-4o" },
   anthropic:   { baseUrl: "https://api.anthropic.com/v1", model: "claude-sonnet-5" },
   mistral:     { baseUrl: "https://api.mistral.ai/v1", model: "pixtral-large-latest" },
   zhipu:       { baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4v-plus" },
@@ -602,9 +600,10 @@ export function KnowledgeBasePanel() {
   const t = useT();
   const [ocrApiKey, setOcrApiKey] = useState("");
   // OCR provider selection. All four fields are independent — the user
-  // can e.g. pick the openai preset but override just the base URL to point
+  // can e.g. pick the SiliconFlow preset but override just the base URL to point
   // at a proxy. Blank strings mean "let the backend use the preset default"
   // for base_url / model / prompt, and "no key configured yet" for the key.
+  const [replacingOcrPreset, setReplacingOcrPreset] = useState(false);
   const [ocrPreset, setOcrPreset] = useState<string>("");
   const [ocrBaseUrl, setOcrBaseUrl] = useState("");
   const [ocrModel, setOcrModel] = useState("");
@@ -703,6 +702,11 @@ export function KnowledgeBasePanel() {
       try {
         const cfg = await api.kb.getApiConfig();
         if (cancelled) return;
+        // Never pair a retired provider's settings or saved key with a new service.
+        if (cfg.ocrPreset?.trim().toLowerCase() === "openai") {
+          setReplacingOcrPreset(true);
+          return;
+        }
         setOcrKeySaved(cfg.hasOcrApiKey);
         setOcrKeyPreview(cfg.ocrApiKeyPreview);
         // Only hydrate a saved preset; leave the field blank if the
@@ -1112,7 +1116,7 @@ export function KnowledgeBasePanel() {
       // saved key still applies to the SiliconFlow preset, but for a
       // fresh install with no preset picked yet we can't guess.
       if (!ocrPreset) return t("settings.kb.error.missingOcrPreset");
-      if (!ocrApiKey.trim() && !ocrKeySaved) {
+      if (replacingOcrPreset || (!ocrApiKey.trim() && !ocrKeySaved)) {
         return t("settings.kb.error.missingOcrKey");
       }
       // Custom preset needs an explicit base_url + model (no defaults to
@@ -1130,7 +1134,7 @@ export function KnowledgeBasePanel() {
       }
     }
     return null;
-  }, [ocrApiKey, ocrKeySaved, ocrPreset, ocrBaseUrl, ocrModel,
+  }, [replacingOcrPreset, ocrApiKey, ocrKeySaved, ocrPreset, ocrBaseUrl, ocrModel,
       metaApiKey, reuseAgentKey, skip.ocr, skip.extract, t]);
 
   async function startBuild() {
@@ -1307,6 +1311,7 @@ export function KnowledgeBasePanel() {
         setError(r.error || "failed to save OCR key");
         return;
       }
+      setReplacingOcrPreset(false);
       setOcrKeySaved(true);
       // The backend gives us the masked preview on GET; refresh so the UI
       // shows "...abcd" matching what's actually on disk.
@@ -1359,7 +1364,10 @@ export function KnowledgeBasePanel() {
     hasError: hasPipelineError,
   });
   const needsOcrPreset = !skip.ocr && !ocrPreset;
-  const needsOcrKey = !skip.ocr && !ocrApiKey.trim() && !ocrKeySaved;
+  const customIncomplete = ocrPreset === "custom" && (!ocrBaseUrl.trim() || !ocrModel.trim());
+  // Keep the input mounted while typing so blur can save the complete key.
+  const needsOcrKey = !skip.ocr && !!ocrPreset && !ocrKeySaved && !customIncomplete;
+  const showReplacementHint = replacingOcrPreset && needsOcrPreset;
   const needsAdvancedBuildConfig = Boolean(formInvalid && !needsOcrPreset && !needsOcrKey);
 
   return (
@@ -1494,6 +1502,7 @@ export function KnowledgeBasePanel() {
         ) : null}
       </div>
 
+      {showReplacementHint && <p className="kb-field-hint">{t("settings.kb.ocrPreset.reselect")}</p>}
       <details className="kb-technical" ref={technicalRef}>
         <summary>
           <span>{t("settings.kb.guide.advancedTitle")}</span>
@@ -1720,11 +1729,6 @@ ${env.kbRoot}/.venv/bin/python ${env.kbRoot}/scripts/setup_models.py`}
       ) : null}
 
       <div className="kb-fields">
-        {/* OCR provider selector. Extracted from the raw "paste your
-            SiliconFlow key" input the v3 UI shipped so the pipeline can
-            drive OpenAI / Anthropic / Mistral / self-hosted endpoints too.
-            Picking a preset pre-fills base_url + model but the user can
-            still override any field individually. */}
         <label className="settings-field">
           <span>{t("settings.kb.ocrPreset.label")}</span>
           <select
@@ -1822,7 +1826,7 @@ ${env.kbRoot}/.venv/bin/python ${env.kbRoot}/scripts/setup_models.py`}
               }}
               placeholder="sk-..."
               autoComplete="off"
-              disabled={active || skip.ocr}
+              disabled={active || skip.ocr || !ocrPreset || customIncomplete}
             />
           )}
         </label>
