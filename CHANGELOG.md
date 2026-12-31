@@ -3,6 +3,17 @@
 This file records notable changes to the public BrainPilot release. For the complete commit
 history, follow the comparison links for each version.
 
+<a id="release-0-4-2"></a>
+
+## 0.4.2 · Unreleased
+
+[Release notes · 中文 / English](release-notes/v0.4.2.md)
+
+- Make a paired figure from one CSV, keep single observations visible and save a corrected draft alongside the original. Open the figure, summary and scripts from each report.
+- Submit a specific version’s report, summary and scripts for independent review. Check the original data and image separately.
+- Consult five new method guides. Upgrades refresh two unedited references for ClinicalTrials.gov and openFDA while preserving local edits.
+- If you used the retired GPT-4o OCR preset, choose a provider and save its key or skip text recognition when rebuilding a local knowledge base.
+
 <a id="release-0-4-1"></a>
 
 ## [0.4.1] - 2026-12-29

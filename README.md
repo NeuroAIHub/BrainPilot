@@ -293,6 +293,8 @@ For paired measurements, try the [research-delivery](packages/skills/skills/02_C
 
 > Connect each mouse’s baseline and follow-up measurements. Give me a figure for lab meeting, a one-page Markdown report and a script I can rerun.
 
+Attach the [synthetic CSV](packages/skills/skills/02_Cross-Domain_Foundation/research-delivery/examples/synthetic-theta.csv) to try it. [Follow one correction through both drafts](release-notes/v0.4.2.md) and check the input table and figure separately from the text review.
+
 New method cards cover bad channels in EEG and MEG, outlier scans in fMRI, spike sorting quality, neuropil subtraction in calcium imaging and data leakage in connectome prediction.
 
 Skills sources:
