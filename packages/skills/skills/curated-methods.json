@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "2026-12-26.5",
+  "version": "2026-12-30.1",
   "cards": [
     {
       "id": "signed-weights",
@@ -913,6 +913,259 @@
             "en": "Network control analysis specifies a structural network and initial and target states. It does not specify the BrainMass API."
           },
           "doi": "10.1038/s41596-024-01023-w"
+        }
+      ]
+    },
+    {
+      "id": "sensor-noise",
+      "skillName": "mne-python-guide",
+      "title": {
+        "zh": "脑电或脑磁只有几秒噪声，要标整条坏道吗？",
+        "en": "Should I mark an entire EEG or MEG channel bad for a brief artifact?"
+      },
+      "keywords": [
+        "脑电坏道",
+        "脑磁坏道",
+        "临时坏道",
+        "坏段标注",
+        "EEG bad channels",
+        "MEG bad channels",
+        "reject_by_annotation"
+      ],
+      "when": {
+        "zh": "连续 EEG 或 MEG 中发现异常，能回看原始通道和相邻时段。",
+        "en": "You can inspect the raw EEG or MEG channel before and after the disturbance."
+      },
+      "action": {
+        "zh": "对照相邻通道，查看异常是否贯穿记录。仅一段受影响时标注起止时间并核对分段时跳过了哪些试次，持续异常的通道则列入坏道清单。",
+        "en": "Compare nearby sensors across the recording and mark persistently faulty sensors as bad. For brief artifacts, annotate the affected times and check which epochs were rejected."
+      },
+      "limits": {
+        "zh": "短时异常不足以判定整条通道失效。插值前保留原始信号和坏道记录。",
+        "en": "A brief disturbance alone cannot establish channel failure. Preserve the original signal and bad-channel list before interpolation."
+      },
+      "sources": [
+        {
+          "title": "MNE · Handling bad channels",
+          "url": "https://mne.tools/stable/auto_tutorials/preprocessing/15_handling_bad_channels.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "介绍如何检查原始通道、标记坏道及插值。",
+            "en": "Covers raw trace inspection, marking bad sensors and interpolation."
+          }
+        },
+        {
+          "title": "MNE · Rejecting bad data spans and breaks",
+          "url": "https://mne.tools/stable/auto_tutorials/preprocessing/20_rejecting_bad_data.html",
+          "level": "official-docs",
+          "version": "1.13.2",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "介绍按时间标注伪迹及 reject_by_annotation 对分段的影响。",
+            "en": "Explains span annotations and how reject_by_annotation affects epoch rejection."
+          }
+        }
+      ]
+    },
+    {
+      "id": "mriqc-outlier",
+      "skillName": "fmri-preprocessing-pipeline-guide",
+      "title": {
+        "zh": "MRIQC 里有一项离群，这次 fMRI 扫描要剔除吗？",
+        "en": "Should I exclude an fMRI run flagged as an outlier in MRIQC?"
+      },
+      "keywords": [
+        "MRIQC",
+        "影像质量指标",
+        "MRIQC 离群",
+        "image quality metrics",
+        "BOLD IQM"
+      ],
+      "when": {
+        "zh": "有预处理前的功能像、MRIQC 组报告和单次扫描报告。",
+        "en": "You have the unprocessed functional images and MRIQC group and individual reports."
+      },
+      "action": {
+        "zh": "从组报告的离群点打开对应扫描，核对受试者和采集轮次。查看个体报告中的图像，按预先约定的排除标准记录保留、剔除或待复核及理由。",
+        "en": "Open the individual report from the outlying point and verify subject and run. Inspect the images against prespecified criteria and record whether to retain, exclude or seek review, with reasons."
+      },
+      "limits": {
+        "zh": "单项指标离群只提示需要复核。不同采集条件下的数值不能直接共用一个阈值。",
+        "en": "An outlying metric flags a run for review. Check acquisition differences before applying a common cutoff."
+      },
+      "sources": [
+        {
+          "title": "MRIQC · Visual reports",
+          "url": "https://mriqc.readthedocs.io/en/26.1.1/reports.html",
+          "level": "official-docs",
+          "version": "26.1.1",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "组报告按指标显示离群点，点击后可查看个体报告。",
+            "en": "Group plots link individual image quality metrics to the corresponding visual report."
+          }
+        },
+        {
+          "title": "Hagen et al. · Quality assessment and control of unprocessed anatomical, functional and diffusion MRI of the human brain using MRIQC",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/42115402/",
+          "level": "abstract",
+          "version": "Nature Protocols 2026",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "摘要说明可用 MRIQC 报告目视评估预处理前的功能像，强调预设排除标准。",
+            "en": "The abstract describes visual assessment of unprocessed functional MRI with MRIQC and prespecified exclusion criteria."
+          },
+          "doi": "10.1038/s41596-026-01352-y"
+        }
+      ]
+    },
+    {
+      "id": "spike-quality",
+      "skillName": "spikeinterface-skill",
+      "title": {
+        "zh": "分选单元的不应期违规很少，就能保留吗？",
+        "en": "Do few refractory period violations make a sorted unit usable?"
+      },
+      "keywords": [
+        "不应期违规",
+        "不应期违例",
+        "ISI violations",
+        "refractory period violations",
+        "amplitude_cutoff",
+        "presence_ratio",
+        "漏检尖峰"
+      ],
+      "when": {
+        "zh": "要决定一个分选单元是否适合本次分析，有放电时间、波形幅度和记录时长。",
+        "en": "You are screening a sorted unit using spike times, amplitudes and recording duration."
+      },
+      "action": {
+        "zh": "把放电间隔过短的比例与单元在各时段的出现情况分开检查。再看幅度分布和 amplitude cutoff，分别记录混入其他尖峰和漏检的风险。",
+        "en": "Check short interspike intervals and how consistently the unit appears across time bins. Inspect the amplitude distribution and amplitude cutoff, then document contamination and missed-spike risks separately."
+      },
+      "limits": {
+        "zh": "不应期违规少不能排除漏检。单元是否保留取决于研究目的，示例阈值不能直接套用。",
+        "en": "Few violations do not rule out missed spikes. Set inclusion criteria for the analysis instead of adopting example cutoffs."
+      },
+      "sources": [
+        {
+          "title": "SpikeInterface quality metrics · Contamination and completeness",
+          "url": "https://spikeinterface.readthedocs.io/en/0.103.2/modules/qualitymetrics.html",
+          "level": "official-docs",
+          "version": "0.103.2",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "区分污染与完整性，分别列举 ISI violations、presence ratio 和 amplitude cutoff。",
+            "en": "Distinguishes contamination metrics such as ISI violations from completeness metrics such as presence ratio and amplitude cutoff."
+          }
+        },
+        {
+          "title": "AllenSDK · Evaluating unit quality metrics",
+          "url": "https://allensdk.readthedocs.io/en/latest/_static/examples/nb/ecephys_quality_metrics.html",
+          "level": "official-docs",
+          "version": "latest",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "以 Allen 数据为例解释按分析需要选择单元和各项指标的限制。",
+            "en": "Discusses unit selection and limitations of quality metrics on Allen recordings."
+          }
+        }
+      ]
+    },
+    {
+      "id": "suite2p-neuropil",
+      "skillName": "calcium-imaging-analysis-guide",
+      "title": {
+        "zh": "Suite2p 的荧光曲线还要再扣一次背景吗？",
+        "en": "Should I subtract neuropil again from this Suite2p fluorescence trace?"
+      },
+      "keywords": [
+        "扣除背景荧光",
+        "扣除神经纤维网",
+        "neuropil subtraction",
+        "neuropil correction",
+        "neuropil_coefficient",
+        "neucoeff"
+      ],
+      "when": {
+        "zh": "有同一成像平面、同一 ROI 和同一组帧的 F 与 Fneu，或其中间处理结果。",
+        "en": "You have F and Fneu for the same imaging plane, ROI and frames, or a derived trace."
+      },
+      "action": {
+        "zh": "先查曲线来源和本次实际使用的系数 c。若是原始 F，按 Fc = F − c × Fneu 核对几帧并保留原值，已校正的 Fc 不再扣除。",
+        "en": "Check the coefficient c and whether the trace has already been corrected. For raw F, verify several frames using Fc = F − c × Fneu, keeping the original values and avoiding a second subtraction from Fc."
+      },
+      "limits": {
+        "zh": "来源或系数不明时先找处理记录。背景校正、基线处理和去卷积是不同步骤。",
+        "en": "If provenance or the coefficient is unknown, check the processing record first. Neuropil correction, baselining and deconvolution are distinct steps."
+      },
+      "sources": [
+        {
+          "title": "Suite2p · Signal extraction and neuropil correction",
+          "url": "https://suite2p.readthedocs.io/en/latest/roiextraction/",
+          "level": "official-docs",
+          "version": "latest",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "定义 F 和 Fneu，给出系数扣减公式及其与基线处理、去卷积的先后顺序。",
+            "en": "Defines the ROI and neuropil traces, the subtraction formula and the order of downstream operations."
+          }
+        }
+      ]
+    },
+    {
+      "id": "cpm-leakage",
+      "skillName": "brain-connectivity-modeler",
+      "title": {
+        "zh": "用脑连接预测行为，能先用全样本筛边再交叉验证吗？",
+        "en": "Can I select edges on the full sample before cross-validation in connectome prediction?"
+      },
+      "keywords": [
+        "连接组预测",
+        "连接组预测建模",
+        "脑连接预测",
+        "全样本筛边",
+        "connectome prediction",
+        "connectome based predictive modeling",
+        "CPM edge selection"
+      ],
+      "when": {
+        "zh": "想用每名被试的连接矩阵预测行为，并在留出的被试上评价表现。",
+        "en": "Use subject-level connectivity matrices to predict behavior and evaluate held-out participants."
+      },
+      "action": {
+        "zh": "先划分训练和测试被试，每折只用训练被试的行为和连接数据筛选边、拟合模型。固定该折的边集和模型后预测留出被试，保存每折选择的边与样本外预测值。",
+        "en": "Split participants first and use only training data to select edges and fit the model in each fold. Apply the fixed edge set and model to held-out participants and retain each fold’s edges and predictions."
+      },
+      "limits": {
+        "zh": "全样本按行为筛边会引入测试信息，需重做分折筛选。预测表现不能证明某条边有因果作用。",
+        "en": "Selecting edges using all behavioral labels leaks test information. Repeat selection inside each training fold. Prediction does not establish a causal edge effect."
+      },
+      "sources": [
+        {
+          "title": "Shen et al. · Using connectome-based predictive modeling to predict individual behavior from brain connectivity",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/28182017/",
+          "level": "abstract",
+          "version": "Nature Protocols 2017",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "摘要概述连接组预测建模中的特征选择、建模和交叉验证。",
+            "en": "The abstract outlines feature selection, model building and cross-validation in connectome-based predictive modeling."
+          },
+          "doi": "10.1038/nprot.2016.178"
+        },
+        {
+          "title": "scikit-learn model selection · Common pitfalls and recommended practices",
+          "url": "https://scikit-learn.org/stable/common_pitfalls.html",
+          "level": "official-docs",
+          "version": "1.10.0",
+          "checkedAt": "2026-12-30",
+          "support": {
+            "zh": "特征选择示例说明先划分数据，只用训练集拟合选择步骤以防泄漏。",
+            "en": "The feature selection example shows why only training data should determine selected features."
+          }
         }
       ]
     }

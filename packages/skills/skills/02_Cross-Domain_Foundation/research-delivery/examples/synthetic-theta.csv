@@ -1,0 +1,11 @@
+mouse,group,time,theta
+A01,control,baseline,5
+A01,control,followup,6.5
+A02,control,baseline,7.5
+A02,control,followup,7
+B01,treated,baseline,6.5
+B01,treated,followup,10
+B02,treated,baseline,7
+B02,treated,followup,8.5
+B03,treated,baseline,4.5
+B03,treated,followup,

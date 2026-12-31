@@ -1869,13 +1869,13 @@ export const api = {
   // here for it.
   kb: {
     async build(opts: {
-      /** OCR provider preset id — one of siliconflow | openai | anthropic
+      /** OCR provider preset id — one of siliconflow | anthropic
        *  | mistral | zhipu | qwen | custom. Omit to reuse whatever the
        *  backend has persisted (from a prior save via /kb/api-config). */
       ocrPreset?: string;
       /** OpenAI-compatible base URL, overrides the preset default. */
       ocrBaseUrl?: string;
-      /** Vision model id (e.g. gpt-4o, deepseek-ai/DeepSeek-OCR). */
+      /** Vision model id (e.g. deepseek-ai/DeepSeek-OCR). */
       ocrModel?: string;
       /** Custom instruction sent with each page image. */
       ocrPrompt?: string;

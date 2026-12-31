@@ -1,6 +1,6 @@
 # Third-party notices for `@brainpilot/pi-sdk`
 
-This inventory describes the isolated staging lock for the 0.4.0 candidate.
+This inventory describes the isolated staging lock for this SDK build.
 The tarball bundles **121 package instances / 114 unique package names**, including
 7 nested copies. Each entry uses the license declared in the installed package.
 Packages marked † ship no license file. For these packages, their own repository declaration governs.
@@ -26,7 +26,7 @@ The repository links below identify the upstream sources.
 - `base64-js@1.5.1`
 - `bignumber.js@9.3.1`
 - `bowser@2.15.1`
-- `brace-expansion@5.0.12`
+- `brace-expansion@5.1.6`
 - `chalk@6.0.0`
 - `cross-spawn@7.1.2`
 - `data-uri-to-buffer@4.0.1` †
@@ -136,10 +136,10 @@ The repository links below identify the upstream sources.
 
 ## BlueOak-1.0.0 (4)
 
-- `@isaacs/nonrecursive-glob-match@1.1.10`
+- `@isaacs/nonrecursive-glob-match@1.1.14`
 - `graceful-fs@4.2.12`
 - `lru-cache@11.6.6`
-- `minimatch@11.0.10`
+- `minimatch@11.0.31`
 
 ## 0BSD (1)
 

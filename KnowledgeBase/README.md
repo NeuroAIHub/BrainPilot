@@ -132,7 +132,7 @@ Add `--json` to any script and it emits one NDJSON event per line on stdout — 
 
 During the build, scripts resolve keys in the priority order **CLI flag → environment variable → `source/API_config.json`**.
 
-- **OCR**: `SILICONFLOW_API_KEY` (the script targets SiliconFlow's DeepSeek-OCR model).
+- **OCR** defaults to SiliconFlow DeepSeek-OCR (`SILICONFLOW_API_KEY`). If your saved preset is `openai`, select another service and save its key before building. Older installed scripts can otherwise reuse saved overrides, including the prompt. For `custom`, specify the URL, model and key. See `python KnowledgeBase/scripts/ocr_pdfs.py --help` for the available presets.
 - **Metadata extract**: any OpenAI-compatible endpoint. Env vars are `META_LLM_API_KEY` / `META_LLM_BASE_URL` / `META_LLM_MODEL`.
 
 Optional `source/API_config.json` (gitignored):
@@ -378,7 +378,7 @@ python KnowledgeBase/scripts/build_kb.py --only chunk vectorize   # 只重切+�
 
 构建期间脚本按 **CLI 参数 → 环境变量 → `source/API_config.json`** 的优先级解析 key。
 
-- **OCR**：`SILICONFLOW_API_KEY`（脚本只用 SiliconFlow 的 DeepSeek-OCR 模型）。
+- **OCR** 默认使用 SiliconFlow 的 DeepSeek-OCR（`SILICONFLOW_API_KEY`）。如果此前保存了 `openai` 预设，请先改选服务并保存对应密钥，再开始构建。已安装的旧脚本可能继续读取旧提示词等设置。使用 `custom` 时请明确填写地址、模型和密钥。运行 `python KnowledgeBase/scripts/ocr_pdfs.py --help` 查看可选预设。
 - **Metadata 抽取**：任意 OpenAI 兼容端点。环境变量为 `META_LLM_API_KEY` / `META_LLM_BASE_URL` / `META_LLM_MODEL`。
 
 `source/API_config.json` 示例（可选；只是为了避免每次都 export 环境变量）：

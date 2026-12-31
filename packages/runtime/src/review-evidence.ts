@@ -223,18 +223,39 @@ function includesDecision(item: string): boolean {
     || /^\s*(?:pass|revise|block)\s*(?:[:：.!。]|$)/im.test(plain);
 }
 
-function parseReply(reply: string) {
+// Both schemas are flat. JSON.parse keeps the last duplicate, so also
+// count keys in the original JSON, excluding colons inside strings.
+function replyObject(reply: string) {
   if (Buffer.byteLength(reply) > MAX_TEXT) return;
   try {
     const value: unknown = JSON.parse(reply);
-    // JSON.parse silently takes the last duplicate key. Count structural colons
-    // outside strings; the exact schema allows five keys and no nested objects.
-    if (reply.replace(/"(?:[^"\\]|\\.)*"/g, "").split(":").length !== 6) return;
-    const parsed = Reply.safeParse(value);
-    if (parsed.success) return parsed.data;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    const count = Object.keys(value).length;
+    if (count > 5 || reply.replace(/"(?:[^"\\]|\\.)*"/g, "").split(":").length !== count + 1) return;
+    return value as Record<string, unknown>;
   } catch {
     return;
   }
+}
+
+function parseReply(reply: string) {
+  const parsed = Reply.safeParse(replyObject(reply));
+  if (parsed.success) return parsed.data;
+}
+
+const MissingVerdict = Reply.extend({ verdict: z.literal("").optional() });
+
+/** Format preflight only. The ledger and aggregateReview still decide credit. */
+export function deliveryVerdictFormat(reply: string, scope: ReviewScope, version: string, pending?: string) {
+  const raw = replyObject(reply);
+  if (!raw || raw.scope !== scope || raw.version !== version) return "blocked";
+  // Hash only validated, flat arrays. Include the original whitespace and order.
+  const binding = () => digest(JSON.stringify([raw.evidence, raw.unchecked]));
+  if (Reply.safeParse(raw).success) return pending && binding() !== pending ? "blocked" : "record";
+  const missing = MissingVerdict.safeParse(raw);
+  if (pending || !missing.success || !missing.data.evidence.length || missing.data.unchecked.length ||
+      missing.data.evidence.some(item => includesDecision(item) || /\b(?:pass|block|revise)\b/i.test(item))) return "blocked";
+  return { binding: binding() };
 }
 
 interface ReviewRequest {

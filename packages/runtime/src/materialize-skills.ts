@@ -25,16 +25,17 @@
  *   - runtime:      Pi loads from `bp_template/skills/` via additionalSkillPaths;
  *                   `skill_search` reads `bp_template/skills-router/`.
  *
- * Idempotent and edit-preserving: a file that already exists at either
- * destination is NEVER overwritten (so user edits and per-skill customisations
- * survive). Called from BOTH the CLI `scaffold` and the runtime server startup.
+ * Preserve existing files except explicitly reviewed router references whose
+ * bytes still match the shipped originals. Called from BOTH the CLI
+ * `scaffold` and the runtime server startup.
  * It lives in `@brainpilot/runtime` (not the CLI) because the dependency
  * direction is cli → runtime.
  */
 import { createRequire } from "node:module";
-import { mkdir, readdir, copyFile, access } from "node:fs/promises";
+import { mkdir, readdir, copyFile, lstat, realpath } from "node:fs/promises";
 import { constants as FS } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { updateSkillReference } from "./skill-reference-updates.js";
 
 /**
  * Source category whose contents go into the always-on library. Anything else
@@ -59,6 +60,8 @@ export interface MaterializeSkillsResult {
   routerCopied: number;
   /** Files skipped (already existed) in the router dir. */
   routerSkipped: number;
+  /** Unedited router references updated in place. */
+  routerUpdated?: number;
 }
 
 /**
@@ -80,36 +83,56 @@ export function resolveBundledSkillsDir(from: string = import.meta.url): string 
 
 async function exists(path: string): Promise<boolean> {
   try {
-    await access(path, FS.F_OK);
+    await lstat(path);
     return true;
   } catch {
     return false;
   }
 }
 
+// Never descend into a linked directory, including a dangling link.
+async function ensureDirectory(path: string): Promise<boolean> {
+  try {
+    await mkdir(path, { recursive: true });
+    return (await lstat(path)).isDirectory();
+  } catch (err) {
+    if (["EEXIST", "ENOTDIR", "ELOOP"].includes((err as NodeJS.ErrnoException).code ?? "")) return false;
+    throw err;
+  }
+}
+
 /**
- * Recursively copy `src` → `dst`, skipping any file that already exists at the
- * destination. Mutates `counters` so the caller can report copied/skipped.
+ * Copy missing files and check pinned updates only in the router library.
  */
 async function copyTreeSkipExisting(
   src: string,
   dst: string,
-  counters: { copied: number; skipped: number },
+  counters: { copied: number; skipped: number; updated: number },
+  routerRoot?: string,
 ): Promise<void> {
-  await mkdir(dst, { recursive: true });
+  if (!await ensureDirectory(dst)) return;
   const entries = await readdir(src, { withFileTypes: true });
   for (const entry of entries) {
     const from = join(src, entry.name);
     const to = join(dst, entry.name);
     if (entry.isDirectory()) {
-      await copyTreeSkipExisting(from, to, counters);
+      await copyTreeSkipExisting(from, to, counters, routerRoot);
     } else if (entry.isFile()) {
       if (await exists(to)) {
-        counters.skipped++;
+        if (routerRoot && await updateSkillReference(relative(routerRoot, to), from, to)) {
+          counters.updated++;
+        } else {
+          counters.skipped++;
+        }
         continue;
       }
-      await copyFile(from, to);
-      counters.copied++;
+      try {
+        await copyFile(from, to, FS.COPYFILE_EXCL);
+        counters.copied++;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        counters.skipped++;
+      }
     }
     // symlinks / other types are intentionally ignored — skill content is
     // plain files and directories.
@@ -119,22 +142,27 @@ async function copyTreeSkipExisting(
 /**
  * Materialize the bundled skills, splitting by source category:
  * `01_Meta-Skills/*` → always-on dir, every other top-level category → router
- * dir. Skip-if-exists at the file level on BOTH destinations: existing files
- * are preserved, missing ones are filled in. Safe to call on every launch. A
+ * dir. Fill missing files and apply only exact router reference updates.
+ * Local edits are preserved. Safe to call on every launch. A
  * no-op (all counts 0) when the package can't be resolved or the source is
  * empty/absent.
  */
 export async function materializeSkills(dataRoot: string): Promise<MaterializeSkillsResult> {
-  const dest = join(dataRoot, "bp_template", "skills");
-  const routerDest = join(dataRoot, "bp_template", "skills-router");
+  // The caller chooses the data root (possibly an alias or an external disk).
+  // Resolve it once. Do not follow links *inside* either skill library.
+  await mkdir(resolve(dataRoot), { recursive: true });
+  const template = join(await realpath(resolve(dataRoot)), "bp_template");
+  const dest = join(template, "skills");
+  const routerDest = join(template, "skills-router");
   const source = resolveBundledSkillsDir();
-  const alwaysOn = { copied: 0, skipped: 0 };
-  const router = { copied: 0, skipped: 0 };
+  const alwaysOn = { copied: 0, skipped: 0, updated: 0 };
+  const router = { copied: 0, skipped: 0, updated: 0 };
 
   // Always ensure both destination dirs exist so loaders / the router tool
   // have a stable path even when the source is missing or empty.
-  await mkdir(dest, { recursive: true });
-  await mkdir(routerDest, { recursive: true });
+  const ready = await ensureDirectory(template);
+  const canCopyAlwaysOn = ready && await ensureDirectory(dest);
+  const canCopyRouter = ready && await ensureDirectory(routerDest);
 
   if (source && (await exists(source))) {
     const topLevel = await readdir(source, { withFileTypes: true });
@@ -145,21 +173,22 @@ export async function materializeSkills(dataRoot: string): Promise<MaterializeSk
         // Mount the meta-skills directory at the SAME relative path inside the
         // always-on library so a user-added meta-skill drops in identically.
         const to = join(dest, entry.name);
-        await copyTreeSkipExisting(from, to, alwaysOn);
+        if (canCopyAlwaysOn) await copyTreeSkipExisting(from, to, alwaysOn);
       } else {
         const to = join(routerDest, entry.name);
-        await copyTreeSkipExisting(from, to, router);
+        if (canCopyRouter) await copyTreeSkipExisting(from, to, router, routerDest);
       }
     }
   }
 
   return {
-    dest,
-    routerDest,
+    dest: join(dataRoot, "bp_template", "skills"),
+    routerDest: join(dataRoot, "bp_template", "skills-router"),
     source: source && (await exists(source)) ? source : null,
     copied: alwaysOn.copied,
     skipped: alwaysOn.skipped,
     routerCopied: router.copied,
     routerSkipped: router.skipped,
+    routerUpdated: router.updated,
   };
 }

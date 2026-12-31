@@ -861,7 +861,7 @@ export async function writeToolToggles(
  * shape readable so upgrading from v3 doesn't invalidate saved keys. */
 
 export interface KbApiConfig {
-  /** Provider preset id. One of siliconflow | openai | anthropic | mistral
+  /** Provider preset id. One of siliconflow | anthropic | mistral
    *  | zhipu | qwen | custom. Sets defaults for the fields below when the
    *  file / UI leaves them blank. */
   ocrPreset?: string;

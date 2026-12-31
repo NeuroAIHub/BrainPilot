@@ -1,6 +1,6 @@
 """
 Stage 1 / 4 — OCR every PDF under ``source/pdf/`` via any OpenAI-compatible
-vision endpoint (SiliconFlow / OpenAI / Anthropic / Mistral / self-hosted).
+vision endpoint (SiliconFlow / Anthropic / Mistral / self-hosted).
 
 Output layout (mirrors KB_v3):
 
@@ -15,9 +15,7 @@ Design notes
 ------------
 The script is a near-1:1 port of the v3 SiliconFlow driver, generalised so
 international users aren't forced onto SiliconFlow:
-  - one API call per rendered page (DeepSeek-OCR historically only accepted
-    1 page at a time; GPT-4o / Claude / Gemini vision endpoints all also
-    take one image per turn cleanly, so this constraint carries over)
+  - one API call per rendered page for compatibility with DeepSeek-OCR
   - a shared, process-wide rate-limit gate so a single 429 immediately backs
     OFF every concurrent worker — bursting them was the root cause of the
     TPM-cap pileup we saw on 58-page books in the v3 run.
@@ -28,11 +26,11 @@ prompt): ``--ocr-*`` CLI flag → env var → ``source/API_config.json``.
 
 Supported CLI flags::
 
-    --base-url    OpenAI-compatible base URL (e.g. https://api.openai.com/v1)
-    --model       vision model id           (e.g. gpt-4o, deepseek-ai/DeepSeek-OCR)
+    --base-url    OpenAI-compatible base URL (e.g. https://api.siliconflow.cn/v1)
+    --model       vision model id           (e.g. deepseek-ai/DeepSeek-OCR)
     --api-key     bearer token
     --prompt      instruction that steers the model to emit markdown
-    --preset      shorthand for a known provider (siliconflow | openai |
+    --preset      shorthand for a known provider (siliconflow |
                   anthropic | mistral | zhipu | qwen | custom).
                   Sets base_url + a sane default model + a sane default
                   prompt; any of the three individual flags above still
@@ -43,7 +41,6 @@ with the individual providers' docs, then falls back to the generic
 ``OCR_API_KEY``)::
 
     SILICONFLOW_API_KEY   (siliconflow preset)
-    OPENAI_API_KEY        (openai preset)
     ANTHROPIC_API_KEY     (anthropic preset)
     MISTRAL_API_KEY       (mistral preset)
     ZHIPU_API_KEY         (zhipu preset)
@@ -55,9 +52,9 @@ Persisted config (``source/API_config.json``)::
 
     {
       "ocr": {
-        "PRESET":  "openai",
-        "BASE_URL":"https://api.openai.com/v1",
-        "MODEL":   "gpt-4o",
+        "PRESET":  "siliconflow",
+        "BASE_URL":"https://api.siliconflow.cn/v1",
+        "MODEL":   "deepseek-ai/DeepSeek-OCR",
         "API_KEY": "sk-...",
         "PROMPT":  "..."
       }
@@ -104,7 +101,7 @@ from _common import (  # noqa: E402
 # env vars the provider's own docs recommend. All of them can be overridden
 # by --base-url / --model / --api-key / --prompt individually.
 #
-# The default prompt for a "generic" vision endpoint (openai / anthropic /
+# The default prompt for a "generic" vision endpoint (anthropic /
 # mistral / …) just asks the model to emit clean markdown; the DeepSeek-OCR
 # prompt uses their special grounding tokens which the generic models don't
 # understand and would echo verbatim.
@@ -123,13 +120,6 @@ OCR_PRESETS: dict[str, dict[str, str]] = {
         "prompt": DEFAULT_DEEPSEEK_OCR_PROMPT,
         "key_env": "SILICONFLOW_API_KEY",
         "label": "SiliconFlow (DeepSeek-OCR)",
-    },
-    "openai": {
-        "base_url": "https://api.openai.com/v1",
-        "model": "gpt-4o",
-        "prompt": DEFAULT_GENERIC_PROMPT,
-        "key_env": "OPENAI_API_KEY",
-        "label": "OpenAI (gpt-4o)",
     },
     "anthropic": {
         # Anthropic exposes an OpenAI-compatible shim; images ride under
@@ -428,7 +418,7 @@ class OcrConfig:
     fields below can then be overridden individually via CLI / env /
     ``API_config.json``. Priority is CLI > env > file > preset default;
     each field is resolved independently so a user can e.g. keep the
-    openai preset but point ``base_url`` at a proxy.
+    siliconflow preset but point ``base_url`` at a proxy.
     """
     __slots__ = ("preset", "base_url", "model", "prompt", "api_key")
 
@@ -484,6 +474,15 @@ def resolve_ocr_config(
         or ("siliconflow" if file_sf else None)
         or DEFAULT_PRESET
     )
+    # A retired preset must never fall through to custom or lend its key
+    # and overrides to a newly selected service.
+    if str(preset).strip().lower() == "openai":
+        emit_fatal("ocr", "The OpenAI OCR preset was removed. Select another "
+                   "preset and enter its key, or set custom with a URL, model and key.")
+    if str(file_ocr.get("PRESET", "")).strip().lower() == "openai":
+        file_ocr = {}
+        file_sf = {}
+    env = {} if os.environ.get("OCR_PRESET", "").strip().lower() == "openai" else os.environ
     if preset not in OCR_PRESETS:
         # Unknown preset name — treat as custom, don't blow up.
         emit_event("ocr", "warn",
@@ -495,7 +494,7 @@ def resolve_ocr_config(
     # ── field-by-field resolution ──────────────────────────────────
     base_url = (
         cli_base_url
-        or os.environ.get("OCR_BASE_URL")
+        or env.get("OCR_BASE_URL")
         or file_ocr.get("BASE_URL")
         or tpl["base_url"]
         # Legacy: v3-era file only had siliconflow.API_KEY, no base_url —
@@ -503,13 +502,13 @@ def resolve_ocr_config(
     )
     model = (
         cli_model
-        or os.environ.get("OCR_MODEL")
+        or env.get("OCR_MODEL")
         or file_ocr.get("MODEL")
         or tpl["model"]
     )
     prompt = (
         cli_prompt
-        or os.environ.get("OCR_PROMPT")
+        or env.get("OCR_PROMPT")
         or file_ocr.get("PROMPT")
         or tpl["prompt"]
     )
@@ -518,10 +517,10 @@ def resolve_ocr_config(
     # secrets in CI / container setups.
     api_key = (
         (cli_api_key or "").strip()
-        or (os.environ.get(tpl["key_env"], "") or "").strip()
-        or (os.environ.get("OCR_API_KEY", "") or "").strip()
+        or (os.environ.get(tpl["key_env"], "").strip() if preset != "custom" else "")
+        or env.get("OCR_API_KEY", "").strip()
         or (file_ocr.get("API_KEY") or "").strip()
-        or (file_sf.get("API_KEY") or "").strip()
+        or ((file_sf.get("API_KEY") or "").strip() if preset == "siliconflow" else "")
     )
     return OcrConfig(preset=preset, base_url=base_url, model=model,
                      prompt=prompt, api_key=api_key)
@@ -606,12 +605,12 @@ def main() -> None:
     ap.add_argument("--prompt", default=None,
                     help="Instruction fed alongside every page image. "
                          "For DeepSeek-OCR this must contain the grounding "
-                         "tokens; for GPT-4o / Claude / Pixtral a plain "
+                         "tokens; for Claude / Pixtral a plain "
                          "'transcribe as markdown' instruction works.")
     ap.add_argument("--api-key", default=None,
                     help="Bearer token for the OCR endpoint. Falls back to "
                          "the preset's provider-specific env var "
-                         "(SILICONFLOW_API_KEY / OPENAI_API_KEY / …), then "
+                         "(SILICONFLOW_API_KEY / ANTHROPIC_API_KEY / …), then "
                          "OCR_API_KEY, then API_config.json.")
     ap.add_argument("--limit", type=int, default=None,
                     help="Process at most N pending PDFs (default: all).")

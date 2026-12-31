@@ -23,6 +23,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import type { WorkspaceDocument } from "../chat/workspaceFileLink";
 import { FileContent } from "../../contracts/backend";
 import { runtimeConfig } from "../../config";
 import { useSandbox } from "../../contexts/SandboxContext";
@@ -104,6 +105,7 @@ type FileSidebarProps = {
   openFileRequest?: { path: string; line?: number; requestId: number } | null;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onOpenWorkspaceFile?: WorkspaceDocument["open"];
   /**
    * The file this panel is *showing*, after an explicit user action (picking a
    * file in the tree, closing the preview, reopening the pane on a preserved
@@ -302,6 +304,7 @@ export function FileSidebar({
   onClose,
   onDirtyChange,
   onSelectionLocationChange,
+  onOpenWorkspaceFile,
   onUseInConversation,
   onResize,
   onResizeEnd,
@@ -1652,6 +1655,9 @@ export function FileSidebar({
         // Review notes belong to a real session's own workspace: no session
         // (draft / local sandbox fallback) means no ledger to speak for the file.
         reviewTasks={currentSession ? tasks ?? [] : null}
+        workspaceDocument={currentSession && selectedFile?.path.startsWith("/workspace/") && onOpenWorkspaceFile
+          ? { sessionId: currentSession.id, path: selectedFile.path, open: onOpenWorkspaceFile }
+          : undefined}
         sandboxId={sandboxId}
         toDisplayPath={toDisplayPath}
         onToggleMaximize={() => setIsPreviewMaximized((current) => !current)}
@@ -1686,6 +1692,7 @@ function FilePreviewPanel({
   onSave,
   onUseInConversation,
   reviewTasks,
+  workspaceDocument,
   sandboxId,
   toDisplayPath,
   onToggleMaximize,
@@ -1718,6 +1725,7 @@ function FilePreviewPanel({
   onUseInConversation?: () => void;
   /** Current session's task ledger, or null when no session owns the file. */
   reviewTasks: React.ComponentProps<typeof ReviewNotice>["tasks"];
+  workspaceDocument?: WorkspaceDocument;
   sandboxId: string | null;
   toDisplayPath: (virtualPath: string) => string;
   onToggleMaximize: () => void;
@@ -2083,6 +2091,7 @@ function FilePreviewPanel({
             name={file.name}
             source={editable && content ? { kind: "text", text: draftContent } : previewSource}
             renderMarkdown={isMarkdown(file.name)}
+            workspaceDocument={workspaceDocument}
             error={blobError}
             t={t}
             onDownload={sandboxId ? () => void downloadFile() : undefined}

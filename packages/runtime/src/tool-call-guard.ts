@@ -2,7 +2,7 @@
  * Task-session tool guard: no-progress protection for repeated/failing calls.
  *
  * Two independent rules, both task/session scoped:
- *  1. The second call with the SAME tool + normalized arguments is not
+ *  1. For replayable lookups, a second call with the same arguments is not
  *     executed again; the previous result is returned with an "already
  *     checked" notice. This is deliberately conservative: only read-only /
  *     external lookups are cached (mutations, coordination, and progress tools
@@ -110,6 +110,9 @@ export class ToolCallGuard {
   wrap(tool: SystemTool, agent: string): SystemTool {
     if (!isCacheableTool(tool.name)) return tool;
     const guard = this;
+    // The live skill scope, local files and public references can all change
+    // within a session. Recheck them on each call, keeping failure tracking.
+    const replay = tool.name === "skill_search" ? undefined : this.cache;
     return {
       ...tool,
       execute: async (params: Record<string, unknown>): Promise<SystemToolResult> => {
@@ -117,7 +120,7 @@ export class ToolCallGuard {
         if (guard.openCircuits.has(guard.failureKey(agent, tool.name))) {
           return { content: [{ type: "text", text: TOOL_CIRCUIT_OPEN_MESSAGE }], isError: true };
         }
-        const cached = guard.cache.get(key);
+        const cached = replay?.get(key);
         if (cached) {
           return {
             content: [{ type: "text", text: `${cached.text}\n\n${DUPLICATE_CALL_NOTICE}` }],
@@ -127,7 +130,7 @@ export class ToolCallGuard {
         const result = await tool.execute(params);
         const text = result.content.map((part) => part.text).join("");
         const isError = result.isError === true;
-        guard.cache.set(key, { text, isError });
+        replay?.set(key, { text, isError });
         if (isError) {
           const streak = (guard.failures.get(guard.failureKey(agent, tool.name)) ?? 0) + 1;
           guard.failures.set(guard.failureKey(agent, tool.name), streak);

@@ -596,6 +596,7 @@ export function DesktopShell() {
           }}
           onDirtyChange={setHasUnsavedFileChanges}
           onSelectionLocationChange={handleFileSelectionLocation}
+          onOpenWorkspaceFile={openWorkspaceFile}
           onUseInConversation={useFileInConversation}
           onResize={setFileSidebarWidth}
           onResizeEnd={() => setIsFileSidebarResizing(false)}

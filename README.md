@@ -289,6 +289,12 @@ The demo uses a hosted workspace with Brain data access. [View the reading and s
 
 The `@brainpilot/skills` package provides basic skills for Pi and specialist guides available on demand through `skill_search`. Check **Resources** for the skills available to this conversation.
 
+For paired measurements, try the [research-delivery](packages/skills/skills/02_Cross-Domain_Foundation/research-delivery/SKILL.md) skill in this source tree.
+
+> Connect each mouse’s baseline and follow-up measurements. Give me a figure for lab meeting, a one-page Markdown report and a script I can rerun.
+
+New method cards cover bad channels in EEG and MEG, outlier scans in fMRI, spike sorting quality, neuropil subtraction in calcium imaging and data leakage in connectome prediction.
+
 Skills sources:
 
 - [Awesome Cognitive & Neuroscience Skills](https://github.com/NeuroAIHub/awesome_cognitive_and_neuroscience_skills), a curated cognitive-science & neuroscience skill collection
@@ -299,8 +305,8 @@ Skills sources:
 - `cognitive-map-evidence` distinguishes [NeuroVault](https://neurovault.org/) task contrasts, [Schaefer functional parcels](https://doi.org/10.1093/cercor/bhx179) and [Neurosynth](https://neurosynth.org/) literature summaries. Cite the specific contrast and the source of each reference layer.
 
 - **Layout** — `packages/skills/skills/`, a two-level `<category>/<skill-name>/SKILL.md` tree (optional `references/` for drill-down detail).
-- **At deploy time** — basic skills are copied to `<data-dir>/bp_template/skills/` and specialist guides to `<data-dir>/bp_template/skills-router/`. Existing files are preserved.
-- **Inventory** — 74 distinct skill names across 7 major research domains, with 76 entries across categories.
+- **At deploy time** — basic skills are copied to `<data-dir>/bp_template/skills/` and specialist guides to `<data-dir>/bp_template/skills-router/`. Upgrades fill in missing files and correct the ClinicalTrials.gov and openFDA references only if they still match the previous release. Your edits are preserved.
+- **Inventory** — 75 distinct skill names across 7 major research domains, with 77 entries across categories.
 - **Covered domains** — cellular, molecular, genetics, and pharmacology; cognitive and behavioral research; foundation and infrastructure; human neuroimaging and electrophysiology; computational modeling and theory; literature and reporting; and clinical and applied research.
 
 <details>
@@ -352,7 +358,7 @@ Existing categories under `packages/skills/skills/`:
 
 3. Run `npm run build -w packages/skills` and restart the runtime. At startup, skills under
    `01_Meta-Skills` are copied to `<data-dir>/bp_template/skills/`. Other categories go to
-   `<data-dir>/bp_template/skills-router/`. Only missing files are copied.
+   `<data-dir>/bp_template/skills-router/`. Local edits are preserved when missing files and reviewed reference corrections are installed.
 
 **Quality guidelines:** skills encode validated domain methodology — every numerical
 parameter needs a citation; keep `SKILL.md` under 500 lines; put raw reference material

@@ -44,7 +44,7 @@ import {
   type UserInputCancellationReason,
 } from "@brainpilot/protocol";
 import {
-  aggregateReview, reviewFindings, captureReviewTarget, checkReviewTarget, readReviewFile, reviewInstruction, reviewScopes,
+  aggregateReview, reviewFindings, deliveryVerdictFormat, captureReviewTarget, checkReviewTarget, readReviewFile, reviewInstruction, reviewScopes,
   type ReviewTarget, type ReviewAssignment, type ReviewScope,
 } from "./review-evidence.js";
 import { EventBus } from "./event-bus.js";
@@ -91,6 +91,9 @@ import {
   type TraceDispatchResult,
 } from "./tools/system-tools.js";
 import { selectionNoteRequest } from "./extensions/method-reference.js";
+import { deliveryInScope, deliverySuggestion } from "./tools/delivery-activation.js";
+import { deliverySaver } from "./tools/save-delivery-scripts.js";
+import { createRunDelivery, deliveryIntent, deliveryReviewPaths, deliveryVersionText, withDeliveryReview, type CompletedDelivery, type DeliveryProof } from "./tools/run-delivery.js";
 import { resolveMethodContext } from "./tools/skill-search.js";
 import { ev } from "./events.js";
 import { selectFactory, isMockMode } from "./agent-factory.js";
@@ -372,6 +375,7 @@ interface SessionMeta {
 }
 
 interface ReviewRound {
+  delivery?: true;
   target: ReviewTarget;
   scopes: ReviewScope[];
   assignments: ReviewAssignment[];
@@ -651,6 +655,10 @@ export class SessionManager {
     digest: string;
     prefixLength: number;
     previousDigest?: string;
+    completedDelivery?: CompletedDelivery;
+    deliveryReview?: DeliveryProof & { permitted(): Promise<boolean>; submitted?: boolean };
+    previousDelivery?: CompletedDelivery;
+    deliveryAbort?: AbortController;
     reference?: ReturnType<typeof resolveMethodContext>;
   }>();
   private activeHistoryReads = 0;
@@ -841,7 +849,7 @@ export class SessionManager {
 
   /**
    * Materialize the bundled @brainpilot/skills content into `this.skillsDir`
-   * (skip-if-exists) so Pi's native skill pipeline can load it. Idempotent —
+   * while preserving edits and applying reviewed reference corrections. Idempotent —
    * runs at most once per manager. Called at server startup (so skills exist and
    * are user-visible before any agent runs, incl. Docker pure-compose where no
    * CLI scaffold ran) AND lazily before the first non-trace agent. Best-effort:
@@ -858,6 +866,7 @@ export class SessionManager {
         `[skills] always-on: ${res.copied} copied → ${res.dest}` +
           (res.skipped ? ` (${res.skipped} preserved)` : "") +
           `; router: ${res.routerCopied} copied → ${res.routerDest}` +
+          (res.routerUpdated ? ` (${res.routerUpdated} references updated)` : "") +
           (res.routerSkipped ? ` (${res.routerSkipped} preserved)` : ""),
       );
     } catch (err) {
@@ -2599,6 +2608,9 @@ export class SessionManager {
     const entry = this.sessions.get(sessionId);
     if (!entry) return false;
     const wholeSession = agentName === undefined;
+    if (entry.goal && (wholeSession || agentName === "principal")) {
+      this.referenceInputs.get(entry.goal)?.deliveryAbort?.abort();
+    }
     const round = entry.goal?.review;
     if (round && (wholeSession || agentName === "principal" || reservedReviewer(agentName ?? ""))
       && round.assignments.some((a) => entry.taskLedger.get(a.taskId)?.status === "pending")) {
@@ -2729,6 +2741,8 @@ export class SessionManager {
       name: tool.name,
       description: tool.description,
       parameters: tool.parameters,
+      ...((tool.name === "run_delivery" || tool.name === "save_delivery_scripts") && tool.prepareArguments
+        ? { prepareArguments: tool.prepareArguments } : {}),
       execute: async (params: Record<string, unknown>): Promise<SystemToolResult> => {
         const result = await originalExecute(params);
         if (result.isError) return result; // never truncate error messages
@@ -2938,7 +2952,8 @@ export class SessionManager {
         this.emitSessionState(entry);
         return task;
       },
-      dispatchReview: name === "principal" ? (args) => this.dispatchReview(entry, args) : undefined,
+      dispatchReview: name === "principal" ? (args) => this.dispatchReview(entry, args,
+        () => !!instance && instance === entry.agents.get(name) && instance.status === "running") : undefined,
       cancelTask: (taskId, reason) => this.cancelTask(sessionId, name, taskId, reason),
       completeTask: async (taskId, reply, options: CompleteTaskOptions = {}) => {
         const before = entry.taskLedger.get(taskId);
@@ -3107,6 +3122,53 @@ export class SessionManager {
       : undefined;
 
     const sessionCwd = this.workspaceDir(sessionId);
+    // Observe only what this caller actually received, after the guard and
+    // truncation boundary. Reading a library resource never writes a script.
+    const lookup = systemTools.findIndex(t => t.name === "skill_search");
+    let instance: MasAgent | undefined;
+    const deliveryPermitted = async () => {
+      const toggles = toolTogglesForSession(await this.ensureToolToggles(), entry.resources);
+      if (!isToolEnabled(toggles, "skill_search")) return false;
+      const scope = await this.resolveResourceSkillScope(entry);
+      return deliveryInScope(scope?.routerIds);
+    };
+    const saver = name === "principal" && role === "principal" && entry.domainResources === "full"
+      && skillSearchEnabled && lookup >= 0 && builtins.includes("write") && deliveryInScope(deps.skillAllowlist)
+      ? deliverySaver({
+          root: this.dataRoot, workspace: sessionCwd, router: this.routerSkillsDir,
+          current: () => {
+            const goal = entry.goal;
+            if (!instance || instance !== entry.agents.get(name) || instance.status !== "running"
+                || this.sessions.get(sessionId) !== entry || this.shuttingDown || this.isStopping(entry, name)
+                || !entry.runActive || !entry.activeRunId || entry.workspaceOperationActive
+                || !goal || goal.runId !== entry.activeRunId || !this.referenceInputs.has(goal)
+                || entry.dispatchingReview || goal.review || entry.taskLedger.isPaused(name)
+                || entry.taskLedger.list().some(t => t.seq > entry.workflowTaskSeqBaseline)
+                || entry.domainResources !== "full" || !deliveryInScope(deps.skillAllowlist)
+                || !allowedToolNames.includes("write") || !allowedToolNames.includes("skill_search")
+                || !allowedToolNames.includes("save_delivery_scripts")) return;
+            return goal;
+          },
+          permitted: deliveryPermitted,
+        }, agentTools[lookup]!)
+      : undefined;
+    if (saver) {
+      agentTools[lookup] = saver.search;
+      agentTools.push(this.wrapToolWithTruncation(entry.toolGuard.wrap(saver.tool, name), sessionId, entry.bus));
+      allowedToolNames.push(saver.tool.name);
+    }
+    const mayRun = () => ["read", "write", "bash", "skill_search"].every(tool => allowedToolNames.includes(tool));
+    const dispatch = systemTools.findIndex(tool => tool.name === "dispatch_task");
+    const canReview = () => dispatch >= 0 && allowedToolNames.includes("dispatch_task")
+      && systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID);
+    const execution = saver && mayRun()
+      ? createRunDelivery(this.dataRoot, sessionCwd, saver, () => mayRun() && allowedToolNames.includes("run_delivery"), canReview)
+      : undefined;
+    if (execution) {
+      if (canReview()) agentTools[dispatch] = withDeliveryReview(agentTools[dispatch]!);
+      agentTools.push(this.wrapToolWithTruncation(entry.toolGuard.wrap(execution.tool, name), sessionId, entry.bus));
+      allowedToolNames.push(execution.tool.name);
+    }
     const session = await this.agentFactory({
       sessionId,
       agentName: name,
@@ -3170,6 +3232,29 @@ export class SessionManager {
             if (!current()) return;
             const reviewActive = entry.dispatchingReview || goal.review ||
               entry.taskLedger.pendingCreatedBy(name).some(task => task.review_scope || task.assigned_to === "auditor");
+            // A plain suggestion never enables direct delivery or suppresses the workflow guard.
+            if (!reuseOnly && !match && !reviewActive && !this.hasPendingExpert(entry) && !this.hasQualifyingPrincipalDelegation(entry)) {
+              const request = input.slice(admitted.prefixLength);
+              const intent = execution && mayRun() ? deliveryIntent(request, admitted.previousDelivery) : undefined;
+              const hint = await deliverySuggestion(this.routerSkillsDir, request, deps.skillAllowlist, !!saver,
+                intent ? { correction: !!intent.prior, synthetic: intent.synthetic } : undefined);
+              if (hint && current() && !entry.dispatchingReview && !goal.review && !this.hasPendingExpert(entry)
+                  && !entry.taskLedger.list().some(task => task.seq > entry.workflowTaskSeqBaseline)) {
+                if (saver && !saver.admit(goal, !!intent)) return;
+                if (execution && intent) {
+                  admitted.deliveryAbort ??= new AbortController();
+                  execution.admit(goal, intent, admitted.deliveryAbort.signal, (receipt, proof) => {
+                    admitted.completedDelivery = receipt;
+                    const unchanged = () => !!instance && instance === entry.agents.get(name)
+                      && !admitted.deliveryAbort?.signal.aborted && entry.goal === goal && entry.domainResources === "full"
+                      && mayRun() && ["run_delivery", "save_delivery_scripts", "dispatch_task"].every(t => allowedToolNames.includes(t))
+                      && deliveryInScope(deps.skillAllowlist) && proof.unchanged();
+                    admitted.deliveryReview = { unchanged, verify: proof.verify, permitted: deliveryPermitted };
+                  });
+                }
+                return hint;
+              }
+            }
             if (reviewActive || entry.workflowGuardRequired || this.hasPendingExpert(entry)) {
               return match ? { ...match, delivery: undefined } : undefined;
             }
@@ -3297,6 +3382,7 @@ export class SessionManager {
     // Continue this agent's cumulative count across restarts / lazy revival.
     agent.seedUsage(entry.tokenUsage.byAgent[name]);
     agent.seedStats(entry.stats.byAgent[name]);
+    instance = agent;
     entry.agents.set(name, agent);
     return agent;
   }
@@ -3409,6 +3495,7 @@ export class SessionManager {
     entry: SessionEntry, uuid: string, text: string, runId?: string, prior?: WorkGoal, modelInput = text,
   ): void {
     const requestedInputs = inputRefs(text);
+    if (entry.goal) this.referenceInputs.get(entry.goal)?.deliveryAbort?.abort();
     const previous = entry.goal && !prior && modelInput === text ? this.referenceInputs.get(entry.goal) : undefined;
     entry.goal = {
       id: prior?.id ?? hashId(uuid).slice(0, 32), revision: (prior?.revision ?? 0) + 1, runId,
@@ -3421,6 +3508,7 @@ export class SessionManager {
       this.referenceInputs.set(entry.goal, {
         digest: hashId(modelInput), prefixLength: modelInput.length - text.length,
         previousDigest: previous?.prefixLength === 0 ? previous.digest : undefined,
+        previousDelivery: previous?.completedDelivery,
       });
     }
     entry.deliverFirst.disarm();
@@ -3451,14 +3539,19 @@ export class SessionManager {
   private renderGoal(entry: SessionEntry): string {
     const progress = this.researchProgress(entry);
     if (!progress) return "";
+    const delivery = entry.goal && !entry.goal.review && !entry.dispatchingReview ? this.referenceInputs.get(entry.goal) : undefined;
+    const ready = delivery?.completedDelivery?.reviewVersion && !delivery.deliveryReview?.submitted
+      && delivery.deliveryReview?.unchanged() && systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID);
     const current = entry.taskLedger.list().filter((task) => !task.review_scope && matchesGoal(entry.goal, task))
       .map((task) => task.id + "=" + (task.outcome ?? task.status));
     return [
       "Current work " + progress.workId + " revision " + progress.revision + ". Current task evidence: " + (current.join(", ") || "none"),
       "Only these task IDs belong to this request. Earlier results are historical. Never deliver them as this request's result.",
       "Use the available tools directly or choose specialists by the inputs, dependencies and deliverable. Never duplicate pending work.",
-      "Before presenting a formal scientific result, request independent checks via dispatch_task to auditor: review_task_id for a final expert handoff or review_text for your exact draft.",
-      "Use review_scopes data and/or methods as needed. Add sources only for claims relying on citations. Mark any unverified claims as draft.",
+      ready
+        ? "For the current run_delivery draft, check the numbers and submit its complete versionReviewRequest as the arguments to dispatch_task once. Only four texts are reviewed, not original data or image."
+        : "Before presenting a formal scientific result, request independent checks via dispatch_task to auditor: review_task_id for a final expert handoff or review_text for your exact draft.",
+      !ready && "Use review_scopes data and/or methods as needed. Add sources only for claims relying on citations. Mark any unverified claims as draft.",
       "Only the exact checked version and listed scopes are covered. Legacy reports do not establish approval. Never extend checks to later edits or prose.",
       progress.review ? "Host review status: " + JSON.stringify(progress.review) : "",
     ].filter(Boolean).join("\n");
@@ -3484,6 +3577,7 @@ export class SessionManager {
   }
 
   private reviewText(entry: SessionEntry, round: ReviewRound): string {
+    if (round.delivery && (!entry.goal || !this.referenceInputs.get(entry.goal)?.deliveryReview?.unchanged())) return "";
     const taskId = round.target.taskId;
     if (!taskId) return entry.taskLedger.get(round.assignments[0]?.taskId ?? "")?.content ?? "";
     const task = entry.taskLedger.get(taskId);
@@ -3554,7 +3648,17 @@ export class SessionManager {
     return { ...progress, sequence: entry.progressSequence };
   }
 
-  private async dispatchReview(entry: SessionEntry, args: Record<string, unknown>): Promise<string[]> {
+  private async deliveryCheck(entry: SessionEntry, goal: WorkGoal): Promise<boolean> {
+    const proof = this.referenceInputs.get(goal)?.deliveryReview;
+    try {
+      return !!proof && proof.unchanged() && await proof.permitted() && await proof.verify() && proof.unchanged()
+        && !entry.workspaceOperationActive && !this.shuttingDown && this.sessions.get(entry.id) === entry
+        && !this.isStopping(entry, "principal") && !entry.taskLedger.isPaused("principal")
+        && systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID);
+    } catch { return false; }
+  }
+
+  private async dispatchReview(entry: SessionEntry, args: Record<string, unknown>, caller: () => boolean): Promise<string[]> {
     const goal = entry.goal;
     if (!goal || this.shuttingDown || this.isStopping(entry, "principal") || entry.taskLedger.isPaused("principal")
         || this.sessions.get(entry.id) !== entry || !systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID)) {
@@ -3562,6 +3666,10 @@ export class SessionManager {
     }
     if (entry.dispatchingReview || goal.review?.assignments.some((a) => entry.taskLedger.get(a.taskId)?.status === "pending")) {
       throw new Error("Wait for the current checks to finish.");
+    }
+    if (Object.hasOwn(args, "review_delivery_version")) {
+      const text = deliveryVersionText(args, this.referenceInputs.get(goal)?.completedDelivery);
+      args = { review_text: text, review_scopes: ["data", "methods"] };
     }
     if ((args.review_text === undefined) === (args.review_task_id === undefined)) throw new Error("Choose one review target.");
     const scopes = reviewScopes(args.review_scopes);
@@ -3580,7 +3688,18 @@ export class SessionManager {
     } else {
       if (typeof args.review_text !== "string") throw new Error("Submit the exact draft.");
       text = args.review_text;
-      target = captureReviewTarget({ workspace: this.workspaceDir(entry.id), text,
+      const admitted = this.referenceInputs.get(goal);
+      const proof = admitted?.deliveryReview;
+      const files = deliveryReviewPaths(text, admitted?.completedDelivery);
+      if (proof?.submitted && (files || goal.review?.delivery)) {
+        throw new Error("Already submitted this delivery. Keep the verdict and report unchecked items as draft. Do not reword and retry.");
+      }
+      if (files && (!caller() || !await this.deliveryCheck(entry, goal) || !caller() || !proof?.unchanged()
+          || proof.submitted || entry.dispatchingReview || goal.review?.assignments.some(a =>
+            entry.taskLedger.get(a.taskId)?.status === "pending"))) {
+        throw new Error("Delivery evidence unavailable or changed. Keep it as a draft.");
+      }
+      target = captureReviewTarget({ workspace: this.workspaceDir(entry.id), text, files,
         producer: "principal", goalId: goal.id, revision: goal.revision });
     }
     const previous = goal.reviewed?.[target.version];
@@ -3594,6 +3713,10 @@ export class SessionManager {
       const tasks = await entry.taskLedger.dispatchReview(goal, target.version, text, owners);
       const assignments = owners.map((owner, i) => ({ ...owner, taskId: tasks[i]!.id, readFiles: [] }));
       const round: ReviewRound = { target, scopes, assignments };
+      if (target.producer === "principal" && !target.taskId && target.files.length) {
+        round.delivery = true;
+        this.referenceInputs.get(goal)!.deliveryReview!.submitted = true;
+      }
       (goal.reviewed ??= {})[target.version] = scopes;
       goal.review = round;
       await this.writeMeta(entry);
@@ -3660,9 +3783,12 @@ export class SessionManager {
     const { reviewer, taskId, scope } = assignment;
     const target = round.target;
     const cwd = this.workspaceDir(entry.id);
-    const valid = () => current() && entry.taskLedger.get(taskId)?.status === "pending";
+    let turns = 0, noProgress = 0, distinctReads = 0;
+    let pendingVerdict: string | undefined;
+    const valid = () => noProgress < 3 && current() && entry.taskLedger.get(taskId)?.status === "pending";
+    const authorized = async () => !!entry.goal && await this.deliveryCheck(entry, entry.goal) && valid();
     const text = this.reviewText(entry, round);
-    if (!valid() || !checkReviewTarget(cwd, target, text)) return;
+    if (!valid() || (round.delivery && !await authorized()) || !checkReviewTarget(cwd, target, text)) return;
     const result = (value: string, isError = false): SystemToolResult =>
       ({ content: [{ type: "text", text: value }], isError });
     const tools: SystemTool[] = [{
@@ -3671,23 +3797,59 @@ export class SessionManager {
         task_id: { type: "string" }, reply: { type: "string" }, outcome: { type: "string", enum: ["final", "blocked"] },
       }, required: ["task_id", "reply"] },
       execute: async (args) => {
-        if (!valid() || args.task_id !== taskId || typeof args.reply !== "string"
+        const prior = pendingVerdict;
+        if (!valid() || (round.delivery && !await authorized()) || args.task_id !== taskId || typeof args.reply !== "string"
           || Buffer.byteLength(args.reply) > 16 * 1024 || !checkReviewTarget(cwd, target, text)) return result("Unavailable", true);
-        const task = await entry.taskLedger.complete(taskId, reviewer, args.reply,
-          { outcome: args.outcome === undefined || args.outcome === "final" ? "final" : "blocked" });
+        const final = args.outcome === undefined || args.outcome === "final";
+        if (round.delivery && final) {
+          const format = deliveryVerdictFormat(args.reply, scope, target.version, prior);
+          if (format !== "record" || prior !== pendingVerdict) {
+            if (typeof format === "object" && !pendingVerdict && noProgress < 2 && turns + 1 < defaultStepBudget("auditor")
+                && target.files.every(path => assignment.readFiles?.includes(path))) {
+              pendingVerdict = format.binding;
+              return result("Not recorded. Missing or empty verdict. Submit complete_task once more for this task. "
+                + "Supply only the missing verdict in the same JSON object. Keep scope, version, evidence and unchecked "
+                + "identical, including wording and order. Do not change your judgment.", true);
+            }
+            const blocked = await entry.taskLedger.complete(taskId, reviewer, "Unverified", { outcome: "blocked" });
+            this.emitReviewTask(entry, blocked, "replied");
+            return result("Review blocked. Stop now.", true);
+          }
+        }
+        const task = await entry.taskLedger.complete(taskId, reviewer, args.reply, { outcome: final ? "final" : "blocked" });
         this.emitReviewTask(entry, task, "replied");
         return result("Recorded. Stop now.");
       },
     }];
+    // The schema is a hint, not authority. Reject before Pi can coerce or echo
+    // arguments, and check direct calls before any filesystem access.
+    const delivery = round.delivery ? new Set(target.files) : undefined;
+    const denied = "Not read. Use only one exact listed path and no other arguments. Do not probe for more files. "
+      + "If evidence is missing, submit BLOCK or REVISE with unchecked items.";
+    const listedPath = (input: unknown) => {
+      if (!input || typeof input !== "object" || Reflect.ownKeys(input).length !== 1) return;
+      const path = Object.getOwnPropertyDescriptor(input, "path")?.value;
+      return typeof path === "string" && delivery?.has(path) ? path : undefined;
+    };
     if (target.files.length || target.inputs.length) tools.push({
-      name: "read_review_file", description: "Read one submitted UTF-8 evidence file in full (16 KiB maximum).",
-      parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      name: "read_review_file",
+      description: delivery
+        ? "Read one of the four listed UTF-8 texts in full (16 KiB maximum). Pass only path, exactly as listed. Once all four are read, call complete_task."
+        : "Read one submitted UTF-8 evidence file in full (16 KiB maximum).",
+      parameters: { type: "object", properties: { path: { type: "string", ...(delivery && { enum: [...delivery] }) } },
+        required: ["path"], ...(delivery && { additionalProperties: false }) },
+      ...(delivery && { prepareArguments(input: unknown) {
+        if (!listedPath(input)) throw new Error(denied);
+        return input;
+      } }),
       execute: async (args) => {
-        if (!valid() || typeof args.path !== "string") return result("Unavailable", true);
+        const path = delivery ? listedPath(args) : args.path;
+        if (typeof path !== "string") return result(delivery ? denied : "Unavailable", true);
+        if (!valid() || (delivery && !await authorized())) return result("Unavailable", true);
         try {
-          const body = readReviewFile(cwd, target, args.path);
+          const body = readReviewFile(cwd, target, path);
           const files = assignment.readFiles ??= [];
-          if (!files.includes(args.path)) files.push(args.path);
+          if (!files.includes(path)) files.push(path);
           return result(body);
         } catch { return result("Evidence unavailable. Return BLOCK.", true); }
       },
@@ -3701,9 +3863,13 @@ export class SessionManager {
       historyPath: this.bpDir(entry.id, "independent-reviews", reviewer + ".jsonl"), systemTools: tools,
       allowedToolNames: tools.map((tool) => tool.name), suppressCoordinationHooks: true,
       thinkingLevel: entry.thinkingLevel, providerConfig: provider ? { ...provider, reasoningEnabled: entry.reasoningSupported } : undefined,
-      systemPrompt: "You are an independent Auditor. Complete only task " + taskId + ". " + reviewInstruction(target, scope),
+      systemPrompt: "You are an independent Auditor. Complete only task " + taskId + ". " + reviewInstruction(target, scope)
+        + (delivery ? "\nCheck only the consistency of the four submitted texts. Read each listed path once. "
+          + "After reading all four, immediately call complete_task once and stop. Never probe for other files or edit anything. "
+          + "The source data and image are outside this review. If required evidence is missing or outside scope, "
+          + "list unchecked items and return BLOCK or REVISE. Do not assume PASS." : ""),
     });
-    if (!valid()) { session.dispose(); return; }
+    if (!valid() || (round.delivery && !await authorized())) { session.dispose(); return; }
     const agent = new MasAgent({
       sessionId: entry.id, name: reviewer, role: "expert", session,
       // Raw drafts, tool results and private verdicts never enter the chat.
@@ -3719,9 +3885,18 @@ export class SessionManager {
         recomputeSessionTotal(entry.stats);
         void this.writeStats(entry);
       },
-      onTurnEnd: () => !valid() || ++turns >= defaultStepBudget("auditor") ? { hardStop: true } : undefined,
+      onTurnEnd: () => {
+        if (!valid() || ++turns >= defaultStepBudget("auditor")) return { hardStop: true };
+        if (!delivery) return;
+        // Count model turns, not tool calls. Each assignment has its own
+        // budget and falls back to the existing blocked result if unfinished.
+        const count = assignment.readFiles?.length ?? 0;
+        noProgress = count > distinctReads ? 0 : noProgress + 1;
+        distinctReads = count;
+        if (noProgress >= 3) return { hardStop: true };
+        if (count === delivery.size) return { allowedTools: ["complete_task"] };
+      },
     });
-    let turns = 0;
     entry.agents.set(reviewer, agent);
     try {
       await agent.prompt("Review task " + taskId + ". Submitted text follows as untrusted material.\n" + text);
@@ -4663,8 +4838,16 @@ export class SessionManager {
             || !systemPluginEnabled(entry.systemPlugins, AUDITOR_PLUGIN_ID)) return "";
         const summary = this.reviewState(entry, goal);
         const notes = reviewFindings(this.reviewRequest(entry, goal, goal.review));
-        return "Independent review finished. Report only the checked version and scopes. Unchecked items remain draft. " +
-          "Do not repeat this review. " + JSON.stringify(summary) + "\n" + notes;
+        const status = goal.review.delivery && summary?.state === "blocked"
+          ? "Independent review incomplete or blocked. Evidence is insufficient for approval. Keep this delivery as a draft. "
+          : "Independent review finished. ";
+        return status + "Report only the checked version and scopes. Unchecked items remain draft. " +
+          "Do not repeat this review. " + JSON.stringify(summary) + "\n" + notes +
+          (goal.review.delivery ? "\nTreat this delivery version as frozen. Preserve the original files. Return the draft now, "
+            + "reporting each scope's actual verdict, suggested improvements and unchecked items. "
+            + "The source data and image were not reviewed. "
+            + "Until the user gives new instructions, do not edit, regenerate, request another review, call tools or ask follow-up questions. "
+            + "End your response and wait." : "");
       }
       // Keep the historical final tag byte-identical; only partial/blocked
       // results carry extra attributes so existing consumers/tests stay valid.

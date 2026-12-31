@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LoadingShape } from "../LoadingShape";
+import type { WorkspaceDocument } from "../chat/workspaceFileLink";
 import { MarkdownMessage } from "../chat/MarkdownMessage";
 import { TranslateVars } from "../../i18n/translate";
 import { codeLanguage, isMarkdown } from "./filePreview";
@@ -35,6 +36,7 @@ interface FilePreviewViewProps {
   source: PreviewSource;
   /** Render markdown (.md) text as formatted HTML instead of raw <pre>. */
   renderMarkdown?: boolean;
+  workspaceDocument?: WorkspaceDocument;
   /** Error loading the bytes (image/pdf), shown instead of the media. */
   error?: string | null;
   t: (key: string, vars?: TranslateVars) => string;
@@ -109,6 +111,7 @@ export function FilePreviewView({
   name,
   source,
   renderMarkdown,
+  workspaceDocument,
   error,
   t,
   onDownload,
@@ -221,7 +224,7 @@ export function FilePreviewView({
   if (renderMarkdown && isMarkdown(name)) {
     return (
       <div className="file-preview__markdown">
-        <MarkdownMessage content={source.text} />
+        <MarkdownMessage content={source.text} workspaceDocument={workspaceDocument} />
       </div>
     );
   }

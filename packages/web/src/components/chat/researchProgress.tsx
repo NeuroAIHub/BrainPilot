@@ -1,5 +1,6 @@
 import type { ChatMessage } from "../../contracts/backend";
 import type { RenderItem } from "../../contexts/messageGroups";
+import { deliveryToolLabelKey } from "../session/traceLayout";
 
 /**
  * 从工具调用推断当前科研阶段。返回 i18n 键或 null。
@@ -132,6 +133,8 @@ export function inferResearchPhase(
   if (isFailed && !isRunning) return "chat.research.toolFailed";
   if (hasRecovered && unresolvedFailures.size === 0 && !isRunning) return "chat.research.recovered";
 
+  const delivery = deliveryToolLabelKey(name);
+  if (delivery) return isRunning ? delivery : null;
   if (name === "skill_search") return isRunning ? "chat.research.searchingSkills" : null;
   if (name === "search_papers_local") {
     if (isRunning) return "chat.research.searchingPapers";

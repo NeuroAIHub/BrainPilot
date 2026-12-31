@@ -324,8 +324,8 @@ export async function scaffold(
   }
 
   // ⑥ Materialize the built-in skills content (@brainpilot/skills) into
-  //    bp_template/skills/ for Pi's native skill pipeline. Skip-if-exists at the
-  //    file level, so user edits and the README/example above are preserved.
+  //    the native and router libraries. Only matching unedited reference
+  //    files receive reviewed corrections. User edits and examples are preserved.
   //    Best-effort: a missing skills package never fails the scaffold.
   //    Skippable via BP_SKIP_SKILL_COPY (#284) — the hundreds-of-files copy is
   //    what makes the CLI test suite flaky/slow; the runtime server also

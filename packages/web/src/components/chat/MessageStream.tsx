@@ -15,7 +15,7 @@ import { SystemMessageBubble } from "./SystemMessageBubble";
 import { AskUserCard } from "./AskUserCard";
 import { AutoRetryIndicator } from "./AutoRetryIndicator";
 import { formatToolName, formatPayloadWithImageOmission } from "../../utils/toolDisplay";
-import { formatTraceToolName } from "../session/traceLayout";
+import { deliveryToolLabelKey, formatTraceToolName } from "../session/traceLayout";
 import { getActivityIcon, getToolIcon } from "../../utils/traceIcons";
 import { getAgentIcon } from "../session/agentNetworkShared";
 import { formatElapsed } from "../../utils/format";
@@ -527,6 +527,7 @@ function MessageStreamImpl({
             sandboxLocalLabel={t("chat.link.sandboxLocal")}
             workspaceFileSessionId={workspaceFileSessionId}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
+            streaming={message.role === "assistant" && !!message.streaming}
             showWorkspacePlots={
               message.role === "assistant"
               && !message.streaming
@@ -600,7 +601,7 @@ function MessageStreamImpl({
       return (
         <div className={`activity-step${local ? " activity-step--local" : ""}`} key={step.id}>
           <details>
-            <summary title={step.toolName || undefined}>
+            <summary title={deliveryToolLabelKey(step.toolName) ? friendly : step.toolName || undefined}>
               <ChevronDown size={14} className="activity-summary__chevron" aria-hidden="true" />
               <ToolIcon size={14} className="activity-step__icon" aria-hidden="true" />
               <span className="activity-step__name">{friendly}</span>

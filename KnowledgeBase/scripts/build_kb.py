@@ -181,7 +181,7 @@ def main() -> None:
     # forwarded knobs — see ocr_pdfs.py --help for the full semantics; all
     # are optional and merge with env / API_config.json inside that stage.
     ap.add_argument("--ocr-preset", default=None,
-                    help="OCR provider preset (siliconflow, openai, anthropic, "
+                    help="OCR provider preset (siliconflow, anthropic, "
                          "mistral, zhipu, qwen, custom).")
     ap.add_argument("--ocr-base-url", default=None)
     ap.add_argument("--ocr-model", default=None)
