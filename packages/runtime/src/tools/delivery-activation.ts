@@ -8,7 +8,7 @@ const delivery = "02_Cross-Domain_Foundation/research-delivery";
 const plotting = "02_Cross-Domain_Foundation/cogsci-visualization";
 const reviewed = [
   [delivery, "SKILL.md", "9b46fa0814408838f4af286c206bfc05fe24f2015b6d1a1ebbb002f59ad433e1"],
-  [delivery, "scripts/deliver.py", "dd315979561021ed441cf201633fe6bf4049867226491fa50e22e6b12ac27a1b"],
+  [delivery, "scripts/deliver.py", "8162e423243a9b49655ab01cffd3613e83f1acfc0105a6137dabb7b203344612"],
   [delivery, "references/sources.md", "489d394aa65adc036bde92029fd787017dd795893ebaedbcddc9fb282c6a469c"],
   [delivery, "examples/synthetic-theta.csv", "6f3e3fcb2e856ca13018e8d3f13a03cb35e0a3e1c26845956d77f70562efccfd"],
   [plotting, "SKILL.md", "da48c0584004bbd8e78174ab05e8ca1cbc3acbcd969457f66460068808abd302"],
