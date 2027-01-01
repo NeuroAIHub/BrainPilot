@@ -55,6 +55,8 @@ Compare eyes-closed and eyes-open EEG, then revisit the exact intervals behind t
 
 ## 📰 News
 
+- **2027-01-01** · [BrainPilot v0.4.2](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.2) Correct one follow-up value and keep both versions of the paired plot, summary and runnable scripts. [See the changes](CHANGELOG.md#release-0-4-2)
+
 - **2026-12-29** · [BrainPilot v0.4.1](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.1) With Brain data access in a hosted workspace, use **Locate** to trace a reading back to the map from a citation you recently confirmed in the same tab. [All changes](CHANGELOG.md#release-0-4-1)
 
 - **2026-12-26** · [BrainPilot v0.4.0](https://github.com/NeuroAIHub/BrainPilot/releases/tag/v0.4.0) Is the peak-to-peak amplitude larger before or after an event? Compare both EEG windows in your conversation and check each measurement against the original waveform. [All changes](CHANGELOG.md#release-0-4-0)
@@ -140,7 +142,7 @@ These cases use real neuroscience data and retain the limits of the evidence.
 
 Already use DeepSeek Harness? [BrainPilot Lab](integrations/deepseek-harness/README.md) brings public brain maps, local previews and reviewed research tasks into DSH Web. It has a separate [build and installation path](integrations/README.md).
 
-> These commands install 0.4.1. [See what changed](release-notes/v0.4.1.md).
+> These commands install 0.4.2. [See what changed](release-notes/v0.4.2.md).
 
 BrainPilot runs as a local process via **`@brainpilot/app`** — no Docker required.
 This is the recommended way to get started.
@@ -161,7 +163,7 @@ To connect your first model service, open **Settings → Model services → Add*
 ### 1. Install and launch
 
 ```bash
-npm install -g @brainpilot/app@0.4.1
+npm install -g @brainpilot/app@0.4.2
 brainpilot up
 ```
 
@@ -533,8 +535,8 @@ Use the public GHCR registry for `linux/amd64` sandbox images. You can also use 
 
 | Variant | GHCR | Alibaba Cloud ACR (access required) |
 | --- | --- | --- |
-| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.1` |
-| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.1` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.1` |
+| CPU | `ghcr.io/neuroaihub/brainpilot-sandbox:0.4.2` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox:0.4.2` |
+| GPU | `ghcr.io/neuroaihub/brainpilot-sandbox-gpu:0.4.2` | `brainpilot1-registry.cn-wulanchabu.cr.aliyuncs.com/brainpilot/sandbox-gpu:0.4.2` |
 
 These are runtime sandbox images, not standalone web applications. Use them with the BrainPilot
 main process or hosted cloud layer. See the bilingual [Docker deployment guide](packages/docs/content/docs/docker.mdx)
